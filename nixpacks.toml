@@ -1,11 +1,13 @@
 [variables]
-# Evita que o Puppeteer tente baixar o próprio Chromium
+# Evita que o Puppeteer tente baixar o próprio Chromium (usa o do sistema).
+# PUPPETEER_SKIP_DOWNLOAD é o nome atual; o antigo fica por compatibilidade.
+PUPPETEER_SKIP_DOWNLOAD = "true"
 PUPPETEER_SKIP_CHROMIUM_DOWNLOAD = "true"
 PUPPETEER_EXECUTABLE_PATH = "/usr/bin/chromium"
 
 [phases.setup]
 nixPkgs = [
-  "nodejs_18", 
+  "nodejs_22",
   "chromium", 
   "nss", 
   "freetype", 
