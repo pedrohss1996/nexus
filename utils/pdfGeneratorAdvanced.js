@@ -7,12 +7,31 @@ const puppeteer = require('puppeteer');
 const path = require('path');
 const fs = require('fs');
 
+// ── Escape de texto para HTML ──────────────────────────────────────────────
+function escaparHtml(valor) {
+  return String(valor)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 // ── Substituição de variáveis ──────────────────────────────────────────────
+// Os valores vêm dos campos de texto do formulário (req.body) e entram no HTML
+// como TEXTO: são escapados, e quebras de linha (textarea) viram <br>. Antes
+// entravam crus — dava para injetar <img src="http://rede-interna/..."> ou
+// qualquer marcação no PDF. Os blocos de assinatura não passam por aqui (são
+// trocados à parte pelos controllers), então continuam sendo HTML.
+// A troca é literal (split/join): a chave não vira regex e "$&" no valor não é
+// interpretado. Só chaves \w+ são aceitas — "ASSINATURA:X" vindo do formulário
+// não pode sobrescrever o marcador de assinatura.
 function substituirVariaveis(template, variaveis) {
-  let resultado = template;
-  for (const [chave, valor] of Object.entries(variaveis)) {
-    const regex = new RegExp(`\\{\\{${chave}\\}\\}`, 'g');
-    resultado = resultado.replace(regex, valor || '');
+  let resultado = String(template || '');
+  for (const [chave, valor] of Object.entries(variaveis || {})) {
+    if (!/^\w+$/.test(chave)) continue;
+    const texto = valor == null || valor === false ? '' : escaparHtml(valor).replace(/\r?\n/g, '<br>');
+    resultado = resultado.split(`{{${chave}}}`).join(texto);
   }
   // Manter variáveis ASSINATURA:X intactas (serão processadas separadamente)
   // Remover apenas variáveis comuns não preenchidas
@@ -80,8 +99,49 @@ function montarHtmlA4(conteudo) {
 </html>`;
 }
 
+// ── Limite de navegadores simultâneos ──────────────────────────────────────
+// Cada geração abre um Chromium (~100-200 MB). Sem limite, uma rajada de
+// pedidos derrubava o servidor por memória. Os excedentes esperam na fila.
+const MAX_NAVEGADORES = Math.max(1, parseInt(process.env.PDF_MAX_CONCORRENCIA, 10) || 2);
+let emUso = 0;
+const fila = [];
+
+function adquirirVaga() {
+  if (emUso < MAX_NAVEGADORES) {
+    emUso++;
+    return Promise.resolve();
+  }
+  return new Promise(resolve => fila.push(resolve));
+}
+
+function liberarVaga() {
+  const proximo = fila.shift();
+  // A vaga passa direto para o próximo da fila (emUso não muda)
+  if (proximo) proximo();
+  else emUso--;
+}
+
+// ── Política de rede da página ─────────────────────────────────────────────
+// O HTML vem de templates editados por usuários: sem bloqueio, um <img>,
+// <link> ou @import apontando para http://169.254.169.254/ ou para a rede
+// interna fazia o servidor buscar a URL (SSRF). O conteúdo é carregado via
+// setContent (about:blank) e as imagens do editor são base64 (data:), então
+// nada além de data:/about: é necessário — todo o resto é abortado.
+function requisicaoPermitida(url) {
+  return /^(data|about):/i.test(String(url || ''));
+}
+
 // ── Gerador principal ──────────────────────────────────────────────────────
-async function gerarPDF({ templateHTML, variaveis = {}, outputPath, retornarBuffer = false }) {
+async function gerarPDF(opcoes) {
+  await adquirirVaga();
+  try {
+    return await gerarPDFInterno(opcoes);
+  } finally {
+    liberarVaga();
+  }
+}
+
+async function gerarPDFInterno({ templateHTML, variaveis = {}, outputPath, retornarBuffer = false }) {
   const htmlComDados = substituirVariaveis(templateHTML, variaveis);
   const htmlFinal = montarHtmlA4(htmlComDados);
 
@@ -118,8 +178,16 @@ async function gerarPDF({ templateHTML, variaveis = {}, outputPath, retornarBuff
 
     const page = await browser.newPage();
 
-    // Desabilitar JS desnecessário para melhorar estabilidade
+    // Sem JavaScript: o template é conteúdo de usuário
     await page.setJavaScriptEnabled(false);
+
+    // Sem rede: só data:/about: passam (ver requisicaoPermitida)
+    await page.setRequestInterception(true);
+    page.on('request', (request) => {
+      if (request.isInterceptResolutionHandled()) return;
+      if (requisicaoPermitida(request.url())) request.continue();
+      else request.abort('blockedbyclient');
+    });
 
     // Carregar HTML diretamente (sem rede)
     await page.setContent(htmlFinal, {
@@ -172,4 +240,11 @@ function extrairVariaveis(templateHTML) {
   return Array.from(variaveis);
 }
 
-module.exports = { gerarPDF, substituirVariaveis, extrairVariaveis, extrairVariaveisAssinatura };
+module.exports = {
+  gerarPDF,
+  substituirVariaveis,
+  extrairVariaveis,
+  extrairVariaveisAssinatura,
+  escaparHtml,
+  requisicaoPermitida,
+};

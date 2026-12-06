@@ -33,7 +33,7 @@
 
     <% janela.forEach(function(n) { %>
       <% if (n === meta.pagina) { %>
-        <span aria-current="page" class="px-3 py-1.5 text-sm rounded-md bg-cyan-600 text-white font-medium"><%= n %></span>
+        <span aria-current="page" class="px-3 py-1.5 text-sm rounded-md bg-primary-600 text-white font-medium"><%= n %></span>
       <% } else { %>
         <a href="<%= urlPagina(n) %>" class="px-3 py-1.5 text-sm rounded-md text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors"><%= n %></a>
       <% } %>

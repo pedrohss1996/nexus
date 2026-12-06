@@ -129,7 +129,8 @@
       </button>
 
       <a href="/inicio" class="mr-2 shrink-0" aria-label="Nexus — início">
-        <img src="/imgs/logo-dataflow.png" alt="Nexus" class="h-10 w-auto">
+        <img src="/imgs/logo-dataflow.png" alt="Nexus" class="h-10 w-auto dark:hidden">
+        <img src="/imgs/logo-dataflow-claro.png" alt="Nexus" class="hidden h-10 w-auto dark:block">
       </a>
 
       <nav class="hidden xl:flex min-w-0 flex-1 items-center gap-0.5" aria-label="Navegação principal">
@@ -189,7 +190,11 @@
             <a href="/cadastros/usuarios/<%= user.id %>/alterar-senha" class="<%= menuItem %>" role="menuitem"><%- svg(D.senha, iconeMenu) %>Alterar senha</a>
             <a href="/verificar" class="<%= menuItem %>" role="menuitem"><%- svg(D.verificar, iconeMenu) %>Verificar assinatura</a>
             <div class="my-1 border-t border-gray-200 dark:border-slate-600"></div>
-            <a href="/auth/logout" class="flex items-center px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10 transition-colors" role="menuitem"><%- svg(D.sair, 'w-4 h-4 mr-3 shrink-0') %>Sair</a>
+            <!-- POST: o servidor revoga a sessão (o GET só limpava o cookie) -->
+            <form method="POST" action="/auth/logout">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button type="submit" class="flex w-full items-center px-4 py-2.5 text-left text-sm text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10 transition-colors" role="menuitem"><%- svg(D.sair, 'w-4 h-4 mr-3 shrink-0') %>Sair</button>
+            </form>
           </div>
         </div>
       </div>
@@ -200,7 +205,7 @@
       <form action="/api/selecionar-unidade" method="POST" class="mb-3 md:hidden">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <label class="mb-1 block px-1 text-xs text-gray-500 dark:text-gray-400">Unidade</label>
-        <select name="unidade_id" aria-label="Unidade" onchange="this.form.submit()" <%= temUnidades ? '' : 'disabled' %>
+        <select name="unidade_id" aria-label="Unidade" data-envia-ao-mudar <%= temUnidades ? '' : 'disabled' %>
           class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm font-medium text-gray-700 dark:border-slate-600 dark:bg-slate-800 dark:text-gray-100">
           <% if (temUnidades) { %>
             <% unidades.forEach(function (unidade) { %>
@@ -229,6 +234,9 @@
     </div>
   </header>
 
+  <!-- Fundo escurecido do menu ☰: fica abaixo da barra (z-50) e fecha o painel ao clicar -->
+  <div id="navFundo" class="fixed inset-0 z-40 hidden bg-black/40 xl:hidden" aria-hidden="true"></div>
+
   <!-- Painéis dos menus suspensos -->
   <% menus.forEach(function (m) { %>
     <div id="dd-<%= m.id %>" class="hidden fixed z-[9999] min-w-[220px] overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-2xl dark:border-slate-600 dark:bg-slate-800" role="menu">
@@ -256,15 +264,38 @@
       document.getElementById('seletorUnidade')?.addEventListener('change', function () {
         document.getElementById('formUnidade').submit();
       });
+      document.querySelectorAll('[data-envia-ao-mudar]').forEach(function (el) {
+        el.addEventListener('change', function () { el.form.submit(); });
+      });
+
+      // Confirmação antes de enviar: <form data-confirmar="Pergunta?">.
+      // Substitui onsubmit="return confirm(...)", que a CSP (script-src-attr 'none') bloqueia.
+      document.addEventListener('submit', function (e) {
+        var f = e.target;
+        if (f && f.dataset && f.dataset.confirmar && !window.confirm(f.dataset.confirmar)) e.preventDefault();
+      }, true);
 
       // Menu ☰ (telas menores)
       var toggle = document.getElementById('navToggle');
       var painel = document.getElementById('navPainel');
-      toggle?.addEventListener('click', function () {
-        var abre = painel.classList.contains('hidden');
+      var fundo = document.getElementById('navFundo');
+      function painelAberto() { return painel && !painel.classList.contains('hidden'); }
+      function definirPainel(abre) {
+        if (!painel) return;
         painel.classList.toggle('hidden', !abre);
+        fundo?.classList.toggle('hidden', !abre);
+        // Trava a rolagem da página enquanto o menu está aberto
+        document.body.classList.toggle('overflow-hidden', abre);
         toggle.setAttribute('aria-expanded', abre ? 'true' : 'false');
+        toggle.setAttribute('aria-label', abre ? 'Fechar menu' : 'Abrir menu');
+      }
+      toggle?.addEventListener('click', function () { definirPainel(!painelAberto()); });
+      fundo?.addEventListener('click', function () { definirPainel(false); });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && painelAberto()) { definirPainel(false); toggle.focus(); }
       });
+      // Ao passar para a tela larga o painel some; libera a rolagem
+      window.matchMedia('(min-width: 1280px)').addEventListener('change', function (m) { if (m.matches) definirPainel(false); });
 
       // Menus suspensos (Gestão, Cadastros) e menu da conta
       var aberto = null;

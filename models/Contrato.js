@@ -1,8 +1,36 @@
 const { query, transaction } = require('../config/database');
 
+// Chave do advisory lock que serializa a geração de código por unidade
+// (pg_advisory_xact_lock(chave, unidade)). Valor arbitrário, só precisa ser
+// único entre os locks do sistema.
+const LOCK_CODIGO_CONTRATO = 27027;
+const PADRAO_CODIGO = /^CTR-\d+$/i;
+
 class Contrato {
   // ─── CRUD principal ───────────────────────────────────────────────
+  // Cria o contrato numa transação com advisory lock por unidade: o código
+  // automático (CTR-0001...) é calculado e gravado sem corrida. Se o código
+  // veio vazio, ou no formato automático mas já foi usado (outra pessoa salvou
+  // antes com a mesma sugestão), gera o próximo livre. Código personalizado
+  // repetido continua dando erro de unicidade (23505).
   static async criar(dados) {
+    return transaction(async (cliente) => {
+      const unidadeId = dados.unidade_id || null;
+      await cliente.query('SELECT pg_advisory_xact_lock($1, $2)', [LOCK_CODIGO_CONTRATO, unidadeId || 0]);
+
+      let codigo = String(dados.codigo || '').trim();
+      if (!codigo || PADRAO_CODIGO.test(codigo)) {
+        const usado = codigo && (await cliente.query(
+          'SELECT 1 FROM contratos WHERE COALESCE(unidade_id, 0) = $1 AND codigo = $2 LIMIT 1',
+          [unidadeId || 0, codigo]
+        )).rows.length > 0;
+        if (!codigo || usado) codigo = await Contrato.proximoCodigo(unidadeId, cliente);
+      }
+      return Contrato._inserir({ ...dados, codigo }, cliente);
+    });
+  }
+
+  static async _inserir(dados, cliente) {
     const sql = `
       INSERT INTO contratos (
         codigo, nome, tipo, descricao, fornecedor_id, empresa_contratada,
@@ -25,7 +53,7 @@ class Contrato {
       dados.prazo_meses || null, dados.data_proximo_reajuste || null,
       dados.status || 'ativo', dados.unidade_id || null
     ];
-    const r = await query(sql, v);
+    const r = await cliente.query(sql, v);
     return r.rows[0];
   }
 
@@ -203,15 +231,21 @@ class Contrato {
     return r.rows[0];
   }
 
-  static async atualizarObrigacao(id, dados) {
+  // Sub-recursos: toda operação por id também exige o contrato_id da rota
+  // (já validado contra a unidade por middlewares/contratoScope.js). Sem isso,
+  // bastava trocar o id na URL para alterar item de contrato de outra unidade.
+  static async atualizarObrigacao(id, contratoId, dados) {
     const r = await query(`
       UPDATE contrato_obrigacoes SET descricao=$1, responsavel_id=$2, prazo=$3, frequencia=$4, status=$5, atualizado_em=NOW()
-      WHERE id=$6 RETURNING *`,
-      [dados.descricao, dados.responsavel_id || null, dados.prazo || null, dados.frequencia || null, dados.status || 'pendente', id]);
+      WHERE id=$6 AND contrato_id=$7 RETURNING *`,
+      [dados.descricao, dados.responsavel_id || null, dados.prazo || null, dados.frequencia || null, dados.status || 'pendente', id, contratoId]);
     return r.rows[0];
   }
 
-  static async excluirObrigacao(id) { await query('DELETE FROM contrato_obrigacoes WHERE id=$1', [id]); }
+  static async excluirObrigacao(id, contratoId) {
+    const r = await query('DELETE FROM contrato_obrigacoes WHERE id=$1 AND contrato_id=$2', [id, contratoId]);
+    return r.rowCount > 0;
+  }
 
   // ─── Pagamentos ───────────────────────────────────────────────────
   static async listarPagamentos(contratoId) {
@@ -230,7 +264,10 @@ class Contrato {
     return r.rows[0];
   }
 
-  static async excluirPagamento(id) { await query('DELETE FROM contrato_pagamentos WHERE id=$1', [id]); }
+  static async excluirPagamento(id, contratoId) {
+    const r = await query('DELETE FROM contrato_pagamentos WHERE id=$1 AND contrato_id=$2', [id, contratoId]);
+    return r.rowCount > 0;
+  }
 
   static async resumoFinanceiro(contratoId) {
     const r = await query(`
@@ -259,7 +296,10 @@ class Contrato {
     return r.rows[0];
   }
 
-  static async excluirSLA(id) { await query('DELETE FROM contrato_slas WHERE id=$1', [id]); }
+  static async excluirSLA(id, contratoId) {
+    const r = await query('DELETE FROM contrato_slas WHERE id=$1 AND contrato_id=$2', [id, contratoId]);
+    return r.rowCount > 0;
+  }
 
   static async taxaCumprimentoSLA(contratoId) {
     const r = await query(`
@@ -279,15 +319,107 @@ class Contrato {
     return r.rows;
   }
 
-  static async criarAditivo(dados) {
-    const r = await query(`
-      INSERT INTO contrato_aditivos (contrato_id, tipo, data_aditivo, novo_valor, nova_data_termino, descricao)
-      VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-      [dados.contrato_id, dados.tipo, dados.data_aditivo, dados.novo_valor || null, dados.nova_data_termino || null, dados.descricao || null]);
-    return r.rows[0];
+  // Registra o aditivo e aplica ao contrato (novo valor / nova data de
+  // término) numa única transação: antes eram 3 escritas soltas, e uma falha no
+  // meio deixava aditivo gravado sem efeito (ou o contrário). Os valores
+  // anteriores ficam no próprio aditivo para permitir desfazê-lo.
+  static async criarAditivo(dados, unidadeId, usuarioId) {
+    return transaction(async (cliente) => {
+      const c = await cliente.query(
+        'SELECT id, valor_total, data_termino FROM contratos WHERE id = $1 AND unidade_id = $2 FOR UPDATE',
+        [dados.contrato_id, unidadeId]
+      );
+      const contrato = c.rows[0];
+      if (!contrato) return null;
+
+      const novoValor = dados.novo_valor || null;
+      const novaData = dados.nova_data_termino || null;
+      const r = await cliente.query(`
+        INSERT INTO contrato_aditivos
+          (contrato_id, tipo, data_aditivo, novo_valor, nova_data_termino, descricao,
+           valor_total_anterior, data_termino_anterior, reversivel)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,true) RETURNING *`,
+        [dados.contrato_id, dados.tipo, dados.data_aditivo, novoValor, novaData, dados.descricao || null,
+         contrato.valor_total, contrato.data_termino]);
+
+      if (novoValor || novaData) {
+        await cliente.query(
+          `UPDATE contratos SET valor_total = COALESCE($1, valor_total),
+                                data_termino = COALESCE($2, data_termino),
+                                atualizado_em = NOW()
+            WHERE id = $3 AND unidade_id = $4`,
+          [novoValor, novaData, dados.contrato_id, unidadeId]
+        );
+      }
+
+      const audit = (campo, antes, depois) => cliente.query(
+        `INSERT INTO contratos_auditoria (contrato_id, usuario_id, campo, valor_anterior, valor_novo)
+         VALUES ($1,$2,$3,$4,$5)`, [dados.contrato_id, usuarioId, campo, antes, depois]);
+      await audit('aditivo_criado', null, dados.tipo);
+      if (novoValor) await audit('valor_total', contrato.valor_total != null ? String(contrato.valor_total) : '', String(novoValor));
+      if (novaData) await audit('data_termino', contrato.data_termino != null ? String(contrato.data_termino) : '', String(novaData));
+
+      return r.rows[0];
+    });
   }
 
-  static async excluirAditivo(id) { await query('DELETE FROM contrato_aditivos WHERE id=$1', [id]); }
+  // Exclui um aditivo do contrato. Comportamento:
+  //  - aditivo registrado com valores anteriores (reversivel): só o mais
+  //    recente do contrato pode ser excluído, e o valor/data que ele aplicou é
+  //    devolvido ao anterior — desde que o contrato ainda esteja com o valor do
+  //    aditivo (se alguém editou o contrato depois, a edição manual prevalece);
+  //  - aditivo antigo (sem valores anteriores): remove só o registro; os
+  //    valores atuais do contrato não mudam.
+  // Devolve { ok, revertidos[], aviso } ou { ok:false, motivo }.
+  static async excluirAditivo(id, contratoId, unidadeId, usuarioId) {
+    return transaction(async (cliente) => {
+      const c = await cliente.query(
+        'SELECT id, valor_total, data_termino FROM contratos WHERE id = $1 AND unidade_id = $2 FOR UPDATE',
+        [contratoId, unidadeId]
+      );
+      const contrato = c.rows[0];
+      if (!contrato) return { ok: false, motivo: 'Contrato não encontrado.' };
+
+      const a = await cliente.query('SELECT * FROM contrato_aditivos WHERE id = $1 AND contrato_id = $2', [id, contratoId]);
+      const aditivo = a.rows[0];
+      if (!aditivo) return { ok: false, motivo: 'Aditivo não encontrado.' };
+
+      const revertidos = [];
+      let aviso = null;
+      if (aditivo.reversivel) {
+        const ultimo = await cliente.query(
+          'SELECT MAX(id) AS id FROM contrato_aditivos WHERE contrato_id = $1 AND reversivel = true', [contratoId]);
+        if (String(ultimo.rows[0].id) !== String(aditivo.id)) {
+          return { ok: false, motivo: 'Exclua antes os aditivos mais recentes deste contrato (a exclusão desfaz os valores na ordem inversa).' };
+        }
+        const mesmoValor = aditivo.novo_valor != null && contrato.valor_total != null
+          && Number(aditivo.novo_valor) === Number(contrato.valor_total);
+        const mesmaData = aditivo.nova_data_termino != null && contrato.data_termino != null
+          && new Date(aditivo.nova_data_termino).getTime() === new Date(contrato.data_termino).getTime();
+        if (mesmoValor) revertidos.push(['valor_total', contrato.valor_total, aditivo.valor_total_anterior]);
+        if (mesmaData) revertidos.push(['data_termino', contrato.data_termino, aditivo.data_termino_anterior]);
+        if ((aditivo.novo_valor != null && !mesmoValor) || (aditivo.nova_data_termino != null && !mesmaData)) {
+          aviso = 'O contrato foi alterado depois do aditivo; os valores editados manualmente foram mantidos.';
+        }
+        for (const [campo, , anterior] of revertidos) {
+          await cliente.query(`UPDATE contratos SET ${campo} = $1, atualizado_em = NOW() WHERE id = $2`, [anterior, contratoId]);
+        }
+      } else if (aditivo.novo_valor != null || aditivo.nova_data_termino != null) {
+        aviso = 'Aditivo antigo, sem registro dos valores anteriores: o valor e a data atuais do contrato foram mantidos.';
+      }
+
+      await cliente.query('DELETE FROM contrato_aditivos WHERE id = $1 AND contrato_id = $2', [id, contratoId]);
+
+      const audit = (campo, antes, depois) => cliente.query(
+        `INSERT INTO contratos_auditoria (contrato_id, usuario_id, campo, valor_anterior, valor_novo)
+         VALUES ($1,$2,$3,$4,$5)`, [contratoId, usuarioId, campo, antes, depois]);
+      await audit('aditivo_excluido', aditivo.tipo, null);
+      for (const [campo, atual, anterior] of revertidos) {
+        await audit(campo, atual != null ? String(atual) : '', anterior != null ? String(anterior) : '');
+      }
+      return { ok: true, revertidos: revertidos.map(r => r[0]), aviso };
+    });
+  }
 
   // ─── Anexos ───────────────────────────────────────────────────────
   static async listarAnexos(contratoId) {
@@ -306,9 +438,15 @@ class Contrato {
     return r.rows[0];
   }
 
-  static async buscarAnexo(id) { const r = await query('SELECT * FROM contrato_anexos WHERE id=$1', [id]); return r.rows[0]; }
+  static async buscarAnexo(id, contratoId) {
+    const r = await query('SELECT * FROM contrato_anexos WHERE id=$1 AND contrato_id=$2', [id, contratoId]);
+    return r.rows[0];
+  }
 
-  static async excluirAnexo(id) { await query('DELETE FROM contrato_anexos WHERE id=$1', [id]); }
+  static async excluirAnexo(id, contratoId) {
+    const r = await query('DELETE FROM contrato_anexos WHERE id=$1 AND contrato_id=$2', [id, contratoId]);
+    return r.rowCount > 0;
+  }
 
   // ─── Auditoria ────────────────────────────────────────────────────
   static async listarAuditoria(contratoId) {
@@ -350,14 +488,17 @@ class Contrato {
   }
 
   // ─── Helpers ──────────────────────────────────────────────────────
-  static async proximoCodigo() {
-    const r = await query(`SELECT codigo FROM contratos ORDER BY id DESC LIMIT 1`);
-    if (r.rows.length === 0) return 'CTR-0001';
-    const ultimo = r.rows[0].codigo;
-    const match = ultimo.match(/(\d+)$/);
-    if (!match) return 'CTR-0001';
-    const num = parseInt(match[1]) + 1;
-    return 'CTR-' + String(num).padStart(4, '0');
+  // Próximo código automático da unidade: maior número CTR-NNNN + 1. É só
+  // sugestão quando chamado fora de Contrato.criar; o valor definitivo é
+  // calculado de novo dentro da transação com lock.
+  static async proximoCodigo(unidadeId, cliente = null) {
+    const r = await (cliente || { query }).query(
+      `SELECT COALESCE(MAX(substring(codigo from '^[Cc][Tt][Rr]-(\\d+)$')::bigint), 0) + 1 AS n
+         FROM contratos
+        WHERE COALESCE(unidade_id, 0) = $1 AND codigo ~* '^CTR-\\d+$'`,
+      [unidadeId || 0]
+    );
+    return 'CTR-' + String(r.rows[0].n).padStart(4, '0');
   }
 
   static async listarDepartamentos(unidadeId) {

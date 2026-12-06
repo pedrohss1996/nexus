@@ -58,14 +58,15 @@ class DashboardController {
       ] = await Promise.all([
         query(
           `SELECT COUNT(*) AS total FROM protocolos
-           WHERE status NOT IN ('arquivado', 'encerrado') AND unidade_id = $1`,
+           WHERE status NOT IN ('arquivado', 'encerrado', 'concluido', 'cancelado') AND unidade_id = $1`,
           [unidadeId]
         ).catch(() => ({ rows: [{ total: 0 }] })),
+        // Tramitações a receber: enviadas para a unidade ativa e ainda
+        // pendentes. O status gravado é 'pendente' — a consulta antiga
+        // procurava 'enviado', que nunca existiu, e mostrava sempre zero.
         query(
           `SELECT COUNT(*) AS total FROM tramitacoes t
-           JOIN protocolos p ON p.id = t.protocolo_id
-           WHERE t.status = 'enviado' AND t.data_recebimento IS NULL
-             AND p.unidade_id = $1`,
+           WHERE t.status = 'pendente' AND t.unidade_destino_id = $1`,
           [unidadeId]
         ).catch(() => ({ rows: [{ total: 0 }] })),
         query(
@@ -74,11 +75,18 @@ class DashboardController {
              AND unidade_id = $1`,
           [unidadeId]
         ).catch(() => ({ rows: [{ total: 0 }] })),
+        // Assinaturas que o usuário (pelos grupos dele) precisa fazer em
+        // documentos da unidade ativa. A versão antiga contava
+        // assinaturas_digitais.validado = false (módulo gov.br), que não é o
+        // fluxo de assinatura usado pelos documentos gerados.
         query(
-          `SELECT COUNT(*) AS total FROM assinaturas_digitais a
-           JOIN documentos_gerados dg ON dg.id = a.documento_id
-           WHERE a.validado = false AND dg.unidade_id = $1`,
-          [unidadeId]
+          `SELECT COUNT(*) AS total
+           FROM assinaturas_documentos a
+           JOIN documentos_gerados dg ON dg.id = a.documento_gerado_id
+           WHERE a.status = 'pendente'
+             AND dg.unidade_id = $1
+             AND a.grupo_id IN (SELECT grupo_id FROM usuarios_grupos WHERE usuario_id = $2)`,
+          [unidadeId, req.user.id]
         ).catch(() => ({ rows: [{ total: 0 }] })),
         query(`
           SELECT p.id, p.numero_protocolo, p.tipo_documento, p.assunto,
@@ -95,8 +103,7 @@ class DashboardController {
           FROM tramitacoes t
           JOIN protocolos p ON p.id = t.protocolo_id
           LEFT JOIN unidades u ON u.id = t.unidade_destino_id
-          WHERE t.status = 'enviado' AND t.data_recebimento IS NULL
-            AND p.unidade_id = $1
+          WHERE t.status = 'pendente' AND t.unidade_destino_id = $1
           ORDER BY t.data_envio ASC
           LIMIT 5
         `, [unidadeId]).catch(() => ({ rows: [] })),

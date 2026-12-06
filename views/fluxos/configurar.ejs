@@ -485,6 +485,19 @@
       </div>
     </div>
 
+    <% var emAndamentoN = typeof processosEmAndamento !== 'undefined' ? processosEmAndamento : 0; %>
+    <% if (emAndamentoN > 0) { %>
+      <div class="px-4 py-3 border-b border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 text-xs text-amber-800 dark:text-amber-200">
+        <strong><%= emAndamentoN %> processo(s) em andamento</strong> seguem este fluxo. Alterações nas etapas e transições
+        valem imediatamente para eles: excluir uma transição pode deixar um processo sem caminho, e etapas em uso não podem ser excluídas.
+      </div>
+    <% } %>
+    <% if (typeof podeEditarFluxo !== 'undefined' && !podeEditarFluxo) { %>
+      <div class="px-4 py-2 border-b border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-xs text-gray-600 dark:text-gray-300">
+        Somente leitura: <%= f.unidade_id == null ? 'fluxos compartilhados entre unidades só podem ser alterados pelo administrador.' : 'você não tem permissão para alterar este fluxo.' %>
+      </div>
+    <% } %>
+
     <!-- Diagnóstico do desenho: problemas que impediriam o fluxo de rodar -->
     <% if (typeof diagnostico !== 'undefined' && diagnostico.problemas.length > 0) { %>
       <div class="px-4 py-3 border-b border-gray-200 dark:border-slate-700 <%= diagnostico.valido ? 'bg-amber-50 dark:bg-amber-900/20' : 'bg-red-50 dark:bg-red-900/20' %>">
@@ -923,13 +936,15 @@
         <input type="hidden" id="conexaoOrigem">
         <input type="hidden" id="conexaoDestino">
         <div>
-          <label class="fl-label">Ação / Condição</label>
-          <select id="conexaoLabel" class="fl-select">
-            <option value="Sim">✅ Sim / Aprovado</option>
-            <option value="Não">❌ Não / Reprovado</option>
-            <option value="Pendente">⏳ Pendente</option>
-            <option value="sempre">→ Sempre (seguir)</option>
+          <label class="fl-label">Quando seguir esta transição</label>
+          <select id="conexaoCondicao" class="fl-select">
+            <option value="aprovado" data-cond-decisao="1">✅ Se aprovado</option>
+            <option value="reprovado" data-cond-decisao="1">❌ Se reprovado</option>
+            <option value="sempre">→ Sempre</option>
           </select>
+          <p id="conexaoAjuda" style="font-size:11px;color:#64748b;margin:6px 0 0;">
+            Em etapas de aprovação ou parecer, crie uma transição "Se aprovado" e outra "Se reprovado".
+          </p>
         </div>
         <div style="display:flex;gap:8px;">
           <button type="submit" style="flex:1;padding:9px;background:#22c55e;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">Criar conexão</button>
@@ -956,7 +971,7 @@
             campos_requeridos:cr,documentos_vinculados:dv,pos_x:e.pos_x,pos_y:e.pos_y};
   })) %>;
   var edgesData  = <%- jsonSeguro(edgesList.map(function(e){
-    return {id:e.id,etapa_origem_id:e.etapa_origem_id,etapa_destino_id:e.etapa_destino_id,label:e.label||'sempre'};
+    return {id:e.id,etapa_origem_id:e.etapa_origem_id,etapa_destino_id:e.etapa_destino_id,label:e.label||'',condicao_tipo:e.condicao_tipo||'sempre'};
   })) %>;
   var anexosPorEtapa = <%- jsonSeguro(typeof anexosPorEtapa!=='undefined'?anexosPorEtapa:{}) %>;
   var gruposData = <%- jsonSeguro(gruposList.map(function(g){return {id:g.id,nome:g.nome};})) %>;
@@ -969,6 +984,29 @@
     assinatura_digital:{ label:'Assinatura Digital', icon:'✍️', color:'#f59e0b' }
   };
   function getTipoInfo(t) { return TIPO_INFO[t] || { label:'Formulário', icon:'📄', color:'#64748b' }; }
+
+  // ── Condições de transição ───────────────────────────────────
+  var ROTULO_CONDICAO = { aprovado:'Se aprovado', reprovado:'Se reprovado', sempre:'Sempre' };
+  var TIPOS_DECISAO = { aprovacao:1, parecer:1, parecer_tecnico:1 };
+
+  // Etapa de decisão oferece "Se aprovado"/"Se reprovado"; as demais só "Sempre".
+  // Já sugere a condição que ainda falta nas saídas da etapa.
+  function prepararCondicoes(origemId) {
+    var et = getEtapa(origemId);
+    var decide = !!(et && TIPOS_DECISAO[et.tipo_acao]);
+    var sel = document.getElementById('conexaoCondicao');
+    var ajuda = document.getElementById('conexaoAjuda');
+    Array.prototype.forEach.call(sel.options, function(o){
+      var soDecisao = o.getAttribute('data-cond-decisao') === '1';
+      o.disabled = soDecisao && !decide;
+      o.hidden = soDecisao && !decide;
+    });
+    if (!decide) { sel.value = 'sempre'; ajuda.textContent = 'Esta etapa não decide: a transição é sempre seguida ao concluir.'; return; }
+    ajuda.textContent = 'Em etapas de aprovação ou parecer, crie uma transição "Se aprovado" e outra "Se reprovado".';
+    var usadas = edgesData.filter(function(e){ return String(e.etapa_origem_id)===String(origemId); })
+                          .map(function(e){ return e.condicao_tipo; });
+    sel.value = usadas.indexOf('aprovado') < 0 ? 'aprovado' : (usadas.indexOf('reprovado') < 0 ? 'reprovado' : 'aprovado');
+  }
 
   // ── Drag ─────────────────────────────────────────────────────
   var dragging   = null;
@@ -1017,6 +1055,7 @@
       if (connectingFrom && connectingFrom !== card) {
         document.getElementById('conexaoOrigem').value = connectingFrom.dataset.etapaId;
         document.getElementById('conexaoDestino').value = etapaId;
+        prepararCondicoes(connectingFrom.dataset.etapaId);
         cancelConnect();
         document.getElementById('modalConexao').style.display = 'block';
         return;
@@ -1164,10 +1203,11 @@
         p2 = dy >= 0 ? e2.top    : e2.bottom;
       }
 
-      var lbl    = edge.label || 'sempre';
-      var lLow   = lbl.toLowerCase();
-      var color  = lLow.indexOf('não')>=0 || lLow.indexOf('reprov')>=0 ? '#ef4444' :
-                   lLow==='sempre' ? '#6366f1' : '#22c55e';
+      // A cor e o texto vêm da condição gravada (é ela que o motor segue),
+      // não do rótulo livre
+      var cond   = edge.condicao_tipo || 'sempre';
+      var lbl    = ROTULO_CONDICAO[cond] || edge.label || 'Sempre';
+      var color  = cond==='reprovado' ? '#ef4444' : cond==='aprovado' ? '#22c55e' : '#6366f1';
       var arrow  = color==='#ef4444'?'ar': color==='#6366f1'?'agy':'ag';
       var d      = bezierPath(p1, p2);
       var mid    = bezierMidPoint(p1, p2);
@@ -1476,7 +1516,7 @@
   // ── Remover etapa ─────────────────────────────────────────────
   document.getElementById('btnRemoverEtapa').addEventListener('click',function(){
     var id=document.getElementById('configEtapaId').value;
-    if(!id||!confirm('Remover esta etapa? As conexões relacionadas também serão removidas.')) return;
+    if(!id||!confirm('Remover esta etapa? As conexões relacionadas também serão removidas. Etapas com processos em andamento ou histórico não podem ser excluídas.')) return;
     fetch('/fluxos/'+fluxoId+'/etapas/'+id,{method:'DELETE',headers:{'X-Requested-With':'XMLHttpRequest'}})
       .then(function(r){return r.json();})
       .then(function(d){
@@ -1565,14 +1605,14 @@
     e.preventDefault();
     var origem=document.getElementById('conexaoOrigem').value;
     var destino=document.getElementById('conexaoDestino').value;
-    var label=document.getElementById('conexaoLabel').value;
+    var condicao=document.getElementById('conexaoCondicao').value;
     if(!origem||!destino) return;
     fetch('/fluxos/'+fluxoId+'/edges',{
       method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'},
-      body:JSON.stringify({etapa_origem_id:origem,etapa_destino_id:destino,label:label})
+      body:JSON.stringify({etapa_origem_id:origem,etapa_destino_id:destino,condicao_tipo:condicao,label:ROTULO_CONDICAO[condicao]})
     }).then(function(r){return r.json();})
       .then(function(d){
-        if(d.success){document.getElementById('modalConexao').style.display='none';if(window.showToast)showToast('Conexão criada!','success');edgesData.push(d.edge);drawConnections();}
+        if(d.success){document.getElementById('modalConexao').style.display='none';if(window.showToast)showToast('Conexão criada! Recarregue para atualizar o diagnóstico.','success');edgesData.push(d.edge);drawConnections();}
         else if(window.showToast)showToast(d.message||'Erro.','error');
       }).catch(function(){if(window.showToast)showToast('Erro.','error');});
   });

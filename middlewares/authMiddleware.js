@@ -45,22 +45,30 @@ const authenticateToken = async (req, res, next) => {
     // Buscar usuário no banco
     try {
       const result = await query(
-        'SELECT id, nome, email, perfil, ativo FROM usuarios WHERE id = $1 AND ativo = true',
+        'SELECT id, nome, email, perfil, ativo, token_version FROM usuarios WHERE id = $1 AND ativo = true',
         [decoded.userId]
       );
 
-        if (result.rows.length === 0) {
+      // Sessão revogada: a versão gravada no token ficou para trás (troca de
+      // senha, desativação ou logout incrementam usuarios.token_version).
+      // Tokens emitidos antes da migration 027 não têm o campo e valem como 0.
+      const revogado = result.rows.length > 0
+        && (parseInt(decoded.token_version, 10) || 0) !== (parseInt(result.rows[0].token_version, 10) || 0);
+
+      if (result.rows.length === 0 || revogado) {
+        res.clearCookie('token');
         if (esperaJson(req)) {
           return res.status(401).json({
             success: false,
-            message: 'Usuário não encontrado ou inativo'
+            message: revogado ? 'Sessão encerrada. Faça login novamente.' : 'Usuário não encontrado ou inativo'
           });
         }
         return res.redirect('/auth/login');
       }
 
-      // Adicionar dados do usuário à requisição
-      req.user = result.rows[0];
+      // Adicionar dados do usuário à requisição (sem expor token_version)
+      const { token_version: _versao, ...usuario } = result.rows[0];
+      req.user = usuario;
       next();
     } catch (error) {
       throw error;

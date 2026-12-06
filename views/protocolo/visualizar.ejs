@@ -1,184 +1,172 @@
 <%- include('../partials/header') %>
+<%
+  var tz = 'America/Sao_Paulo';
+  function dataHora(v) { return v ? new Date(v).toLocaleString('pt-BR', { timeZone: tz }) : '—'; }
+  var statusInfo = {
+    aguardando: { label: 'Aguardando', cls: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-200' },
+    em_tramite: { label: 'Em trâmite', cls: 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200' },
+    recebido:   { label: 'Recebido',   cls: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900/40 dark:text-cyan-200' },
+    concluido:  { label: 'Concluído',  cls: 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200' },
+    arquivado:  { label: 'Arquivado',  cls: 'bg-gray-100 text-gray-700 dark:bg-slate-700 dark:text-gray-200' },
+    cancelado:  { label: 'Cancelado',  cls: 'bg-gray-100 text-gray-700 dark:bg-slate-700 dark:text-gray-200' }
+  };
+  var st = statusInfo[protocolo.status] || { label: protocolo.status, cls: statusInfo.cancelado.cls };
+  var pend = typeof tramitacaoPendente !== 'undefined' ? tramitacaoPendente : null;
+%>
 
-<div class="w-full px-8 py-8 max-w-7xl mx-auto">
-  <!-- Cabeçalho -->
-  <div class="mb-8">
-    <a href="/protocolo" class="text-blue-600 hover:text-blue-700 dark:text-blue-400 flex items-center mb-4">
-      <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
-      </svg>
-      Voltar para Protocolos
-    </a>
-    <div class="flex items-center justify-between">
-      <div>
-        <h1 class="text-3xl font-bold text-gray-900 dark:text-white">Protocolo DataFlow <%= protocolo.numero_protocolo %></h1>
-        <p class="text-gray-600 dark:text-gray-400 mt-2"><%= protocolo.tipo_documento %></p>
-      </div>
-      <div class="flex items-center space-x-3">
-        <% if (protocolo.prioridade === 'urgente') { %>
-          <span class="px-4 py-2 text-sm font-semibold rounded-lg bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200">🚨 Urgente</span>
-        <% } else if (protocolo.prioridade === 'alta') { %>
-          <span class="px-4 py-2 text-sm font-semibold rounded-lg bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200">⚠️ Alta</span>
-        <% } %>
-        
-        <% if (protocolo.status === 'aguardando') { %>
-          <span class="px-4 py-2 text-sm font-semibold rounded-lg bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200">Aguardando</span>
-        <% } else if (protocolo.status === 'em_tramite') { %>
-          <span class="px-4 py-2 text-sm font-semibold rounded-lg bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">Em Trâmite</span>
-        <% } else if (protocolo.status === 'arquivado') { %>
-          <span class="px-4 py-2 text-sm font-semibold rounded-lg bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">Arquivado</span>
-        <% } %>
-
-        <a href="/tramitacao/protocolo/<%= protocolo.id %>/tramitar" class="px-6 py-2.5 rounded-lg font-semibold transition-all flex items-center bg-primary-600 text-white hover:bg-primary-700">
-          <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
-          </svg>
-          Tramitar
-        </a>
-      </div>
+<div class="dash max-w-6xl">
+  <a href="/protocolo" class="text-sm text-primary-600 dark:text-primary-300 hover:underline">← Protocolos</a>
+  <div class="mt-1 flex flex-wrap items-end justify-between gap-4">
+    <div class="min-w-0">
+      <h1 class="text-2xl font-semibold tracking-tight text-ink">Protocolo <%= protocolo.numero_protocolo %></h1>
+      <p class="mt-1 text-sm text-muted"><%= protocolo.tipo_documento %> · <%= protocolo.unidade_nome || '—' %></p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <% if (protocolo.prioridade === 'urgente' || protocolo.prioridade === 'alta') { %>
+        <span class="px-2.5 py-1 text-xs font-medium rounded-full <%= protocolo.prioridade === 'urgente' ? 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200' : 'bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-200' %>"><%= protocolo.prioridade === 'urgente' ? 'Urgente' : 'Alta' %></span>
+      <% } %>
+      <span class="px-2.5 py-1 text-xs font-medium rounded-full <%= st.cls %>"><%= st.label %></span>
+      <% if (typeof podeTramitar !== 'undefined' && podeTramitar) { %>
+        <a href="/tramitacao/protocolo/<%= protocolo.id %>/tramitar" class="btn-primary">Tramitar</a>
+      <% } %>
     </div>
   </div>
 
-  <!-- Grid Principal -->
-  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    <!-- Coluna Principal -->
-    <div class="lg:col-span-2 space-y-6">
-      <!-- Informações do Protocolo -->
-      <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-200 dark:border-slate-700 p-6">
-        <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-6">Informações do Protocolo</h2>
-        
-        <div class="space-y-4">
-          <div>
-            <label class="text-sm font-semibold text-gray-500 dark:text-gray-400">Assunto</label>
-            <p class="text-gray-900 dark:text-white mt-1"><%= protocolo.assunto %></p>
-          </div>
+  <% if (typeof flash !== 'undefined' && (flash.success || flash.error)) { %>
+    <div class="alerta <%= flash.error ? 'alerta-erro' : 'alerta-ok' %> mt-4"><%= flash.error || flash.success %></div>
+  <% } %>
 
-          <div class="grid grid-cols-2 gap-4">
-            <div>
-              <label class="text-sm font-semibold text-gray-500 dark:text-gray-400">Interessado</label>
-              <p class="text-gray-900 dark:text-white mt-1"><%= protocolo.interessado || '-' %></p>
-            </div>
-            <div>
-              <label class="text-sm font-semibold text-gray-500 dark:text-gray-400">CPF/CNPJ</label>
-              <p class="text-gray-900 dark:text-white mt-1"><%= protocolo.cpf_cnpj || '-' %></p>
-            </div>
-          </div>
+  <% if (pend) { %>
+    <div class="alerta alerta-aviso mt-4 flex-wrap">
+      <span class="flex-1">Aguardando recebimento por <strong><%= pend.destino_nome %></strong> desde <%= dataHora(pend.data_envio) %>.</span>
+      <% if (typeof podeReceber !== 'undefined' && podeReceber) { %>
+        <form action="/tramitacao/<%= pend.id %>/receber" method="POST">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="btn-primary">Receber</button>
+        </form>
+      <% } %>
+    </div>
+  <% } %>
 
-          <div class="grid grid-cols-2 gap-4">
-            <div>
-              <label class="text-sm font-semibold text-gray-500 dark:text-gray-400">Origem</label>
-              <p class="text-gray-900 dark:text-white mt-1"><%= protocolo.origem || '-' %></p>
-            </div>
-            <div>
-              <label class="text-sm font-semibold text-gray-500 dark:text-gray-400">Destino</label>
-              <p class="text-gray-900 dark:text-white mt-1"><%= protocolo.destino || '-' %></p>
-            </div>
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-6">
+    <div class="lg:col-span-2 space-y-6 min-w-0">
+      <div class="panel">
+        <div class="panel-head"><h2 class="panel-title">Informações</h2></div>
+        <dl class="px-5 pb-5 space-y-4 text-sm">
+          <div><dt class="text-muted">Assunto</dt><dd class="text-ink mt-0.5 whitespace-pre-line break-words"><%= protocolo.assunto %></dd></div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div><dt class="text-muted">Interessado</dt><dd class="text-ink mt-0.5"><%= protocolo.interessado || '—' %></dd></div>
+            <div><dt class="text-muted">CPF/CNPJ</dt><dd class="text-ink mt-0.5"><%= protocolo.cpf_cnpj || '—' %></dd></div>
+            <div><dt class="text-muted">Origem</dt><dd class="text-ink mt-0.5"><%= protocolo.origem || '—' %></dd></div>
+            <div><dt class="text-muted">Destino</dt><dd class="text-ink mt-0.5"><%= protocolo.destino || '—' %></dd></div>
           </div>
-
           <% if (protocolo.observacoes) { %>
-            <div>
-              <label class="text-sm font-semibold text-gray-500 dark:text-gray-400">Observações</label>
-              <p class="text-gray-900 dark:text-white mt-1"><%= protocolo.observacoes %></p>
-            </div>
+            <div><dt class="text-muted">Observações</dt><dd class="text-ink mt-0.5 whitespace-pre-line"><%= protocolo.observacoes %></dd></div>
           <% } %>
-        </div>
+        </dl>
       </div>
 
-      <!-- Histórico de Tramitações -->
-      <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-200 dark:border-slate-700 p-6">
-        <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-6">Histórico de Tramitações</h2>
-        
+      <div class="panel">
+        <div class="panel-head"><h2 class="panel-title">Tramitações</h2></div>
         <% if (tramitacoes.length === 0) { %>
-          <div class="text-center py-8 text-gray-500 dark:text-gray-400">
-            <svg class="w-12 h-12 mx-auto mb-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
-            </svg>
-            <p>Nenhuma tramitação registrada</p>
-          </div>
+          <p class="panel-empty">Nenhuma tramitação registrada.</p>
         <% } else { %>
-          <div class="space-y-4">
-            <% tramitacoes.forEach((tram, index) => { %>
-              <div class="relative pl-8 pb-6 <%= index === tramitacoes.length - 1 ? '' : 'border-l-2 border-gray-200 dark:border-gray-700' %>">
-                <div class="absolute left-0 top-0 -translate-x-1/2 bg-blue-600 dark:bg-blue-500 rounded-full p-2">
-                  <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
-                  </svg>
-                </div>
-                
-                <div class="bg-gray-50 dark:bg-slate-700 rounded-lg p-4">
-                  <div class="flex items-center justify-between mb-2">
-                    <h3 class="font-semibold text-gray-900 dark:text-white"><%= tram.origem_nome %> → <%= tram.destino_nome %></h3>
-                    <% if (tram.status === 'pendente') { %>
-                      <span class="px-2 py-1 text-xs font-semibold rounded-full bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200">Pendente</span>
-                    <% } else if (tram.status === 'recebido') { %>
-                      <span class="px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">Recebido</span>
-                    <% } %>
-                  </div>
-                  <p class="text-sm text-gray-600 dark:text-gray-400 mb-2">
-                    <strong>Tipo:</strong> <%= tram.tipo_tramitacao %> | 
-                    <strong>Enviado por:</strong> <%= tram.usuario_origem_nome %>
-                  </p>
-                  <% if (tram.despacho) { %>
-                    <p class="text-sm text-gray-700 dark:text-gray-300 italic">"<%= tram.despacho %>"</p>
-                  <% } %>
-                  <p class="text-xs text-gray-500 dark:text-gray-400 mt-2">
-                    <%= new Date(tram.data_envio).toLocaleString('pt-BR') %>
-                  </p>
-                </div>
-              </div>
-            <% }); %>
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[640px] text-sm">
+              <thead>
+                <tr class="text-left text-xs text-muted border-b border-line">
+                  <th class="px-5 py-2 font-medium">De → Para</th>
+                  <th class="px-5 py-2 font-medium">Tipo</th>
+                  <th class="px-5 py-2 font-medium">Envio</th>
+                  <th class="px-5 py-2 font-medium">Recebimento</th>
+                  <th class="px-5 py-2 font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-100 dark:divide-slate-700">
+                <% tramitacoes.forEach(function(tram) { %>
+                  <tr>
+                    <td class="px-5 py-2 text-ink">
+                      <%= tram.origem_nome %> → <%= tram.destino_nome %>
+                      <% if (tram.despacho) { %><p class="text-xs text-muted mt-0.5 whitespace-pre-line">“<%= tram.despacho %>”</p><% } %>
+                    </td>
+                    <td class="px-5 py-2 text-muted"><%= tram.tipo_tramitacao %></td>
+                    <td class="px-5 py-2 text-muted whitespace-nowrap"><%= dataHora(tram.data_envio) %><br><span class="text-xs"><%= tram.usuario_origem_nome || '' %></span></td>
+                    <td class="px-5 py-2 text-muted whitespace-nowrap"><%= tram.data_recebimento ? dataHora(tram.data_recebimento) : '—' %><br><span class="text-xs"><%= tram.usuario_destino_nome || '' %></span></td>
+                    <td class="px-5 py-2">
+                      <% if (tram.status === 'pendente') { %>
+                        <span class="px-2 py-0.5 text-xs font-medium rounded-full bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-200">Pendente</span>
+                      <% } else if (tram.status === 'recebido') { %>
+                        <span class="px-2 py-0.5 text-xs font-medium rounded-full bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200">Recebido</span>
+                      <% } else { %>
+                        <span class="px-2 py-0.5 text-xs font-medium rounded-full bg-gray-100 text-gray-700 dark:bg-slate-700 dark:text-gray-200"><%= tram.status %></span>
+                      <% } %>
+                    </td>
+                  </tr>
+                <% }); %>
+              </tbody>
+            </table>
           </div>
         <% } %>
       </div>
     </div>
 
-    <!-- Coluna Lateral -->
-    <div class="space-y-6">
-      <!-- Informações Gerais -->
-      <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-200 dark:border-slate-700 p-6">
-        <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-4">Informações Gerais</h3>
-        
-        <div class="space-y-3">
-          <div>
-            <label class="text-xs font-semibold text-gray-500 dark:text-gray-400">Unidade</label>
-            <p class="text-sm text-gray-900 dark:text-white"><%= protocolo.unidade_nome %></p>
-          </div>
-          
-          <div>
-            <label class="text-xs font-semibold text-gray-500 dark:text-gray-400">Criado por</label>
-            <p class="text-sm text-gray-900 dark:text-white"><%= protocolo.criado_por_nome %></p>
-          </div>
-          
-          <div>
-            <label class="text-xs font-semibold text-gray-500 dark:text-gray-400">Data de Criação</label>
-            <p class="text-sm text-gray-900 dark:text-white"><%= new Date(protocolo.criado_em).toLocaleString('pt-BR') %></p>
-          </div>
-          
-          <div>
-            <label class="text-xs font-semibold text-gray-500 dark:text-gray-400">Última Atualização</label>
-            <p class="text-sm text-gray-900 dark:text-white"><%= new Date(protocolo.atualizado_em).toLocaleString('pt-BR') %></p>
-          </div>
+    <div class="space-y-6 min-w-0">
+      <% if ((typeof podeConcluir !== 'undefined' && podeConcluir) || (typeof podeArquivar !== 'undefined' && podeArquivar)) { %>
+        <div class="panel">
+          <div class="panel-head"><h2 class="panel-title">Encerramento</h2></div>
+          <form method="POST" class="px-5 pb-5 space-y-3">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <label class="block">
+              <span class="text-sm text-ink">Observação</span>
+              <textarea name="observacao" rows="2" class="mt-1 w-full border border-gray-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-700 text-gray-900 dark:text-white" placeholder="Opcional"></textarea>
+            </label>
+            <% if (podeConcluir) { %>
+              <button type="submit" formaction="/protocolo/<%= protocolo.id %>/concluir" class="btn-primary w-full justify-center">Concluir atendimento</button>
+            <% } %>
+            <% if (podeArquivar) { %>
+              <button type="submit" formaction="/protocolo/<%= protocolo.id %>/arquivar" class="btn-secondary w-full justify-center" data-confirmar-botao="Arquivar este protocolo?">Arquivar</button>
+            <% } %>
+          </form>
         </div>
+      <% } %>
+
+      <div class="panel">
+        <div class="panel-head"><h2 class="panel-title">Dados gerais</h2></div>
+        <dl class="px-5 pb-5 space-y-3 text-sm">
+          <div><dt class="text-xs text-muted">Unidade responsável</dt><dd class="text-ink"><%= protocolo.unidade_nome || '—' %></dd></div>
+          <div><dt class="text-xs text-muted">Criado por</dt><dd class="text-ink"><%= protocolo.criado_por_nome || '—' %></dd></div>
+          <div><dt class="text-xs text-muted">Criado em</dt><dd class="text-ink"><%= dataHora(protocolo.criado_em) %></dd></div>
+          <div><dt class="text-xs text-muted">Última atualização</dt><dd class="text-ink"><%= dataHora(protocolo.atualizado_em) %></dd></div>
+        </dl>
       </div>
 
-      <!-- Histórico de Ações -->
-      <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-gray-200 dark:border-slate-700 p-6">
-        <h3 class="text-lg font-bold text-gray-900 dark:text-white mb-4">Histórico de Ações</h3>
-        
-        <div class="space-y-3">
-          <% historico.forEach(acao => { %>
-            <div class="text-sm">
-              <p class="font-semibold text-gray-900 dark:text-white"><%= acao.acao %></p>
-              <p class="text-gray-600 dark:text-gray-400"><%= acao.descricao %></p>
-              <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                <%= acao.usuario_nome %> - <%= new Date(acao.criado_em).toLocaleString('pt-BR') %>
-              </p>
-            </div>
-          <% }); %>
-        </div>
+      <div class="panel">
+        <div class="panel-head"><h2 class="panel-title">Histórico de ações</h2></div>
+        <% if (!historico || historico.length === 0) { %>
+          <p class="panel-empty">Sem registros.</p>
+        <% } else { %>
+          <ul class="px-5 pb-5 space-y-3 text-sm">
+            <% historico.forEach(function(acao) { %>
+              <li>
+                <p class="font-medium text-ink"><%= acao.acao %></p>
+                <p class="text-muted"><%= acao.descricao %></p>
+                <p class="text-xs text-muted mt-0.5"><%= acao.usuario_nome || '—' %> · <%= dataHora(acao.criado_em) %></p>
+              </li>
+            <% }); %>
+          </ul>
+        <% } %>
       </div>
     </div>
   </div>
 </div>
+
+<script>
+  // A CSP bloqueia handlers inline: confirmação do botão por listener
+  document.querySelectorAll('[data-confirmar-botao]').forEach(function (btn) {
+    btn.addEventListener('click', function (e) {
+      if (!window.confirm(btn.getAttribute('data-confirmar-botao'))) e.preventDefault();
+    });
+  });
+</script>
 
 <%- include('../partials/footer') %>

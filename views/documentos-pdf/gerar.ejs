@@ -5,12 +5,17 @@
   <!-- Cabeçalho -->
   <div class="flex items-center justify-between mb-5">
     <div class="flex items-center gap-3">
-      <a href="/documentos-pdf" class="p-1.5 rounded-lg text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors">
+      <a href="<%= (typeof processo !== 'undefined' && processo) ? '/processos/' + processo.id : '/documentos-pdf' %>" class="p-1.5 rounded-lg text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
       </a>
       <div>
         <h1 class="text-lg font-bold text-gray-900 dark:text-white">Gerar Documento PDF</h1>
         <p class="text-sm text-gray-500 dark:text-gray-400">Modelo: <strong class="text-gray-700 dark:text-gray-300"><%= template.nome %></strong></p>
+        <% if (typeof processo !== 'undefined' && processo) { %>
+          <p class="text-sm text-gray-500 dark:text-gray-400">Vinculado ao processo
+            <a href="/processos/<%= processo.id %>" class="font-medium text-primary-600 dark:text-primary-300 hover:underline"><%= processo.numero_processo || ('#' + processo.id) %></a>
+            — <%= processo.titulo %></p>
+        <% } %>
       </div>
     </div>
     <% var tipoLabels = { termo:'Termo', oficio:'Ofício', declaracao:'Declaração', contrato:'Contrato',
@@ -37,6 +42,9 @@
         </div>
 
         <form id="formGerar" class="p-5 space-y-4">
+          <% if (typeof processo !== 'undefined' && processo) { %>
+            <input type="hidden" name="processo_id" value="<%= processo.id %>">
+          <% } %>
           <% if (!Array.isArray(varList) || varList.length === 0) { %>
             <div class="flex flex-col items-center py-8 text-center">
               <svg class="w-8 h-8 text-gray-300 dark:text-gray-600 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -193,11 +201,17 @@
   }
 
   // ── Atualizar preview e marcadores ─────────────────────────────────────
+  // Texto digitado vai para o preview como texto, nunca como HTML
+  function escHtml(t) {
+    return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
   function atualizarPreview() {
     var html = rawHtml;
     document.querySelectorAll('.variavel-input').forEach(function(input) {
       var v = input.dataset.variavel;
-      var val = input.value ||
+      var val = (input.value ? escHtml(input.value).replace(/\$/g, '$$$$') : '') ||
         '<mark style="background:#fef08a;padding:0 3px;border-radius:3px;font-weight:700;">{{' + v + '}}</mark>';
       html = html.replace(new RegExp('\\{\\{' + v + '\\}\\}', 'g'), val);
     });
@@ -290,15 +304,15 @@
 
           if (lista.length > 0) {
             lista.forEach(function(item, idx) {
-              var url = origem + item.link;
+              var url = escHtml(origem + item.link);
               var inputId = 'link-assin-' + idx;
               linksHtml +=
                 '<div style="border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;margin-top:10px;background:#fff;">' +
-                  '<p style="margin:0 0 6px;font-size:11px;font-weight:700;color:#374151;text-transform:uppercase;letter-spacing:.04em;">Link para assinatura — ' + item.grupo_nome + '</p>' +
+                  '<p style="margin:0 0 6px;font-size:11px;font-weight:700;color:#374151;text-transform:uppercase;letter-spacing:.04em;">Link para assinatura — ' + escHtml(item.grupo_nome) + '</p>' +
                   '<div style="display:flex;align-items:center;gap:6px;">' +
                     '<input id="' + inputId + '" type="text" readonly value="' + url + '" ' +
                     'style="flex:1;font-size:11px;padding:5px 9px;border:1px solid #d1d5db;border-radius:6px;background:#f9fafb;font-family:monospace;color:#374151;">' +
-                    '<button onclick="var el=document.getElementById(\'' + inputId + '\');el.select();document.execCommand(\'copy\');this.textContent=\'✓\';setTimeout(function(){this.textContent=\'Copiar\';}.bind(this),1500);" ' +
+                    '<button type="button" data-copiar="' + inputId + '" ' +
                     'style="padding:5px 12px;font-size:12px;background:#1e293b;color:#fff;border:none;border-radius:6px;cursor:pointer;white-space:nowrap;">Copiar</button>' +
                     '<a href="' + url + '" target="_blank" ' +
                     'style="padding:5px 12px;font-size:12px;background:#f1f5f9;color:#374151;border:1px solid #e2e8f0;border-radius:6px;text-decoration:none;white-space:nowrap;">Abrir ↗</a>' +
@@ -313,12 +327,29 @@
                 '<div style="display:flex;align-items:center;gap:6px;">' +
                   '<input id="link-assin-0" type="text" readonly value="' + url0 + '" ' +
                   'style="flex:1;font-size:11px;padding:5px 9px;border:1px solid #d1d5db;border-radius:6px;background:#f9fafb;font-family:monospace;">' +
-                  '<button onclick="var el=document.getElementById(\'link-assin-0\');el.select();document.execCommand(\'copy\');this.textContent=\'✓\';setTimeout(function(){this.textContent=\'Copiar\';}.bind(this),1500);" ' +
+                  '<button type="button" data-copiar="link-assin-0" ' +
                   'style="padding:5px 12px;font-size:12px;background:#1e293b;color:#fff;border:none;border-radius:6px;cursor:pointer;">Copiar</button>' +
                   '<a href="' + url0 + '" target="_blank" ' +
                   'style="padding:5px 12px;font-size:12px;background:#f1f5f9;color:#374151;border:1px solid #e2e8f0;border-radius:6px;text-decoration:none;">Abrir ↗</a>' +
                 '</div>' +
               '</div>';
+          }
+
+          // Copiar link (listener: a CSP bloqueia handler inline)
+          if (!banner.dataset.copiarLigado) {
+            banner.dataset.copiarLigado = '1';
+            banner.addEventListener('click', function(ev) {
+              var b = ev.target.closest('[data-copiar]');
+              if (!b) return;
+              ev.preventDefault();
+              var el = document.getElementById(b.getAttribute('data-copiar'));
+              if (!el) return;
+              el.select();
+              var feito = function() { b.textContent = '✓'; setTimeout(function() { b.textContent = 'Copiar'; }, 1500); };
+              if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(el.value).then(feito, function() { document.execCommand('copy'); feito(); });
+              } else { document.execCommand('copy'); feito(); }
+            });
           }
 
           banner.style.cssText = 'margin-top:16px;padding:14px 16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;';
@@ -329,6 +360,17 @@
         }
 
         if (window.showToast) showToast('PDF baixado com sucesso!', 'success');
+        <% if (typeof processo !== 'undefined' && processo) { %>
+          var voltar = document.getElementById('link-voltar-processo');
+          if (!voltar) {
+            voltar = document.createElement('a');
+            voltar.id = 'link-voltar-processo';
+            voltar.href = '/processos/<%= processo.id %>';
+            voltar.className = 'block mt-3 text-sm font-medium text-primary-600 dark:text-primary-300 hover:underline';
+            voltar.textContent = 'Documento vinculado ao processo — voltar ao processo';
+            document.getElementById('btnGerar').parentNode.appendChild(voltar);
+          }
+        <% } %>
       } else {
         // Resposta JSON inesperada
         var result = await r.json();

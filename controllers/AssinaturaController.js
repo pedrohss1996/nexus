@@ -4,30 +4,104 @@ const { auditLog } = require('../utils/logger');
 const path  = require('path');
 const fs    = require('fs');
 
-/* Pasta onde ficam os PDFs gerados */
+/* Pasta onde ficam os PDFs materializados para assinatura gov.br */
 const PDF_DIR = path.join(__dirname, '..', 'public', 'documentos');
+/* Pasta usada pelo download de documentos gerados (DocumentoPDFController) */
+const GERADOS_DIR = path.join(__dirname, '..', 'uploads', 'documentos-gerados');
 
 /* ─────────────────────────────────────────────────────────────── */
+
+function credenciaisConfiguradas() {
+  return !!(
+    process.env.GOVBR_ASSINATURA_CLIENT_ID &&
+    process.env.GOVBR_ASSINATURA_CLIENT_SECRET &&
+    process.env.GOVBR_ASSINATURA_REDIRECT_URI
+  );
+}
+
+/* Página do documento — a rota real é /assinaturas/documento/:id (antes os
+   redirects iam para /assinaturas/:id, que não existe) */
+function urlDocumento(documentoId, { success, error } = {}) {
+  const id = parseInt(documentoId, 10);
+  const base = Number.isNaN(id) ? '/documentos-pdf/historico' : `/assinaturas/documento/${id}`;
+  const qs = new URLSearchParams();
+  if (success) qs.set('success', success);
+  if (error) qs.set('error', error);
+  const s = qs.toString();
+  return s ? `${base}?${s}` : base;
+}
+
+/* Documento gerado acessível ao usuário: precisa ser de uma unidade com a qual
+   ele tem vínculo (admin: todas). Documento sem unidade só o admin vê. As
+   colunas reais são caminho_arquivo / gerado_em / gerado_por — o código antigo
+   consultava arquivo_path / criado_em / usuario_id e quebrava sempre. */
+async function carregarDocumento(req, documentoId) {
+  const id = parseInt(documentoId, 10);
+  if (Number.isNaN(id)) return null;
+  const ehAdmin = req.user && req.user.perfil === 'admin';
+  const permitidas = (req.unidadesPermitidas || []).map(Number);
+  const r = await query(
+    `SELECT dg.id, dg.titulo, dg.nome_arquivo, dg.caminho_arquivo, dg.gerado_em, dg.unidade_id,
+            dg.conteudo_html, dg.processo_id,
+            u.nome AS criado_por
+     FROM documentos_gerados dg
+     LEFT JOIN usuarios u ON u.id = dg.gerado_por
+     WHERE dg.id = $1
+       AND ($2::boolean OR dg.unidade_id = ANY($3::int[]))`,
+    [id, ehAdmin, permitidas]
+  );
+  return r.rows[0] || null;
+}
+
+/* Arquivo PDF do documento. O gerador só envia o PDF para download e não o
+   grava em disco; para assinar é preciso um arquivo fixo (o hash assinado tem
+   de corresponder ao arquivo guardado). Se ainda não existe, é gerado uma vez a
+   partir do HTML armazenado e gravado — as próximas assinaturas usam o mesmo. */
+async function obterArquivoPdf(documento) {
+  const nome = path.basename(documento.caminho_arquivo || documento.nome_arquivo || '');
+  if (!nome || !/\.pdf$/i.test(nome)) return null;
+
+  for (const dir of [PDF_DIR, GERADOS_DIR]) {
+    const candidato = path.join(dir, nome);
+    if (candidato.startsWith(dir + path.sep) && fs.existsSync(candidato)) return candidato;
+  }
+  if (!documento.conteudo_html) return null;
+
+  const { gerarPDF } = require('../utils/pdfGeneratorAdvanced');
+  const resultado = await gerarPDF({ templateHTML: documento.conteudo_html, variaveis: {}, retornarBuffer: true });
+  if (!fs.existsSync(PDF_DIR)) fs.mkdirSync(PDF_DIR, { recursive: true });
+  const destino = path.join(PDF_DIR, nome);
+  fs.writeFileSync(destino, resultado.buffer);
+  return destino;
+}
+
+/* Assinatura gov.br/simples com o documento ao qual pertence, filtrada pelas
+   unidades do usuário */
+async function carregarAssinatura(req, assinaturaId) {
+  const id = parseInt(assinaturaId, 10);
+  if (Number.isNaN(id)) return null;
+  const ehAdmin = req.user && req.user.perfil === 'admin';
+  const permitidas = (req.unidadesPermitidas || []).map(Number);
+  const r = await query(
+    `SELECT a.id, a.documento_id, a.govbr_pkcs7_path
+     FROM assinaturas_digitais a
+     JOIN documentos_gerados dg ON dg.id = a.documento_id
+     WHERE a.id = $1
+       AND ($2::boolean OR dg.unidade_id = ANY($3::int[]))`,
+    [id, ehAdmin, permitidas]
+  );
+  return r.rows[0] || null;
+}
 
 class AssinaturaController {
 
   /* ── Lista assinaturas de um documento ── */
   static async index(req, res) {
     try {
-      const { documentoId } = req.params;
-
-      const docResult = await query(
-        `SELECT dg.id, dg.nome_arquivo, dg.arquivo_path, dg.criado_em,
-                u.nome AS criado_por
-         FROM documentos_gerados dg
-         LEFT JOIN usuarios u ON u.id = dg.usuario_id
-         WHERE dg.id = $1`,
-        [documentoId]
-      );
-      if (!docResult.rows.length) {
+      const documento = await carregarDocumento(req, req.params.documentoId);
+      if (!documento) {
         return res.status(404).render('error', { title: 'Erro - DataFlow', message: 'Documento não encontrado', user: req.user });
       }
-      const documento = docResult.rows[0];
 
       const assinResult = await query(
         `SELECT a.*, u.nome AS assinante_nome, u.email AS assinante_email
@@ -35,21 +109,15 @@ class AssinaturaController {
          LEFT JOIN usuarios u ON u.id = a.usuario_id
          WHERE a.documento_id = $1
          ORDER BY a.assinado_em DESC`,
-        [documentoId]
-      );
-
-      const credenciaisConfiguradas = !!(
-        process.env.GOVBR_ASSINATURA_CLIENT_ID &&
-        process.env.GOVBR_ASSINATURA_CLIENT_SECRET &&
-        process.env.GOVBR_ASSINATURA_REDIRECT_URI
+        [documento.id]
       );
 
       res.render('assinaturas/index', {
         title: 'Assinaturas Digitais',
         user: req.user,
-        documento,
+        documento: { ...documento, conteudo_html: undefined, criado_em: documento.gerado_em },
         assinaturas: assinResult.rows,
-        credenciaisConfiguradas,
+        credenciaisConfiguradas: credenciaisConfiguradas(),
         success: req.query.success || null,
         error: req.query.error || null,
       });
@@ -61,31 +129,27 @@ class AssinaturaController {
 
   /* ── Inicia fluxo OAuth2 gov.br ── */
   static async iniciarGovBr(req, res) {
+    const { documentoId } = req.params;
     try {
-      const { documentoId } = req.params;
-
-      if (!process.env.GOVBR_ASSINATURA_CLIENT_ID) {
-        return res.redirect(
-          `/assinaturas/${documentoId}?error=Credenciais+gov.br+não+configuradas`
-        );
+      // Sem credenciais o fluxo OAuth não tem como funcionar: fica desligado
+      if (!credenciaisConfiguradas()) {
+        return res.redirect(urlDocumento(documentoId, { error: 'Credenciais gov.br não configuradas' }));
       }
 
-      /* Verifica se documento existe */
-      const doc = await query('SELECT id FROM documentos_gerados WHERE id=$1', [documentoId]);
-      if (!doc.rows.length) return res.status(404).send('Documento não encontrado');
+      const doc = await carregarDocumento(req, documentoId);
+      if (!doc) return res.status(404).render('error', { title: 'Erro - DataFlow', message: 'Documento não encontrado', user: req.user });
 
       /* Gera state e salva na sessão */
-      const { url, state } = GovBr.redirectUrl(documentoId, 'sign');
+      const { url, state } = GovBr.redirectUrl(doc.id, 'sign');
       req.session.govbrState = state;
-      req.session.govbrDocumentoId = documentoId;
+      req.session.govbrDocumentoId = doc.id;
 
-      /* Log de início */
-      auditLog('ASSINATURA_GOVBR_INICIO', req.user.id, { documentoId, ip: req.ip });
+      auditLog('ASSINATURA_GOVBR_INICIO', req.user.id, { documentoId: doc.id, ip: req.ip });
 
       res.redirect(url);
     } catch (err) {
       console.error('AssinaturaController.iniciarGovBr:', err);
-      res.redirect(`/assinaturas/${req.params.documentoId}?error=Erro+ao+iniciar+assinatura`);
+      res.redirect(urlDocumento(documentoId, { error: 'Erro ao iniciar assinatura' }));
     }
   }
 
@@ -93,25 +157,32 @@ class AssinaturaController {
   static async callbackGovBr(req, res) {
     const { code, state, error: oauthError } = req.query;
 
-    /* Extrai documentoId do state */
-    const parts = (state || '').split('.');
-    const documentoId = parts[parts.length - 1];
+    /* O documento vem da sessão (definida no início do fluxo), não do state
+       devolvido pela URL */
+    const documentoId = req.session.govbrDocumentoId;
+
+    if (!documentoId) {
+      return res.redirect('/documentos-pdf/historico');
+    }
 
     if (oauthError) {
-      auditLog('ASSINATURA_GOVBR_CANCELADA', req.user?.id, { documentoId, oauthError });
-      return res.redirect(
-        `/assinaturas/${documentoId}?error=Autorização+cancelada+pelo+usuário`
-      );
+      auditLog('ASSINATURA_GOVBR_CANCELADA', req.user?.id, { documentoId, oauthError: String(oauthError).slice(0, 100) });
+      return res.redirect(urlDocumento(documentoId, { error: 'Autorização cancelada pelo usuário' }));
     }
 
     /* Valida state da sessão */
     if (!req.session.govbrState || req.session.govbrState !== state) {
-      return res.redirect(
-        `/assinaturas/${documentoId}?error=Estado+inválido,+tente+novamente`
-      );
+      return res.redirect(urlDocumento(documentoId, { error: 'Estado inválido, tente novamente' }));
     }
 
     try {
+      if (!credenciaisConfiguradas()) {
+        return res.redirect(urlDocumento(documentoId, { error: 'Credenciais gov.br não configuradas' }));
+      }
+
+      const documento = await carregarDocumento(req, documentoId);
+      if (!documento) return res.status(404).render('error', { title: 'Erro - DataFlow', message: 'Documento não encontrado', user: req.user });
+
       /* Passo 2: access token */
       const tokenData = await GovBr.exchangeCode(code);
       const accessToken = tokenData.access_token;
@@ -122,33 +193,18 @@ class AssinaturaController {
         certificadoPem = await GovBr.getCertificado(accessToken);
       } catch (certErr) {
         if (certErr.message === 'CONTA_BRONZE') {
-          return res.redirect(
-            `/assinaturas/${documentoId}?error=Conta+gov.br+precisa+ser+nível+Prata+ou+Ouro.+` +
-            `Acesse+https://confiabilidades.acesso.gov.br/+para+fazer+upgrade`
-          );
+          return res.redirect(urlDocumento(documentoId, {
+            error: 'Conta gov.br precisa ser nível Prata ou Ouro. Acesse https://confiabilidades.acesso.gov.br/ para fazer upgrade'
+          }));
         }
         throw certErr;
       }
 
-      /* Busca o documento */
-      const docResult = await query(
-        'SELECT * FROM documentos_gerados WHERE id=$1',
-        [documentoId]
-      );
-      if (!docResult.rows.length) throw new Error('Documento não encontrado');
-      const documento = docResult.rows[0];
-
-      /* Lê o arquivo PDF */
-      const arquivoPath = documento.arquivo_path
-        ? path.join(PDF_DIR, path.basename(documento.arquivo_path))
-        : null;
-
-      if (!arquivoPath || !fs.existsSync(arquivoPath)) {
-        return res.redirect(
-          `/assinaturas/${documentoId}?error=Arquivo+PDF+não+encontrado`
-        );
+      /* Lê (ou materializa) o arquivo PDF */
+      const arquivoPath = await obterArquivoPdf(documento);
+      if (!arquivoPath) {
+        return res.redirect(urlDocumento(documentoId, { error: 'Arquivo PDF não encontrado' }));
       }
-
       const pdfBuffer = fs.readFileSync(arquivoPath);
 
       /* Passo 4: assinar hash */
@@ -159,15 +215,13 @@ class AssinaturaController {
         hashBase64 = result.hashBase64;
       } catch (signErr) {
         if (signErr.message === 'CONTA_BRONZE') {
-          return res.redirect(
-            `/assinaturas/${documentoId}?error=Conta+gov.br+precisa+ser+nível+Prata+ou+Ouro`
-          );
+          return res.redirect(urlDocumento(documentoId, { error: 'Conta gov.br precisa ser nível Prata ou Ouro' }));
         }
         throw signErr;
       }
 
       /* Salva arquivo .p7s ao lado do PDF */
-      const p7sPath = arquivoPath.replace(/\.pdf$/i, '_govbr.p7s');
+      const p7sPath = arquivoPath.replace(/\.pdf$/i, `_govbr_${Date.now()}.p7s`);
       fs.writeFileSync(p7sPath, pkcs7);
 
       /* Registra no banco */
@@ -177,35 +231,20 @@ class AssinaturaController {
             certificado_digital, ip_assinante, assinado_em, validado,
             govbr_pkcs7_path)
          VALUES ($1,$2,'gov_br',$3,$4,$5,NOW(),true,$6)`,
-        [
-          documentoId,
-          req.user.id,
-          hashBase64,
-          certificadoPem,
-          req.ip,
-          path.basename(p7sPath),
-        ]
+        [documento.id, req.user.id, hashBase64, certificadoPem, req.ip, path.basename(p7sPath)]
       );
 
       /* Limpa sessão */
       delete req.session.govbrState;
       delete req.session.govbrDocumentoId;
 
-      auditLog('ASSINATURA_GOVBR_CONCLUIDA', req.user.id, {
-        documentoId,
-        hash: hashBase64,
-        ip: req.ip,
-      });
+      auditLog('ASSINATURA_GOVBR_CONCLUIDA', req.user.id, { documentoId: documento.id, hash: hashBase64, ip: req.ip });
 
-      res.redirect(
-        `/assinaturas/${documentoId}?success=Documento+assinado+com+sucesso+via+gov.br`
-      );
+      res.redirect(urlDocumento(documento.id, { success: 'Documento assinado com sucesso via gov.br' }));
     } catch (err) {
       console.error('AssinaturaController.callbackGovBr:', err);
       auditLog('ASSINATURA_GOVBR_ERRO', req.user?.id, { documentoId, erro: err.message });
-      res.redirect(
-        `/assinaturas/${documentoId}?error=Erro+ao+processar+assinatura:+${encodeURIComponent(err.message)}`
-      );
+      res.redirect(urlDocumento(documentoId, { error: 'Erro ao processar assinatura gov.br. Tente novamente.' }));
     }
   }
 
@@ -214,20 +253,16 @@ class AssinaturaController {
     const { documentoId } = req.params;
     const { observacoes } = req.body;
     try {
-      const docResult = await query(
-        'SELECT * FROM documentos_gerados WHERE id=$1',
-        [documentoId]
-      );
-      if (!docResult.rows.length) return res.status(404).send('Não encontrado');
-      const documento = docResult.rows[0];
+      const documento = await carregarDocumento(req, documentoId);
+      if (!documento) return res.status(404).render('error', { title: 'Erro - DataFlow', message: 'Documento não encontrado', user: req.user });
 
-      /* Calcula hash do arquivo, se disponível */
+      /* Calcula hash do arquivo (materializado se preciso) */
       let hashBase64 = null;
-      const arquivoPath = documento.arquivo_path
-        ? path.join(PDF_DIR, path.basename(documento.arquivo_path))
-        : null;
-      if (arquivoPath && fs.existsSync(arquivoPath)) {
-        hashBase64 = GovBr.calcularHash(fs.readFileSync(arquivoPath));
+      const arquivoPath = await obterArquivoPdf(documento).catch(() => null);
+      if (arquivoPath) hashBase64 = GovBr.calcularHash(fs.readFileSync(arquivoPath));
+      if (!hashBase64) {
+        // hash_documento é obrigatório: sem arquivo, usa o HTML armazenado
+        hashBase64 = require('crypto').createHash('sha256').update(documento.conteudo_html || String(documento.id)).digest('base64');
       }
 
       await query(
@@ -235,34 +270,26 @@ class AssinaturaController {
            (documento_id, usuario_id, tipo_assinatura, hash_documento,
             ip_assinante, assinado_em, validado, observacoes)
          VALUES ($1,$2,'simples',$3,$4,NOW(),true,$5)`,
-        [documentoId, req.user.id, hashBase64, req.ip, observacoes || null]
+        [documento.id, req.user.id, hashBase64, req.ip, observacoes ? String(observacoes).slice(0, 2000) : null]
       );
 
-      auditLog('ASSINATURA_SIMPLES', req.user.id, { documentoId, ip: req.ip });
+      auditLog('ASSINATURA_SIMPLES', req.user.id, { documentoId: documento.id, ip: req.ip });
 
-      res.redirect(
-        `/assinaturas/${documentoId}?success=Assinatura+simples+registrada+com+sucesso`
-      );
+      res.redirect(urlDocumento(documento.id, { success: 'Assinatura simples registrada com sucesso' }));
     } catch (err) {
       console.error('AssinaturaController.assinarSimples:', err);
-      res.redirect(
-        `/assinaturas/${documentoId}?error=Erro+ao+registrar+assinatura`
-      );
+      res.redirect(urlDocumento(documentoId, { error: 'Erro ao registrar assinatura' }));
     }
   }
 
   /* ── Download do .p7s ── */
   static async downloadP7s(req, res) {
-    const { assinaturaId } = req.params;
     try {
-      const result = await query(
-        'SELECT govbr_pkcs7_path FROM assinaturas_digitais WHERE id=$1',
-        [assinaturaId]
-      );
-      if (!result.rows.length || !result.rows[0].govbr_pkcs7_path) {
+      const assinatura = await carregarAssinatura(req, req.params.assinaturaId);
+      if (!assinatura || !assinatura.govbr_pkcs7_path) {
         return res.status(404).send('Arquivo não encontrado');
       }
-      const filePath = path.join(PDF_DIR, result.rows[0].govbr_pkcs7_path);
+      const filePath = path.join(PDF_DIR, path.basename(assinatura.govbr_pkcs7_path));
       if (!fs.existsSync(filePath)) return res.status(404).send('Arquivo não encontrado');
       res.download(filePath);
     } catch (err) {
@@ -273,20 +300,15 @@ class AssinaturaController {
 
   /* ── Remove assinatura (somente admin/gestor) ── */
   static async remover(req, res) {
-    const { assinaturaId } = req.params;
     try {
-      const result = await query(
-        'DELETE FROM assinaturas_digitais WHERE id=$1 RETURNING documento_id',
-        [assinaturaId]
-      );
-      const documentoId = result.rows[0]?.documento_id;
-      auditLog('ASSINATURA_REMOVIDA', req.user.id, { assinaturaId });
-      res.redirect(
-        `/assinaturas/${documentoId}?success=Assinatura+removida`
-      );
+      const assinatura = await carregarAssinatura(req, req.params.assinaturaId);
+      if (!assinatura) return res.status(404).render('error', { title: 'Erro - DataFlow', message: 'Assinatura não encontrada', user: req.user });
+      await query('DELETE FROM assinaturas_digitais WHERE id = $1', [assinatura.id]);
+      auditLog('ASSINATURA_REMOVIDA', req.user.id, { assinaturaId: assinatura.id, documentoId: assinatura.documento_id, ip: req.ip });
+      res.redirect(urlDocumento(assinatura.documento_id, { success: 'Assinatura removida' }));
     } catch (err) {
       console.error('AssinaturaController.remover:', err);
-      res.redirect('back');
+      res.redirect('/documentos-pdf/historico');
     }
   }
 }

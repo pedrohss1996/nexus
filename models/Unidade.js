@@ -5,10 +5,18 @@ const { query } = require('../config/database');
 
 // Verdadeiro quando o usuário $1 participa de alguma unidade ativa com
 // acesso_total (ex.: "Administrador"): ele acessa todas as unidades ativas.
+// Só contam grupos ATIVOS: vínculo com grupo desativado não dá acesso.
 const SQL_TEM_ACESSO_TOTAL = `EXISTS (
   SELECT 1 FROM usuarios_grupos ugt
   JOIN unidades ut ON ut.id = ugt.unidade_id
+  JOIN grupos gt   ON gt.id = ugt.grupo_id AND gt.ativo = true
   WHERE ugt.usuario_id = $1 AND ut.acesso_total = true AND ut.ativo = true)`;
+
+// Vínculo do usuário $1 com a unidade u.id por meio de um grupo ativo
+const SQL_VINCULO_ATIVO = `EXISTS (
+  SELECT 1 FROM usuarios_grupos ug
+  JOIN grupos g ON g.id = ug.grupo_id AND g.ativo = true
+  WHERE ug.usuario_id = $1 AND ug.unidade_id = u.id)`;
 
 class Unidade {
   // Criar nova unidade
@@ -67,6 +75,13 @@ class Unidade {
       contador++;
     }
 
+    // Isolamento: restringe às unidades permitidas (array vazio = nenhuma)
+    if (Array.isArray(filtros.ids)) {
+      sql += ` AND id = ANY($${contador}::int[])`;
+      valores.push(filtros.ids);
+      contador++;
+    }
+
     sql += ' ORDER BY nome ASC';
 
     const resultado = await query(sql, valores);
@@ -85,8 +100,7 @@ class Unidade {
       SELECT u.*
       FROM unidades u
       WHERE u.ativo = true
-        AND (EXISTS (SELECT 1 FROM usuarios_grupos ug
-                      WHERE ug.usuario_id = $1 AND ug.unidade_id = u.id)
+        AND (${SQL_VINCULO_ATIVO}
              OR ${SQL_TEM_ACESSO_TOTAL})
       ORDER BY u.nome ASC
     `;
@@ -108,8 +122,7 @@ class Unidade {
       SELECT 1
       FROM unidades u
       WHERE u.id = $2 AND u.ativo = true
-        AND (EXISTS (SELECT 1 FROM usuarios_grupos ug
-                      WHERE ug.usuario_id = $1 AND ug.unidade_id = u.id)
+        AND (${SQL_VINCULO_ATIVO}
              OR ${SQL_TEM_ACESSO_TOTAL})
       LIMIT 1
     `;
@@ -216,6 +229,27 @@ class Unidade {
     ];
     const resultado = await query(sql, valores);
     return resultado.rows[0];
+  }
+
+  // Pendências que impedem desativar a unidade sem confirmação: tarefas de
+  // processo em aberto, protocolos em trâmite e contratos vigentes.
+  static async pendenciasParaDesativar(unidadeId) {
+    const r = await query(`
+      SELECT
+        (SELECT COUNT(*) FROM processo_etapas pe
+           JOIN processos p ON p.id = pe.processo_id
+          WHERE p.unidade_id = $1 AND p.ativo = true AND pe.status = 'pendente') AS tarefas_pendentes,
+        (SELECT COUNT(*) FROM protocolos
+          WHERE unidade_id = $1 AND status IN ('aguardando', 'em_tramite')) AS protocolos_em_tramite,
+        (SELECT COUNT(*) FROM contratos
+          WHERE unidade_id = $1 AND status IN ('ativo', 'em_renovacao', 'suspenso')) AS contratos_ativos
+    `, [unidadeId]);
+    const row = r.rows[0] || {};
+    return {
+      tarefas_pendentes: parseInt(row.tarefas_pendentes, 10) || 0,
+      protocolos_em_tramite: parseInt(row.protocolos_em_tramite, 10) || 0,
+      contratos_ativos: parseInt(row.contratos_ativos, 10) || 0
+    };
   }
 
   // Estatísticas da unidade

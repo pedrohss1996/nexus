@@ -13,7 +13,7 @@
         <p class="text-sm text-gray-500 dark:text-gray-400 mt-0.5"><%= documentos.length %> documento<%= documentos.length !== 1 ? 's' : '' %> gerado<%= documentos.length !== 1 ? 's' : '' %></p>
       </div>
     </div>
-    <a href="/documentos-pdf/novo" class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors shadow-sm">
+    <a href="/documentos-pdf/novo" class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg transition-colors shadow-sm">
       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
       Novo modelo
     </a>
@@ -86,7 +86,7 @@
                 <td class="px-5 py-3.5">
                   <div class="flex justify-center">
                     <a href="/documentos-pdf/download/<%= doc.nome_arquivo %>"
-                      class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors">
+                      class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg transition-colors">
                       <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
                       Baixar
                     </a>

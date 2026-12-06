@@ -217,7 +217,24 @@ try {
   app.locals.assetVersion = String(Date.now());
 }
 
-app.use(express.static(path.join(__dirname, 'public'), {
+// Arquivos enviados por usuários (/uploads/...): exigem login e acesso à unidade
+// dona do registro, e saem com nosniff/CSP — ver middlewares/servirUploads.js.
+// Fica ANTES do express.static para que public/uploads nunca seja servido cru.
+app.use('/uploads', authenticateToken, loadUnidades, require('./middlewares/servirUploads'));
+
+// Diretórios dentro de public/ que guardam arquivos de usuários e não podem
+// sair pelo estático sem checagem. O teste usa o caminho já decodificado e
+// normalizado, como o serve-static faz: "/%75ploads/x" ou "//uploads\x" também
+// caem aqui (e o mount acima não os pegaria).
+const PRIVADOS_EM_PUBLIC = /^\/(uploads|documentos)(\/|$)/i;
+function caminhoPrivadoEmPublic(req) {
+  let p;
+  try { p = decodeURIComponent(req.path); } catch (_) { return true; }
+  p = path.posix.normalize('/' + p.replace(/\\/g, '/'));
+  return PRIVADOS_EM_PUBLIC.test(p);
+}
+
+const servirPublic = express.static(path.join(__dirname, 'public'), {
   etag: true,
   lastModified: true,
   maxAge: CACHE_CURTO,
@@ -238,10 +255,13 @@ app.use(express.static(path.join(__dirname, 'public'), {
       res.setHeader('Content-Type', 'image/svg+xml');
     }
   }
-}));
-
-// Servir uploads (imagens de notificações, etc.)
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+});
+app.use((req, res, next) => {
+  // Caminho privado pula o estático e segue para as rotas (que exigem login);
+  // sem rota correspondente, termina em 404.
+  if (caminhoPrivadoEmPublic(req)) return next();
+  return servirPublic(req, res, next);
+});
 
 // Rotas públicas
 app.use('/auth', authRoutes);
@@ -319,7 +339,35 @@ if (process.env.ENABLE_SCHEDULER !== 'false') {
   };
   setTimeout(rodar, 30 * 1000).unref();
   setInterval(rodar, UM_DIA).unref();
+
+  // Tarefas de fluxo vencidas: avisa o grupo responsável uma única vez por
+  // tarefa (processo_etapas.notificada_atraso_em). A marcação usa SKIP LOCKED,
+  // então mesmo duas instâncias com o agendador ligado não duplicam o aviso.
+  const UMA_HORA = 60 * 60 * 1000;
+  const verificarAtrasos = () => {
+    require('./services/FluxoEngine').notificarTarefasAtrasadas()
+      .then(n => { if (n > 0) console.log(`⏰ ${n} tarefa(s) atrasada(s) notificada(s)`); })
+      .catch(err => console.error('❌ Erro ao verificar tarefas atrasadas:', err.message));
+  };
+  setTimeout(verificarAtrasos, 60 * 1000).unref();
+  setInterval(verificarAtrasos, UMA_HORA).unref();
 }
+
+// 404: nenhuma rota atendeu. Pedidos de API/JSON recebem JSON; o resto, a
+// página de erro (avulsa quando não há usuário autenticado nesta requisição).
+app.use((req, res) => {
+  const querJson = req.originalUrl.startsWith('/api/') || req.xhr
+    || (req.headers.accept || '').includes('application/json');
+  if (querJson) {
+    return res.status(404).json({ success: false, message: 'Recurso não encontrado' });
+  }
+  res.status(404).render('error', {
+    status: 404,
+    title: 'Página não encontrada - Nexus',
+    message: 'O endereço acessado não existe ou foi removido.',
+    ...(req.user ? { user: req.user } : {})
+  });
+});
 
 // Error handler (deve ser o último middleware)
 app.use(errorHandler);

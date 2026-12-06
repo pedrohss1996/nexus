@@ -1,0 +1,99 @@
+<%- include('../partials/header', { title: typeof title !== 'undefined' ? title : 'Editar Processo - DataFlow', user: typeof user !== 'undefined' ? user : null }) %>
+<%
+  var p = processo || {};
+  var contasList = typeof contasContabeis !== 'undefined' ? contasContabeis : [];
+  var fornecedoresList = typeof fornecedores !== 'undefined' ? fornecedores : [];
+  // data_vencimento vem como Date (coluna DATE): formata para o input sem
+  // passar pelo fuso, que poderia voltar um dia
+  var venc = '';
+  if (p.data_vencimento) {
+    var dv = new Date(p.data_vencimento);
+    venc = dv.getFullYear() + '-' + String(dv.getMonth() + 1).padStart(2, '0') + '-' + String(dv.getDate()).padStart(2, '0');
+  }
+  var campo = 'w-full border border-gray-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500';
+%>
+
+<div class="dash max-w-4xl">
+  <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
+    <div class="min-w-0">
+      <a href="/processos/<%= p.id %>" class="text-sm text-primary-600 dark:text-primary-300 hover:underline">← Voltar ao processo</a>
+      <h1 class="text-2xl font-semibold tracking-tight text-ink mt-1">Editar processo</h1>
+      <p class="mt-1 text-sm text-muted font-mono"><%= p.numero_processo || '—' %></p>
+    </div>
+  </div>
+
+  <% if (typeof flash !== 'undefined' && (flash.success || flash.error)) { %>
+    <div class="alerta <%= flash.error ? 'alerta-erro' : 'alerta-ok' %> mb-4"><%= flash.error || flash.success %></div>
+  <% } %>
+
+  <div class="panel">
+    <form method="POST" action="/processos/<%= p.id %>" class="p-5 space-y-5">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+      <div>
+        <label for="titulo" class="block text-sm font-medium text-ink mb-1">Título <span class="text-red-500">*</span></label>
+        <input type="text" id="titulo" name="titulo" required maxlength="255" value="<%= p.titulo || '' %>" class="<%= campo %>">
+      </div>
+
+      <div>
+        <label for="descricao_detalhada" class="block text-sm font-medium text-ink mb-1">Descrição detalhada</label>
+        <textarea id="descricao_detalhada" name="descricao_detalhada" rows="4" class="<%= campo %>"><%= p.descricao_detalhada || p.descricao || '' %></textarea>
+      </div>
+
+      <div>
+        <label for="observacao" class="block text-sm font-medium text-ink mb-1">Observações</label>
+        <textarea id="observacao" name="observacao" rows="3" class="<%= campo %>"><%= p.observacao || '' %></textarea>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label for="fornecedor_id" class="block text-sm font-medium text-ink mb-1">Fornecedor</label>
+          <select id="fornecedor_id" name="fornecedor_id" class="<%= campo %>">
+            <option value="">— Sem fornecedor —</option>
+            <% fornecedoresList.forEach(function(f) { %>
+              <option value="<%= f.id %>" <%= Number(p.fornecedor_id) === Number(f.id) ? 'selected' : '' %>><%= (f.nome_fantasia || f.razao_social || f.nome || '—').slice(0, 60) %></option>
+            <% }); %>
+          </select>
+        </div>
+        <div>
+          <label for="conta_contabil_id" class="block text-sm font-medium text-ink mb-1">Centro de custo</label>
+          <select id="conta_contabil_id" name="conta_contabil_id" class="<%= campo %>">
+            <option value="">— Sem centro de custo —</option>
+            <% contasList.forEach(function(cc) { var indent = (cc.depth || 0) > 0 ? '— '.repeat(cc.depth) : ''; %>
+              <option value="<%= cc.id %>" <%= Number(p.conta_contabil_id) === Number(cc.id) ? 'selected' : '' %>><%= indent %><%= cc.nome %><% if (cc.codigo) { %> (<%= cc.codigo %>)<% } %></option>
+            <% }); %>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <span class="block text-sm font-medium text-ink mb-1">Emergencial</span>
+          <div class="flex gap-4 items-center py-2">
+            <label class="inline-flex items-center gap-2 cursor-pointer">
+              <input type="radio" name="emergencial" value="0" <%= !p.emergencial ? 'checked' : '' %>>
+              <span class="text-sm text-ink">Não</span>
+            </label>
+            <label class="inline-flex items-center gap-2 cursor-pointer">
+              <input type="radio" name="emergencial" value="1" <%= p.emergencial ? 'checked' : '' %>>
+              <span class="text-sm text-ink">Sim</span>
+            </label>
+          </div>
+        </div>
+        <div>
+          <label for="data_vencimento" class="block text-sm font-medium text-ink mb-1">Data de vencimento</label>
+          <input type="date" id="data_vencimento" name="data_vencimento" value="<%= venc %>" class="<%= campo %>">
+        </div>
+      </div>
+
+      <p class="text-xs text-muted">O fluxo do processo não pode ser trocado depois da criação.</p>
+
+      <div class="flex flex-wrap gap-3 pt-4 border-t border-line">
+        <button type="submit" class="btn-primary">Salvar alterações</button>
+        <a href="/processos/<%= p.id %>" class="btn-secondary">Cancelar</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<%- include('../partials/footer') %>

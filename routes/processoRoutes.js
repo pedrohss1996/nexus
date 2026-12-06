@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const path = require('path');
 const fs = require('fs');
-const multer = require('multer');
+const { criarUpload } = require('../utils/upload');
 const ProcessoController = require('../controllers/ProcessoController');
 const { requireRole } = require('../middlewares/authMiddleware');
 const autorizarDecisao = require('../middlewares/autorizarDecisao');
@@ -10,24 +10,11 @@ const autorizarDecisao = require('../middlewares/autorizarDecisao');
 const uploadDir = path.join(__dirname, '..', 'public', 'uploads', 'processos');
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
 
-const storageProcessos = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, uploadDir),
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname) || '';
-    const base = (file.originalname || 'anexo').replace(/\s+/g, '-').slice(0, 80);
-    cb(null, Date.now() + '-' + base);
-  }
-});
-
-const uploadProcessos = multer({
-  storage: storageProcessos,
-  limits: { fileSize: 15 * 1024 * 1024 },
-  fileFilter: (req, file, cb) => {
-    const allowed = /pdf|doc|docx|xls|xlsx|jpg|jpeg|png|gif|webp|zip|txt/i;
-    const ext = path.extname(file.originalname).slice(1);
-    if (allowed.test(ext) || (file.mimetype && allowed.test(file.mimetype))) return cb(null, true);
-    cb(new Error('Tipo de arquivo não permitido. Use PDF, DOC, XLS, imagens ou ZIP.'));
-  }
+// Extensão e mimetype validados juntos; gravado com nome aleatório (utils/upload.js)
+const uploadProcessos = criarUpload({
+  destino: uploadDir,
+  maxMB: 15,
+  mensagem: 'Tipo de arquivo não permitido. Use PDF, DOC, XLS, ODT/ODS, CSV, TXT, imagens ou ZIP.',
 });
 
 // Abrir processo é fluxo do dia a dia: liberado a qualquer usuário autenticado.
@@ -43,6 +30,11 @@ router.post('/', uploadProcessos.array('anexos', 10), ProcessoController.store);
 router.get('/:id', ProcessoController.show);
 router.get('/:id/editar', ProcessoController.edit);
 router.put('/:id', ProcessoController.update);
+// Formulário HTML não envia PUT: o form de edição usa POST
+router.post('/:id', ProcessoController.update);
+router.post('/:id/excluir', podeDecidir, ProcessoController.destroy);
+// Processo com fluxo que ficou sem etapa atual (a checagem de admin é do motor)
+router.post('/:id/reiniciar-fluxo', requireRole(['admin']), ProcessoController.reiniciarFluxo);
 router.delete('/:id', podeDecidir, ProcessoController.destroy);
 // Com fluxo ativo a autorização é do grupo dono da etapa (resolvida no motor);
 // sem fluxo, cai na regra de perfil. Ver middlewares/autorizarDecisao.js.

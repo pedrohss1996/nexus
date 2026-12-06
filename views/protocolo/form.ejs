@@ -1,20 +1,18 @@
 <%- include('../partials/header') %>
 
-<div class="w-full px-8 py-8 max-w-5xl mx-auto">
-  <!-- Cabeçalho -->
-  <div class="mb-8">
-    <a href="/protocolo" class="text-blue-600 hover:text-blue-700 dark:text-blue-400 flex items-center mb-4">
-      <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
-      </svg>
-      Voltar
-    </a>
-    <h1 class="text-3xl font-bold text-gray-900 dark:text-white">Novo Protocolo DataFlow</h1>
-    <p class="text-gray-600 dark:text-gray-400 mt-2">Preencha as informações para criar um novo protocolo</p>
+<div class="dash max-w-5xl">
+  <a href="/protocolo" class="text-sm text-primary-600 dark:text-primary-300 hover:underline">← Protocolos</a>
+  <div class="mt-1 mb-6">
+    <h1 class="text-2xl font-semibold tracking-tight text-ink">Novo protocolo</h1>
+    <p class="mt-1 text-sm text-muted">O protocolo é registrado na unidade selecionada no topo.</p>
   </div>
 
+  <% if (typeof flash !== 'undefined' && (flash.success || flash.error)) { %>
+    <div class="alerta <%= flash.error ? 'alerta-erro' : 'alerta-ok' %> mb-4"><%= flash.error || flash.success %></div>
+  <% } %>
+
   <!-- Formulário -->
-  <form action="<%= action %>" method="POST" class="bg-white dark:bg-slate-800 rounded-lg shadow-sm p-8">
+  <form action="<%= action %>" method="POST" class="panel p-5 sm:p-8">
 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <div class="space-y-6">
       <!-- Tipo de Documento -->
@@ -149,7 +147,7 @@
     </div>
 
     <!-- Botões -->
-    <div class="flex items-center justify-end space-x-4 mt-8 pt-6 border-t border-gray-200 dark:border-gray-700">
+    <div class="flex flex-wrap items-center justify-end gap-3 mt-8 pt-6 border-t border-gray-200 dark:border-gray-700">
       <a 
         href="/protocolo"
         class="px-6 py-3 border-2 border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors font-medium"

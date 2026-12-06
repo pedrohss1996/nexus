@@ -1,46 +1,34 @@
 <%- include('../partials/header', { title: typeof title !== 'undefined' ? title : 'Usuários - DataFlow', user: typeof user !== 'undefined' ? user : null }) %>
 
-<div class="w-full px-6 py-6 space-y-5">
+<div class="dash space-y-5">
   <!-- Cabeçalho -->
   <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
     <div>
-      <h1 class="text-xl font-bold text-gray-900 dark:text-white">Usuários</h1>
-      <p class="text-sm text-gray-500 dark:text-gray-400 mt-0.5">Gerencie os usuários do sistema</p>
+      <h1 class="text-2xl font-semibold tracking-tight text-ink">Usuários</h1>
+      <p class="text-sm text-muted mt-0.5">Gerencie os usuários do sistema</p>
     </div>
     <% if (user.perfil === 'admin') { %>
-      <a href="/cadastros/usuarios/novo" class="inline-flex items-center gap-2 bg-cyan-600 hover:bg-cyan-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors shadow-sm">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-        Novo Usuário
+      <a href="/cadastros/usuarios/novo" class="btn-primary self-start sm:self-auto">
+        <svg class="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+        Novo usuário
       </a>
     <% } %>
   </div>
 
-  <!-- Cards de Estatísticas -->
-  <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-    <div class="bg-white dark:bg-slate-800 rounded-lg shadow-sm border border-gray-200 dark:border-slate-700 p-3">
-      <p class="text-xs text-gray-500 dark:text-gray-400 mb-1">Total</p>
-      <p class="text-2xl font-bold text-gray-900 dark:text-white"><%= estatisticas.total %></p>
-    </div>
-    <div class="bg-white dark:bg-slate-800 rounded-lg shadow-sm border border-gray-200 dark:border-slate-700 p-3">
-      <p class="text-xs text-gray-500 dark:text-gray-400 mb-1">Ativos</p>
-      <p class="text-2xl font-bold text-green-600 dark:text-green-400"><%= estatisticas.ativos %></p>
-    </div>
-    <div class="bg-white dark:bg-slate-800 rounded-lg shadow-sm border border-gray-200 dark:border-slate-700 p-3">
-      <p class="text-xs text-gray-500 dark:text-gray-400 mb-1">Admins</p>
-      <p class="text-2xl font-bold text-red-600 dark:text-red-400"><%= estatisticas.admins %></p>
-    </div>
-    <div class="bg-white dark:bg-slate-800 rounded-lg shadow-sm border border-gray-200 dark:border-slate-700 p-3">
-      <p class="text-xs text-gray-500 dark:text-gray-400 mb-1">Gestores</p>
-      <p class="text-2xl font-bold text-blue-600 dark:text-blue-400"><%= estatisticas.gestores %></p>
-    </div>
+  <!-- Indicadores: números em tinta neutra, o rótulo diz o que é -->
+  <div class="dash-kpis">
+    <div class="dash-kpi"><span class="dash-kpi-label">Total</span><span class="dash-kpi-value"><%= estatisticas.total %></span></div>
+    <div class="dash-kpi"><span class="dash-kpi-label">Ativos</span><span class="dash-kpi-value"><%= estatisticas.ativos %></span></div>
+    <div class="dash-kpi"><span class="dash-kpi-label">Administradores</span><span class="dash-kpi-value"><%= estatisticas.admins %></span></div>
+    <div class="dash-kpi"><span class="dash-kpi-label">Gestores</span><span class="dash-kpi-value"><%= estatisticas.gestores %></span></div>
   </div>
 
   <!-- Filtros -->
-  <div class="bg-white dark:bg-slate-800 rounded-lg shadow-sm border border-gray-200 dark:border-slate-700 p-4">
+  <div class="rounded-lg border border-line bg-surface p-4">
     <form method="GET" action="/cadastros/usuarios" class="flex flex-wrap gap-3 items-end">
       <div class="flex-1 min-w-[140px]">
-        <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Perfil</label>
-        <select name="perfil" class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500">
+        <label class="block text-xs font-medium text-muted mb-1">Perfil</label>
+        <select name="perfil" class="input-field">
           <option value="">Todos</option>
           <option value="admin" <%= filtros.perfil === 'admin' ? 'selected' : '' %>>Admin</option>
           <option value="gestor" <%= filtros.perfil === 'gestor' ? 'selected' : '' %>>Gestor</option>
@@ -48,26 +36,26 @@
         </select>
       </div>
       <div class="flex-1 min-w-[140px]">
-        <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Status</label>
-        <select name="ativo" class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500">
+        <label class="block text-xs font-medium text-muted mb-1">Status</label>
+        <select name="ativo" class="input-field">
           <option value="">Todos</option>
           <option value="true" <%= filtros.ativo === true ? 'selected' : '' %>>Ativos</option>
           <option value="false" <%= filtros.ativo === false ? 'selected' : '' %>>Inativos</option>
         </select>
       </div>
       <div class="flex-1 min-w-[200px]">
-        <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Buscar</label>
-        <input type="text" name="busca" value="<%= filtros.busca || '' %>" placeholder="Nome ou email..." class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500">
+        <label class="block text-xs font-medium text-muted mb-1">Buscar</label>
+        <input type="text" name="busca" value="<%= filtros.busca || '' %>" placeholder="Nome ou email..." class="input-field">
       </div>
       <div class="flex gap-2">
-        <button type="submit" class="px-4 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg text-sm font-medium transition-colors">Filtrar</button>
-        <a href="/cadastros/usuarios" class="px-4 py-2 bg-gray-100 dark:bg-slate-700 hover:bg-gray-200 dark:hover:bg-slate-600 text-gray-700 dark:text-gray-300 rounded-lg text-sm font-medium transition-colors">Limpar</a>
+        <button type="submit" class="btn-primary">Filtrar</button>
+        <a href="/cadastros/usuarios" class="btn-secondary">Limpar</a>
       </div>
     </form>
   </div>
 
   <!-- Tabela de Usuários -->
-  <div class="bg-white dark:bg-slate-800 rounded-lg shadow-sm border border-gray-200 dark:border-slate-700 overflow-hidden">
+  <div class="panel">
     <% if (usuarios.length === 0) { %>
       <div class="flex flex-col items-center justify-center py-16 px-4 text-center">
         <div class="bg-gray-100 dark:bg-slate-700 rounded-full p-4 mb-4">
@@ -75,44 +63,40 @@
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/>
           </svg>
         </div>
-        <h3 class="text-base font-semibold text-gray-900 dark:text-white mb-1">Nenhum usuário encontrado</h3>
-        <p class="text-sm text-gray-500 dark:text-gray-400">Não há usuários com os filtros aplicados.</p>
+        <h3 class="text-base font-semibold text-ink mb-1">Nenhum usuário encontrado</h3>
+        <p class="text-sm text-muted">Não há usuários com os filtros aplicados.</p>
       </div>
     <% } else { %>
       <div class="overflow-x-auto">
-        <table class="min-w-full divide-y divide-gray-200 dark:divide-slate-700">
-          <thead class="bg-gray-50 dark:bg-slate-700/50">
+        <table class="min-w-full divide-y divide-line">
+          <thead class="bg-raised">
             <tr>
-              <th class="px-5 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Usuário</th>
-              <th class="px-5 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider hidden md:table-cell">Email</th>
-              <th class="px-5 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider hidden sm:table-cell">Perfil</th>
-              <th class="px-5 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider hidden lg:table-cell">Status</th>
-              <th class="px-5 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Ações</th>
+              <th class="px-5 py-3 text-left text-xs font-medium text-muted">Usuário</th>
+              <th class="px-5 py-3 text-left text-xs font-medium text-muted hidden md:table-cell">E-mail</th>
+              <th class="px-5 py-3 text-left text-xs font-medium text-muted hidden sm:table-cell">Perfil</th>
+              <th class="px-5 py-3 text-left text-xs font-medium text-muted hidden lg:table-cell">Status</th>
+              <th class="relative px-5 py-3 text-center text-xs font-medium text-muted"><span class="sr-only">Ações</span></th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-gray-100 dark:divide-slate-700">
+          <tbody class="divide-y divide-line">
             <% usuarios.forEach(u => { %>
-              <tr class="hover:bg-gray-50 dark:hover:bg-slate-700/40 transition-colors <%= !u.ativo ? 'opacity-60' : '' %>" id="row-usuario-<%= u.id %>">
+              <tr class="row-link <%= !u.ativo ? 'opacity-60' : '' %>" id="row-usuario-<%= u.id %>">
                 <td class="px-5 py-3.5">
                   <div class="flex items-center gap-3">
-                    <div class="w-8 h-8 rounded-full flex items-center justify-center text-white text-sm font-bold flex-shrink-0
-                      <%= u.perfil === 'admin' ? 'bg-red-500' : u.perfil === 'gestor' ? 'bg-blue-500' : 'bg-teal-500' %>">
+                    <div class="w-8 h-8 rounded-full flex items-center justify-center text-sm font-semibold flex-shrink-0 bg-primary-50 text-primary-700 dark:bg-primary-950 dark:text-primary-200" aria-hidden="true">
                       <%= u.nome.charAt(0).toUpperCase() %>
                     </div>
                     <div class="min-w-0">
-                      <p class="text-sm font-semibold text-gray-900 dark:text-white truncate"><%= u.nome %></p>
-                      <p class="text-xs text-gray-500 dark:text-gray-400 md:hidden truncate"><%= u.email %></p>
+                      <p class="text-sm font-medium text-ink truncate"><%= u.nome %></p>
+                      <p class="text-xs text-muted md:hidden truncate"><%= u.email %></p>
                     </div>
                   </div>
                 </td>
                 <td class="px-5 py-3.5 hidden md:table-cell">
-                  <span class="text-sm text-gray-600 dark:text-gray-300"><%= u.email %></span>
+                  <span class="text-sm text-muted"><%= u.email %></span>
                 </td>
                 <td class="px-5 py-3.5 hidden sm:table-cell">
-                  <span class="px-2 py-0.5 text-xs font-semibold rounded-full
-                    <%= u.perfil === 'admin' ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300' :
-                        u.perfil === 'gestor' ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300' :
-                        'bg-gray-100 text-gray-700 dark:bg-slate-700 dark:text-gray-300' %>">
+                  <span class="pill <%= u.perfil === 'usuario' ? 'pill-neutral' : 'pill-info' %>">
                     <%= u.perfil === 'admin' ? 'Admin' : u.perfil === 'gestor' ? 'Gestor' : 'Usuário' %>
                   </span>
                 </td>
@@ -122,28 +106,28 @@
                       <span class="w-1.5 h-1.5 rounded-full bg-green-500 dark:bg-green-400"></span>Ativo
                     </span>
                   <% } else { %>
-                    <span class="inline-flex items-center gap-1 text-xs font-medium text-gray-500 dark:text-gray-400">
+                    <span class="inline-flex items-center gap-1 text-xs font-medium text-muted">
                       <span class="w-1.5 h-1.5 rounded-full bg-gray-400"></span>Inativo
                     </span>
                   <% } %>
                 </td>
                 <td class="px-5 py-3.5">
                   <div class="flex items-center justify-center gap-1">
-                    <a href="/cadastros/usuarios/<%= u.id %>" title="Ver detalhes" class="p-1.5 rounded-md text-gray-500 dark:text-gray-400 hover:bg-cyan-50 dark:hover:bg-cyan-900/30 hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors">
+                    <a href="/cadastros/usuarios/<%= u.id %>" title="Ver detalhes" aria-label="Ver detalhes de <%= u.nome %>" class="p-1.5 rounded-md text-muted hover:bg-active hover:text-ink transition-colors">
                       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
                     </a>
                     <% if (user.perfil === 'admin' || user.id === u.id) { %>
-                      <a href="/cadastros/usuarios/<%= u.id %>/editar" title="Editar" class="p-1.5 rounded-md text-gray-500 dark:text-gray-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:text-blue-600 dark:hover:text-blue-400 transition-colors">
+                      <a href="/cadastros/usuarios/<%= u.id %>/editar" title="Editar" aria-label="Editar <%= u.nome %>" class="p-1.5 rounded-md text-muted hover:bg-active hover:text-ink transition-colors">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                       </a>
                     <% } %>
                     <% if (user.perfil === 'admin' && u.id !== user.id) { %>
                       <% if (u.ativo) { %>
-                        <button type="button" title="Desativar" onclick="toggleUsuario(<%= u.id %>, '<%= u.nome.replace(/'/g, "\\'") %>', false)" class="p-1.5 rounded-md text-gray-500 dark:text-gray-400 hover:bg-red-50 dark:hover:bg-red-900/30 hover:text-red-600 dark:hover:text-red-400 transition-colors">
+                        <button type="button" title="Desativar" aria-label="Desativar <%= u.nome %>" data-toggle-usuario="<%= u.id %>" data-nome="<%= u.nome %>" data-ativar="false" class="p-1.5 rounded-md text-muted hover:bg-red-50 dark:hover:bg-red-900/30 hover:text-red-600 dark:hover:text-red-400 transition-colors">
                           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
                         </button>
                       <% } else { %>
-                        <button type="button" title="Reativar" onclick="toggleUsuario(<%= u.id %>, '<%= u.nome.replace(/'/g, "\\'") %>', true)" class="p-1.5 rounded-md text-gray-500 dark:text-gray-400 hover:bg-green-50 dark:hover:bg-green-900/30 hover:text-green-600 dark:hover:text-green-400 transition-colors">
+                        <button type="button" title="Reativar" aria-label="Reativar <%= u.nome %>" data-toggle-usuario="<%= u.id %>" data-nome="<%= u.nome %>" data-ativar="true" class="p-1.5 rounded-md text-muted hover:bg-green-50 dark:hover:bg-green-900/30 hover:text-green-600 dark:hover:text-green-400 transition-colors">
                           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                         </button>
                       <% } %>
@@ -155,8 +139,8 @@
           </tbody>
         </table>
       </div>
-      <div class="px-5 py-3 border-t border-gray-100 dark:border-slate-700 bg-gray-50 dark:bg-slate-700/30">
-        <p class="text-xs text-gray-500 dark:text-gray-400"><%= usuarios.length %> usuário<%= usuarios.length !== 1 ? 's' : '' %> encontrado<%= usuarios.length !== 1 ? 's' : '' %></p>
+      <div class="px-5 py-3 border-t border-line">
+        <p class="text-xs text-muted"><%= usuarios.length %> usuário<%= usuarios.length !== 1 ? 's' : '' %> encontrado<%= usuarios.length !== 1 ? 's' : '' %></p>
       </div>
     <% } %>
   </div>
@@ -164,15 +148,28 @@
 
 <% if (user.perfil === 'admin') { %>
 <script>
-async function toggleUsuario(id, nome, ativar) {
+// Ligação por data-atributos: a CSP (script-src-attr 'none') bloqueia onclick inline
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-toggle-usuario]');
+  if (b) toggleUsuario(b.dataset.toggleUsuario, b.dataset.nome, b.dataset.ativar === 'true');
+});
+async function toggleUsuario(id, nome, ativar, forcar) {
   const acao = ativar ? 'reativar' : 'desativar';
   const msg = ativar ? 'Reativar o usuário "' + nome + '"?' : 'Desativar o usuário "' + nome + '"?';
-  if (!confirm(msg)) return;
+  if (!forcar && !confirm(msg)) return;
   try {
-    const url = ativar ? '/cadastros/usuarios/' + id + '/reativar' : '/cadastros/usuarios/' + id;
+    const url = ativar ? '/cadastros/usuarios/' + id + '/reativar' : '/cadastros/usuarios/' + id + (forcar ? '?forcar=1' : '');
     const method = ativar ? 'PATCH' : 'DELETE';
-    const r = await fetch(url, { method, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
-    const data = await r.json();
+    const r = await fetch(url, { method, headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } });
+    let data;
+    try { data = await r.json(); } catch (_) { data = { success: false }; }
+    // 409 com podeForcar: há tarefas pendentes; o administrador pode desativar mesmo assim
+    if (!ativar && !forcar && r.status === 409 && data.podeForcar) {
+      if (confirm((data.message || 'O usuário tem pendências.') + '
+
+Desativar mesmo assim?')) return toggleUsuario(id, nome, false, true);
+      return;
+    }
     if (data.success) {
       if (window.showToast) showToast('Usuário "' + nome + '" ' + (ativar ? 'reativado' : 'desativado') + '.', ativar ? 'success' : 'warning');
       setTimeout(() => location.reload(), 900);

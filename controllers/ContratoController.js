@@ -55,7 +55,7 @@ class ContratoController {
   static async formNovo(req, res) {
     try {
       const [proximoCodigo, fornecedores, usuarios] = await Promise.all([
-        Contrato.proximoCodigo(),
+        Contrato.proximoCodigo(unidadeDaRequisicao(req)),
         query('SELECT id, nome_fantasia, razao_social, cnpj FROM fornecedores WHERE ativo=true ORDER BY COALESCE(nome_fantasia,razao_social) ASC'),
         query('SELECT id, nome FROM usuarios WHERE ativo=true ORDER BY nome ASC')
       ]);
@@ -75,7 +75,8 @@ class ContratoController {
   static async criar(req, res) {
     try {
       const dados = req.body;
-      if (!dados.codigo || !dados.nome || !dados.tipo) {
+      // Código vazio é gerado automaticamente (Contrato.criar)
+      if (!dados.nome || !dados.tipo) {
         const [fornecedores, usuarios] = await Promise.all([
           query('SELECT id, nome_fantasia, razao_social, cnpj FROM fornecedores WHERE ativo=true ORDER BY COALESCE(nome_fantasia,razao_social) ASC'),
           query('SELECT id, nome FROM usuarios WHERE ativo=true ORDER BY nome ASC')
@@ -83,9 +84,10 @@ class ContratoController {
         return res.render('contratos/form', {
           title: 'Novo Contrato - DataFlow', user: req.user,
           contrato: dados, fornecedores: fornecedores.rows, usuarios: usuarios.rows,
-          editando: false, erro: 'Código, nome e tipo são obrigatórios.', TIPO_LABELS, STATUS_LABELS
+          editando: false, erro: 'Nome e tipo são obrigatórios.', TIPO_LABELS, STATUS_LABELS
         });
       }
+      if (semUnidade(req, res)) return;
       dados.unidade_id = unidadeDaRequisicao(req);
       const contrato = await Contrato.criar(dados);
       auditLog('CONTRATO_CRIADO', req.user.id, { contrato_id: contrato.id, codigo: contrato.codigo, ip: req.ip });
@@ -245,9 +247,11 @@ class ContratoController {
     }
   }
 
+  // Sub-recursos: o id do item só vale junto com o :id do contrato da rota
   static async atualizarObrigacao(req, res) {
     try {
-      await Contrato.atualizarObrigacao(req.params.obrigacaoId, req.body);
+      const ok = await Contrato.atualizarObrigacao(req.params.obrigacaoId, req.params.id, req.body);
+      if (!ok) req.flash && req.flash('error', 'Obrigação não encontrada neste contrato.');
       res.redirect(`/contratos/${req.params.id}?aba=obrigacoes`);
     } catch (error) {
       console.error('Erro ao atualizar obrigação:', error);
@@ -257,7 +261,8 @@ class ContratoController {
 
   static async excluirObrigacao(req, res) {
     try {
-      await Contrato.excluirObrigacao(req.params.obrigacaoId);
+      const ok = await Contrato.excluirObrigacao(req.params.obrigacaoId, req.params.id);
+      if (!ok) req.flash && req.flash('error', 'Obrigação não encontrada neste contrato.');
       res.redirect(`/contratos/${req.params.id}?aba=obrigacoes`);
     } catch (error) {
       console.error('Erro ao excluir obrigação:', error);
@@ -282,7 +287,8 @@ class ContratoController {
 
   static async excluirPagamento(req, res) {
     try {
-      await Contrato.excluirPagamento(req.params.pagamentoId);
+      const ok = await Contrato.excluirPagamento(req.params.pagamentoId, req.params.id);
+      if (!ok) req.flash && req.flash('error', 'Pagamento não encontrado neste contrato.');
       res.redirect(`/contratos/${req.params.id}?aba=financeiro`);
     } catch (error) {
       console.error('Erro ao excluir pagamento:', error);
@@ -306,7 +312,8 @@ class ContratoController {
 
   static async excluirSLA(req, res) {
     try {
-      await Contrato.excluirSLA(req.params.slaId);
+      const ok = await Contrato.excluirSLA(req.params.slaId, req.params.id);
+      if (!ok) req.flash && req.flash('error', 'Medição de SLA não encontrada neste contrato.');
       res.redirect(`/contratos/${req.params.id}?aba=sla`);
     } catch (error) {
       console.error('Erro ao excluir SLA:', error);
@@ -315,17 +322,17 @@ class ContratoController {
   }
 
   // ─── Aditivos ─────────────────────────────────────────────────────
+  // Registro + efeito no contrato numa só transação (Contrato.criarAditivo)
   static async criarAditivo(req, res) {
     try {
       const dados = { ...req.body, contrato_id: req.params.id };
-      await Contrato.criarAditivo(dados);
-      await Contrato.registrarAuditoria(req.params.id, req.user.id, 'aditivo_criado', null, dados.tipo);
-
-      const unidadeAditivo = unidadeDaRequisicao(req);
-      if (dados.novo_valor) await Contrato.atualizar(req.params.id, { ...(await Contrato.buscarPorId(req.params.id, unidadeAditivo)), valor_total: dados.novo_valor }, unidadeAditivo);
-      if (dados.nova_data_termino) await Contrato.atualizar(req.params.id, { ...(await Contrato.buscarPorId(req.params.id, unidadeAditivo)), data_termino: dados.nova_data_termino }, unidadeAditivo);
-
-      req.flash && req.flash('success', 'Aditivo registrado.');
+      const aditivo = await Contrato.criarAditivo(dados, unidadeDaRequisicao(req), req.user.id);
+      if (!aditivo) {
+        req.flash && req.flash('error', 'Contrato não encontrado.');
+      } else {
+        auditLog('CONTRATO_ADITIVO_CRIADO', req.user.id, { contrato_id: req.params.id, aditivo_id: aditivo.id, ip: req.ip });
+        req.flash && req.flash('success', 'Aditivo registrado.');
+      }
       res.redirect(`/contratos/${req.params.id}?aba=aditivos`);
     } catch (error) {
       console.error('Erro ao criar aditivo:', error);
@@ -334,12 +341,21 @@ class ContratoController {
     }
   }
 
+  // Excluir aditivo desfaz o que ele aplicou (ver Contrato.excluirAditivo)
   static async excluirAditivo(req, res) {
     try {
-      await Contrato.excluirAditivo(req.params.aditivoId);
+      const r = await Contrato.excluirAditivo(req.params.aditivoId, req.params.id, unidadeDaRequisicao(req), req.user.id);
+      if (!r.ok) {
+        req.flash && req.flash('error', r.motivo);
+      } else {
+        auditLog('CONTRATO_ADITIVO_EXCLUIDO', req.user.id, { contrato_id: req.params.id, aditivo_id: req.params.aditivoId, revertidos: r.revertidos, ip: req.ip });
+        const desfeito = r.revertidos.length ? ` Valores restaurados: ${r.revertidos.join(', ')}.` : '';
+        req.flash && req.flash('success', 'Aditivo excluído.' + desfeito + (r.aviso ? ' ' + r.aviso : ''));
+      }
       res.redirect(`/contratos/${req.params.id}?aba=aditivos`);
     } catch (error) {
       console.error('Erro ao excluir aditivo:', error);
+      req.flash && req.flash('error', 'Erro ao excluir aditivo.');
       res.redirect(`/contratos/${req.params.id}?aba=aditivos`);
     }
   }
@@ -372,11 +388,15 @@ class ContratoController {
 
   static async excluirAnexo(req, res) {
     try {
-      const anexo = await Contrato.buscarAnexo(req.params.anexoId);
+      const anexo = await Contrato.buscarAnexo(req.params.anexoId, req.params.id);
       if (anexo) {
+        // Só apaga arquivo dentro da pasta de uploads de contratos
+        const base = path.join(__dirname, '..', 'public', 'uploads', 'contratos');
         const caminhoFisico = path.join(__dirname, '..', 'public', anexo.caminho);
-        if (fs.existsSync(caminhoFisico)) fs.unlinkSync(caminhoFisico);
-        await Contrato.excluirAnexo(req.params.anexoId);
+        if (caminhoFisico.startsWith(base + path.sep) && fs.existsSync(caminhoFisico)) fs.unlinkSync(caminhoFisico);
+        await Contrato.excluirAnexo(req.params.anexoId, req.params.id);
+      } else {
+        req.flash && req.flash('error', 'Anexo não encontrado neste contrato.');
       }
       res.redirect(`/contratos/${req.params.id}?aba=anexos`);
     } catch (error) {

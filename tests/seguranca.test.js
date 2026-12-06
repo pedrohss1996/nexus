@@ -143,10 +143,21 @@ describe('middleware CSRF', () => {
     // Em multipart req.body ainda não foi parseado quando o middleware roda
     const res = resFake();
     const passou = rodar({
-      method: 'POST', headers: {}, get: () => undefined,
+      method: 'POST', headers: { 'content-type': 'multipart/form-data; boundary=x' }, get: () => undefined,
+      is: (t) => t === 'multipart/form-data',
       cookies: { csrf_token: TOKEN }, body: {}, query: { _csrf: TOKEN }
     }, res);
     assert.strictEqual(passou, true);
+  });
+
+  test('token na query é recusado fora de multipart (vazaria em logs e Referer)', () => {
+    const res = resFake();
+    const passou = rodar({
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, get: () => undefined,
+      is: () => false,
+      cookies: { csrf_token: TOKEN }, body: {}, query: { _csrf: TOKEN }
+    }, res);
+    assert.strictEqual(passou, false);
   });
 
   test('token diferente do cookie é rejeitado', () => {

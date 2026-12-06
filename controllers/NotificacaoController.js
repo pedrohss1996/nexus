@@ -1,26 +1,20 @@
 const { query } = require('../config/database');
 const path = require('path');
 const fs = require('fs');
-const multer = require('multer');
+const { criarUpload, IMAGENS } = require('../utils/upload');
 
 // ── Upload de imagens para notificações ───────────────────────────────────────
+// Antes aceitava qualquer image/* (inclusive SVG, que executa script) e gravava
+// a extensão original. Agora só imagens rasterizadas, extensão + mimetype juntos.
 const uploadDir = path.join(__dirname, '..', 'uploads', 'notificacoes');
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, uploadDir),
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase();
-    cb(null, `notif_${Date.now()}${ext}`);
-  }
-});
-const upload = multer({
-  storage,
-  limits: { fileSize: 5 * 1024 * 1024 },
-  fileFilter: (req, file, cb) => {
-    if (/^image\//i.test(file.mimetype)) cb(null, true);
-    else cb(new Error('Apenas imagens são permitidas'));
-  }
+const upload = criarUpload({
+  destino: uploadDir,
+  maxMB: 5,
+  tipos: IMAGENS,
+  prefixo: 'notif_',
+  mensagem: 'Apenas imagens são permitidas (jpeg, jpg, png, gif, webp)',
 });
 
 // ── Helpers internos ─────────────────────────────────────────────────────────
@@ -30,6 +24,8 @@ async function resolverDestinatarios(unidadeIds = [], grupoIds = [], usuariosExt
   const ids = new Set(usuariosExtra.map(Number).filter(Boolean));
 
   if (unidadeIds.length > 0) {
+    // Vínculo com unidade é sempre por grupo (usuarios não tem unidade_id —
+    // a consulta antiga a essa coluna inexistente derrubava a notificação)
     const r = await query(
       `SELECT DISTINCT u.id FROM usuarios u
        JOIN usuarios_grupos ug ON ug.usuario_id = u.id
@@ -37,18 +33,15 @@ async function resolverDestinatarios(unidadeIds = [], grupoIds = [], usuariosExt
        WHERE g.unidade_id = ANY($1::int[]) AND u.ativo = true`,
       [unidadeIds.map(Number)]
     );
-    // Também pega usuários diretamente vinculados à unidade (se existir coluna)
-    const r2 = await query(
-      `SELECT id FROM usuarios WHERE unidade_id = ANY($1::int[]) AND ativo = true`,
-      [unidadeIds.map(Number)]
-    );
     r.rows.forEach(row => ids.add(row.id));
-    r2.rows.forEach(row => ids.add(row.id));
   }
 
   if (grupoIds.length > 0) {
     const r = await query(
-      `SELECT DISTINCT usuario_id FROM usuarios_grupos WHERE grupo_id = ANY($1::int[])`,
+      `SELECT DISTINCT ug.usuario_id
+       FROM usuarios_grupos ug
+       JOIN usuarios u ON u.id = ug.usuario_id AND u.ativo = true
+       WHERE ug.grupo_id = ANY($1::int[])`,
       [grupoIds.map(Number)]
     );
     r.rows.forEach(row => ids.add(row.usuario_id));
@@ -57,15 +50,29 @@ async function resolverDestinatarios(unidadeIds = [], grupoIds = [], usuariosExt
   return [...ids];
 }
 
-// Insere destinatários para uma notificação
-async function inserirDestinatarios(notifId, userIds) {
-  for (const uid of userIds) {
-    await query(
-      `INSERT INTO notificacoes_destinatarios (notificacao_id, usuario_id)
-       VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-      [notifId, uid]
-    );
-  }
+// Insere destinatários para uma notificação — um único INSERT com unnest
+// (antes era um INSERT por usuário: N idas ao banco para N destinatários)
+async function inserirDestinatarios(notifId, userIds, cliente = null) {
+  const ids = [...new Set((userIds || []).map(Number).filter(Boolean))];
+  if (ids.length === 0) return 0;
+  const exec = cliente ? cliente.query.bind(cliente) : query;
+  const r = await exec(
+    `INSERT INTO notificacoes_destinatarios (notificacao_id, usuario_id)
+     SELECT $1, uid FROM unnest($2::int[]) AS uid
+     ON CONFLICT DO NOTHING`,
+    [notifId, ids]
+  );
+  return r.rowCount;
+}
+
+// Avisa em tempo real (toast) quem acabou de receber notificação.
+// Import tardio: sockets/notificar não depende deste módulo, mas evita carregar
+// socket em scripts/testes que só usam os helpers.
+function emitirTempoReal(userIds, payload) {
+  try {
+    const notificar = require('../sockets/notificar');
+    (userIds || []).forEach(uid => notificar.paraUsuario(uid, 'notificacao:nova', payload));
+  } catch (_) { /* tempo real é acessório */ }
 }
 
 // ── Controller ────────────────────────────────────────────────────────────────
@@ -91,7 +98,8 @@ class NotificacaoController {
         notificacoes: result.rows
       });
     } catch (err) {
-      res.status(500).render('error', { title: 'Erro', message: err.message, user: req.user });
+      console.error('Erro em notificações:', err);
+      res.status(500).render('error', { title: 'Erro', message: 'Erro ao carregar notificações', user: req.user });
     }
   }
 
@@ -106,7 +114,8 @@ class NotificacaoController {
       );
       res.json({ success: true });
     } catch (err) {
-      res.status(500).json({ success: false, message: err.message });
+      console.error('Erro em notificações:', err);
+      res.status(500).json({ success: false, message: 'Erro ao processar a notificação' });
     }
   }
 
@@ -121,7 +130,8 @@ class NotificacaoController {
       );
       res.json({ success: true });
     } catch (err) {
-      res.status(500).json({ success: false, message: err.message });
+      console.error('Erro em notificações:', err);
+      res.status(500).json({ success: false, message: 'Erro ao processar a notificação' });
     }
   }
 
@@ -172,7 +182,8 @@ class NotificacaoController {
         recentes: recentes.rows
       });
     } catch (err) {
-      res.status(500).render('error', { title: 'Erro', message: err.message, user: req.user });
+      console.error('Erro em notificações:', err);
+      res.status(500).render('error', { title: 'Erro', message: 'Erro ao carregar notificações', user: req.user });
     }
   }
 
@@ -211,7 +222,8 @@ class NotificacaoController {
 
       res.json({ success: true, notificacao_id: notifId, total_destinatarios: userIds.length });
     } catch (err) {
-      res.status(500).json({ success: false, message: err.message });
+      console.error('Erro em notificações:', err);
+      res.status(500).json({ success: false, message: 'Erro ao processar a notificação' });
     }
   }
 
@@ -222,11 +234,36 @@ class NotificacaoController {
       await query('UPDATE notificacoes SET ativo = false WHERE id = $1', [req.params.id]);
       res.json({ success: true });
     } catch (err) {
-      res.status(500).json({ success: false, message: err.message });
+      console.error('Erro em notificações:', err);
+      res.status(500).json({ success: false, message: 'Erro ao processar a notificação' });
     }
   }
 
   // ── Helpers estáticos (chamados por outros controllers) ──────────────────
+
+  // Cria uma notificação de sistema para uma lista de usuários.
+  // Retorna { notificacaoId, destinatarios }. Lança em caso de erro — quem
+  // chama decide se engole (notificação é acessória ao fluxo principal).
+  static async criarParaUsuarios({ titulo, mensagem = null, tipo = 'sistema' }, userIds) {
+    const ids = [...new Set((userIds || []).map(Number).filter(Boolean))];
+    if (ids.length === 0) return { notificacaoId: null, destinatarios: 0 };
+    const ins = await query(
+      `INSERT INTO notificacoes (titulo, mensagem, tipo, criado_por)
+       VALUES ($1, $2, $3, NULL) RETURNING id`,
+      [String(titulo).slice(0, 255), mensagem, tipo]
+    );
+    const notifId = ins.rows[0].id;
+    await inserirDestinatarios(notifId, ids);
+    emitirTempoReal(ids, { notificacaoId: notifId, titulo, mensagem, tipo });
+    return { notificacaoId: notifId, destinatarios: ids.length };
+  }
+
+  // Mesma coisa, endereçada aos membros (ativos) de um ou mais grupos
+  static async criarParaGrupos(dados, grupoIds, { excetoUsuarioId = null } = {}) {
+    const ids = (await resolverDestinatarios([], (grupoIds || []).filter(Boolean)))
+      .filter(id => !excetoUsuarioId || id !== Number(excetoUsuarioId));
+    return NotificacaoController.criarParaUsuarios(dados, ids);
+  }
 
   // Cria notificação automática de documento pendente de assinatura
   static async criarNotificacaoDocPendente(docTitulo, grupoIds, docToken, baseUrl) {

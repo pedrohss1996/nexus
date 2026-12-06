@@ -1,15 +1,20 @@
 const express = require('express');
 const router = express.Router();
 const DocumentoPDFController = require('../controllers/DocumentoPDFController');
+const { requireRole } = require('../middlewares/authMiddleware');
+
+// Templates definem o conteúdo oficial dos documentos gerados: criar, editar e
+// excluir é restrito a admin/gestor. Visualizar e gerar continua liberado.
+const podeEditarTemplate = requireRole(['admin', 'gestor']);
 
 // Rotas de templates de documentos PDF
 router.get('/', DocumentoPDFController.index);
-router.get('/novo', DocumentoPDFController.novo);
-router.post('/criar', DocumentoPDFController.criar);
-router.get('/:id/editar', DocumentoPDFController.editar);
-router.post('/:id/atualizar', DocumentoPDFController.atualizar);
-router.delete('/:id', DocumentoPDFController.excluir);
-router.post('/:id/excluir', DocumentoPDFController.excluir);
+router.get('/novo', podeEditarTemplate, DocumentoPDFController.novo);
+router.post('/criar', podeEditarTemplate, DocumentoPDFController.criar);
+router.get('/:id/editar', podeEditarTemplate, DocumentoPDFController.editar);
+router.post('/:id/atualizar', podeEditarTemplate, DocumentoPDFController.atualizar);
+router.delete('/:id', podeEditarTemplate, DocumentoPDFController.excluir);
+router.post('/:id/excluir', podeEditarTemplate, DocumentoPDFController.excluir);
 
 // Rotas de geração de PDF
 router.get('/:id/gerar', DocumentoPDFController.gerarFormulario);

@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const path = require('path');
 const fs = require('fs');
-const multer = require('multer');
+const { criarUpload } = require('../utils/upload');
 const FornecedorController = require('../controllers/FornecedorController');
 const { authenticateToken, requireRole } = require('../middlewares/authMiddleware');
 const loadUnidades = require('../middlewares/loadUnidades');
@@ -14,28 +14,16 @@ router.use(loadUnidades);
 const uploadDir = path.join(__dirname, '..', 'public', 'uploads', 'fornecedores');
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
 
-const storageAnexos = multer.diskStorage({
-  destination: (req, file, cb) => {
-    const dir = path.join(uploadDir, String(req.params.id));
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    cb(null, dir);
+// Um subdiretório por fornecedor. O :id vira caminho em disco, então só aceita
+// dígitos — nada de "..". Extensão e mimetype validados em utils/upload.js.
+const uploadAnexos = criarUpload({
+  destino: (req) => {
+    const id = String(req.params.id);
+    if (!/^\d+$/.test(id)) throw new Error('Fornecedor inválido.');
+    return path.join(uploadDir, id);
   },
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname) || '';
-    const base = (file.originalname || 'anexo').replace(/\s+/g, '-').slice(0, 80);
-    cb(null, Date.now() + '-' + base);
-  }
-});
-
-const uploadAnexos = multer({
-  storage: storageAnexos,
-  limits: { fileSize: 15 * 1024 * 1024 },
-  fileFilter: (req, file, cb) => {
-    const allowed = /pdf|doc|docx|xls|xlsx|jpg|jpeg|png|gif|webp|zip/i;
-    const ext = path.extname(file.originalname).slice(1);
-    if (allowed.test(ext) || allowed.test(file.mimetype)) return cb(null, true);
-    cb(new Error('Tipo de arquivo não permitido. Use PDF, DOC, XLS, imagens ou ZIP.'));
-  }
+  maxMB: 15,
+  mensagem: 'Tipo de arquivo não permitido. Use PDF, DOC, XLS, ODT/ODS, CSV, TXT, imagens ou ZIP.',
 });
 
 // Cadastro de fornecedores é compartilhado pelo grupo hospitalar (não é

@@ -2,6 +2,29 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { query } = require('../config/database');
 const { auditLog } = require('../utils/logger');
+// Emite o JWT e grava o cookie de sessão. token_version precisa bater com
+// usuarios.token_version (ver authenticateToken) — é assim que trocar a senha,
+// desativar o usuário ou sair invalida os tokens já emitidos.
+function emitirSessao(res, user) {
+  const token = jwt.sign(
+    {
+      userId: user.id,
+      email: user.email,
+      perfil: user.perfil,
+      token_version: parseInt(user.token_version, 10) || 0
+    },
+    process.env.JWT_SECRET,
+    { expiresIn: process.env.JWT_EXPIRES_IN || '24h' }
+  );
+  res.cookie('token', token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax', // impede envio do cookie em requisições cross-site (CSRF)
+    maxAge: 24 * 60 * 60 * 1000 // 24 horas
+  });
+  return token;
+}
+
 class AuthController {
   // Mostrar página de login
   // Para exibir uma imagem à esquerda: coloque o arquivo em public/imgs/login-banner.jpg
@@ -24,7 +47,7 @@ class AuthController {
 
       // Buscar usuário
       const result = await query(
-        'SELECT id, nome, email, login, senha, perfil, ativo FROM usuarios WHERE lower(login) = lower($1)',
+        'SELECT id, nome, email, login, senha, perfil, ativo, token_version FROM usuarios WHERE lower(login) = lower($1)',
         [login]
       );
 
@@ -56,24 +79,8 @@ class AuthController {
         return falhar('Usuário inativo. Entre em contato com o administrador.');
       }
 
-      // Gerar token JWT
-      const token = jwt.sign(
-        { 
-          userId: user.id, 
-          email: user.email,
-          perfil: user.perfil 
-        },
-        process.env.JWT_SECRET,
-        { expiresIn: process.env.JWT_EXPIRES_IN || '24h' }
-      );
-
-      // Salvar token em cookie
-      res.cookie('token', token, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'lax', // impede envio do cookie em requisições cross-site (CSRF)
-        maxAge: 24 * 60 * 60 * 1000 // 24 horas
-      });
+      // Gerar token JWT e salvar em cookie
+      emitirSessao(res, user);
 
       // Registrar login bem-sucedido
       auditLog('LOGIN_SUCESSO', user.id, { login: user.login, ip: req.ip });
@@ -91,14 +98,42 @@ class AuthController {
     }
   }
 
-  // Logout
+  // Logout via GET (link antigo do cabeçalho): só apaga o cookie. Não revoga
+  // o token no servidor porque GET pode ser disparado por qualquer página
+  // (<img src="/auth/logout">) e não passa pela verificação de CSRF.
   static logout(req, res) {
-    if (req.user) {
-      auditLog('LOGOUT', req.user.id, { ip: req.ip });
+    res.clearCookie('token');
+    res.redirect('/auth/login');
+  }
+
+  // Logout via POST (com CSRF): além de apagar o cookie, incrementa
+  // token_version — qualquer cópia do token (outro navegador, token vazado)
+  // deixa de valer.
+  static async logoutPost(req, res) {
+    try {
+      const token = req.cookies?.token;
+      if (token && process.env.JWT_SECRET) {
+        let decoded = null;
+        try { decoded = jwt.verify(token, process.env.JWT_SECRET); } catch (_) { /* token inválido: nada a revogar */ }
+        if (decoded && decoded.userId && !decoded.mock) {
+          // Só revoga se o token ainda é o vigente (não deixa um token velho
+          // derrubar a sessão nova de outra pessoa/aba).
+          await query(
+            `UPDATE usuarios SET token_version = token_version + 1
+              WHERE id = $1 AND token_version = $2`,
+            [decoded.userId, parseInt(decoded.token_version, 10) || 0]
+          );
+          auditLog('LOGOUT', decoded.userId, { ip: req.ip });
+        }
+      }
+    } catch (error) {
+      console.error('Erro ao revogar sessão no logout:', error);
     }
     res.clearCookie('token');
     res.redirect('/auth/login');
   }
 }
+
+AuthController.emitirSessao = emitirSessao;
 
 module.exports = AuthController;

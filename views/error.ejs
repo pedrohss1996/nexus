@@ -1,26 +1,67 @@
+<%
+  // Página de erro. Com usuário logado usa o cabeçalho e o rodapé comuns;
+  // sem usuário (ex.: rota inexistente antes do login) é uma página avulsa.
+  var temUsuario = typeof user !== 'undefined' && user;
+  var codigo = typeof status !== 'undefined' && status ? status : null;
+  var titulo = typeof title !== 'undefined' && title ? title : 'Erro - Nexus';
+  var mensagem = typeof message !== 'undefined' && message ? message : 'Ocorreu um erro inesperado.';
+  var naoEncontrada = codigo === 404;
+  var destino = temUsuario ? '/inicio' : '/auth/login';
+%>
+<% if (temUsuario) { %>
+<%- include('partials/header', { title: titulo, user: user }) %>
+<% } else { %>
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= typeof title !== 'undefined' ? title : 'Erro - DataFlow' %></title>
+  <title><%= titulo %></title>
   <link rel="icon" type="image/png" href="/imgs/favicon.png" sizes="192x192">
-  <link rel="icon" type="image/png" href="/imgs/favicon.png" sizes="any">
   <link rel="apple-touch-icon" href="/imgs/favicon.png">
   <link href="/css/output.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>" rel="stylesheet">
+  <script>
+    // Mesmo tema escolhido nas outras telas (aplicado antes de pintar)
+    (function () {
+      var t = localStorage.getItem('theme');
+      if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark');
+    })();
+  </script>
 </head>
-<body class="bg-gray-100 flex items-center justify-center min-h-screen">
-  <div class="max-w-md w-full text-center">
-    <div class="bg-white rounded-lg shadow-md p-8">
-      <div class="text-red-500 mb-4">
-        <svg class="w-16 h-16 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
-        </svg>
+<body class="antialiased">
+<main class="min-h-screen">
+<% } %>
+
+<div class="dash flex <%= temUsuario ? 'min-h-[calc(100vh-4rem)]' : 'min-h-screen' %> items-center justify-center">
+  <div class="w-full max-w-md text-center">
+    <% if (!temUsuario) { %>
+      <img src="/imgs/logo-dataflow.png" alt="Nexus" class="mx-auto mb-8 h-12 w-auto dark:hidden">
+      <img src="/imgs/logo-dataflow-claro.png" alt="Nexus" class="mx-auto mb-8 hidden h-12 w-auto dark:block">
+    <% } %>
+    <div class="panel px-6 py-8 sm:px-8">
+      <% if (codigo) { %>
+        <p class="text-sm font-medium tabular-nums text-muted">Erro <%= codigo %></p>
+      <% } %>
+      <h1 class="mt-1 text-xl font-semibold text-ink"><%= naoEncontrada ? 'Página não encontrada' : 'Algo deu errado' %></h1>
+      <p class="mt-2 text-sm text-muted"><%= mensagem %></p>
+      <div class="mt-6 flex flex-wrap justify-center gap-2">
+        <button type="button" id="erroVoltar" class="btn-secondary">Voltar</button>
+        <a href="<%= destino %>" class="btn-primary"><%= temUsuario ? 'Ir para o início' : 'Ir para o login' %></a>
       </div>
-      <h1 class="text-2xl font-bold text-gray-900 mb-4">Erro</h1>
-      <p class="text-gray-600 mb-6"><%= typeof message !== 'undefined' ? message : 'Ocorreu um erro inesperado' %></p>
-      <a href="/inicio" class="btn-primary inline-block">Voltar ao Início</a>
     </div>
   </div>
+</div>
+
+<script>
+  document.getElementById('erroVoltar').addEventListener('click', function () {
+    if (history.length > 1) history.back(); else location.assign('<%= destino %>');
+  });
+</script>
+
+<% if (temUsuario) { %>
+<%- include('partials/footer') %>
+<% } else { %>
+</main>
 </body>
 </html>
+<% } %>

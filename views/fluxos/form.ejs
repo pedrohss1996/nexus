@@ -45,8 +45,18 @@
         </div>
       </div>
 
+      <% if (!isEdit && typeof podeCompartilhar !== 'undefined' && podeCompartilhar) { %>
+        <label class="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
+          <input type="checkbox" name="compartilhado" value="1" class="mt-0.5">
+          <span>
+            Compartilhado entre unidades
+            <span class="block text-xs text-gray-500 dark:text-gray-400">Sem esta opção o fluxo pertence à unidade selecionada no topo. Fluxos compartilhados aparecem em todas as unidades e só o administrador pode alterá-los.</span>
+          </span>
+        </label>
+      <% } %>
+
       <div class="flex flex-wrap gap-3 pt-2">
-        <button type="submit" class="inline-flex items-center gap-2 bg-cyan-600 hover:bg-cyan-700 text-white px-5 py-2.5 rounded-lg font-medium text-sm transition-colors">
+        <button type="submit" class="inline-flex items-center gap-2 bg-primary-600 hover:bg-primary-700 text-white px-5 py-2.5 rounded-lg font-medium text-sm transition-colors">
           <%= isEdit ? 'Salvar alterações' : 'Criar fluxo' %>
         </button>
         <a href="<%= isEdit ? `/fluxos/${f.id}` : '/fluxos' %>" class="inline-flex items-center gap-2 border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-gray-300 px-5 py-2.5 rounded-lg font-medium text-sm hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors">

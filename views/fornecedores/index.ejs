@@ -1,12 +1,12 @@
 <%- include('../partials/header', { title: typeof title !== 'undefined' ? title : 'Fornecedores - DataFlow', user: typeof user !== 'undefined' ? user : null }) %>
 
-<div class="w-full max-w-6xl mx-auto px-4 sm:px-6 py-6">
+<div class="dash">
   <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
     <div>
       <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Fornecedores</h1>
       <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Cadastro de fornecedores (CNPJ, endereço, contatos, dados bancários)</p>
     </div>
-    <a href="/fornecedores/novo" class="inline-flex items-center justify-center gap-2 bg-cyan-600 hover:bg-cyan-700 text-white px-5 py-2.5 rounded-lg shadow-sm font-medium text-sm transition-colors">
+    <a href="/fornecedores/novo" class="inline-flex items-center justify-center gap-2 bg-primary-600 hover:bg-primary-700 text-white px-5 py-2.5 rounded-lg shadow-sm font-medium text-sm transition-colors">
       <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
       Novo Fornecedor
     </a>
@@ -29,12 +29,12 @@
         <table class="min-w-full divide-y divide-gray-200 dark:divide-slate-600">
           <thead class="bg-gray-50 dark:bg-slate-700/50">
             <tr>
-              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-200 uppercase tracking-wider">CNPJ</th>
-              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-200 uppercase tracking-wider">Razão Social</th>
-              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-200 uppercase tracking-wider">Nome Fantasia</th>
-              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-200 uppercase tracking-wider">Cidade / UF</th>
-              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-200 uppercase tracking-wider">Contato</th>
-              <th class="px-4 py-3 text-right text-xs font-semibold text-gray-700 dark:text-gray-200 uppercase tracking-wider">Ações</th>
+              <th class="px-4 py-3 text-left text-xs font-medium text-muted">CNPJ</th>
+              <th class="px-4 py-3 text-left text-xs font-medium text-muted">Razão Social</th>
+              <th class="px-4 py-3 text-left text-xs font-medium text-muted">Nome Fantasia</th>
+              <th class="px-4 py-3 text-left text-xs font-medium text-muted">Cidade / UF</th>
+              <th class="px-4 py-3 text-left text-xs font-medium text-muted">Contato</th>
+              <th class="px-4 py-3 text-right text-xs font-medium text-muted">Ações</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-200 dark:divide-slate-600">

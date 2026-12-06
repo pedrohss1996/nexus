@@ -245,6 +245,8 @@
 
       <form action="/auth/login" method="POST" id="loginForm">
 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <!-- Rótulos para leitores de tela; o desenho segue só com o placeholder -->
+        <label for="usuario" class="sr-only">Nome de usuário</label>
         <input
           type="text"
           name="usuario"
@@ -252,12 +254,12 @@
           required
           class="input-light"
           placeholder="Nome de usuário"
-          aria-label="Nome de usuário"
           autocapitalize="none"
           spellcheck="false"
           autocomplete="username"
         />
 
+        <label for="senha" class="sr-only">Senha</label>
         <div class="input-wrap">
           <input
             type="password"

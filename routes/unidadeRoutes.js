@@ -2,8 +2,29 @@ const express = require('express');
 const router  = express.Router();
 const UnidadeController = require('../controllers/UnidadeController');
 const { authenticateToken, requireRole } = require('../middlewares/authMiddleware');
+const Unidade = require('../models/Unidade');
+const { esperaJson } = require('../utils/requestType');
 
 router.use(authenticateToken);
+
+// Todo :id de unidade é conferido antes de qualquer handler (inclusive antes
+// do upload): quem não é admin só acessa unidades em que tem vínculo por grupo
+// ativo — ou todas, se for da unidade administradora. Unidade fora do alcance
+// responde como inexistente (404), sem revelar que existe.
+router.param('id', async (req, res, next, id) => {
+  try {
+    if (req.user && req.user.perfil === 'admin') return next();
+    const ok = req.user && await Unidade.usuarioTemAcesso(req.user.id, req.user.perfil, id);
+    if (ok) return next();
+    console.warn(`⚠️  Acesso negado à unidade ${id} por ${req.user?.email}`);
+    if (esperaJson(req) || req.method === 'DELETE' || req.method === 'PATCH') {
+      return res.status(404).json({ success: false, message: 'Unidade não encontrada' });
+    }
+    return res.status(404).render('error', { title: 'Erro - DataFlow', message: 'Unidade não encontrada', user: req.user });
+  } catch (error) {
+    next(error);
+  }
+});
 
 // ── Listagem / criação ────────────────────────────────────────────────────
 router.get('/',    UnidadeController.listar);

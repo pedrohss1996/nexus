@@ -1,6 +1,6 @@
 <%- include('../partials/header', { title: typeof title !== 'undefined' ? title : 'Grupos - DataFlow', user: typeof user !== 'undefined' ? user : null }) %>
 
-<div class="w-full px-6 py-6 space-y-5">
+<div class="dash space-y-5">
   <!-- Cabeçalho -->
   <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
     <div>
@@ -8,7 +8,7 @@
       <p class="text-sm text-gray-500 dark:text-gray-400 mt-0.5">Setores e equipes cadastrados no sistema</p>
     </div>
     <% if (user.perfil === 'admin' || user.perfil === 'gestor') { %>
-      <a href="/grupos/novo" class="inline-flex items-center gap-2 bg-cyan-600 hover:bg-cyan-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors shadow-sm">
+      <a href="/grupos/novo" class="inline-flex items-center gap-2 bg-primary-600 hover:bg-primary-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors shadow-sm">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
         Novo Grupo
       </a>
@@ -20,7 +20,7 @@
     <form method="GET" action="/grupos" class="flex flex-wrap gap-3 items-end">
       <div class="flex-1 min-w-[180px]">
         <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Unidade</label>
-        <select name="unidade_id" class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500">
+        <select name="unidade_id" class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
           <option value="">Todas as unidades</option>
           <% unidades.forEach(u => { %>
             <option value="<%= u.id %>" <%= String(filtros.unidade_id) === String(u.id) ? 'selected' : '' %>><%= u.nome %></option>
@@ -29,10 +29,10 @@
       </div>
       <div class="flex-1 min-w-[200px]">
         <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Buscar</label>
-        <input type="text" name="busca" value="<%= filtros.busca || '' %>" placeholder="Nome ou descrição..." class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500">
+        <input type="text" name="busca" value="<%= filtros.busca || '' %>" placeholder="Nome ou descrição..." class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
       </div>
       <div class="flex gap-2">
-        <button type="submit" class="px-4 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg text-sm font-medium transition-colors">Filtrar</button>
+        <button type="submit" class="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-lg text-sm font-medium transition-colors">Filtrar</button>
         <a href="/grupos" class="px-4 py-2 bg-gray-100 dark:bg-slate-700 hover:bg-gray-200 dark:hover:bg-slate-600 text-gray-700 dark:text-gray-300 rounded-lg text-sm font-medium transition-colors">Limpar</a>
       </div>
     </form>
@@ -61,10 +61,10 @@
         <table class="min-w-full divide-y divide-gray-200 dark:divide-slate-700">
           <thead class="bg-gray-50 dark:bg-slate-700/50">
             <tr>
-              <th class="px-5 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Grupo</th>
-              <th class="px-5 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider hidden sm:table-cell">Unidade</th>
-              <th class="px-5 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider hidden md:table-cell">Membros</th>
-              <th class="px-5 py-3 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Ações</th>
+              <th class="px-5 py-3 text-left text-xs font-medium text-muted">Grupo</th>
+              <th class="px-5 py-3 text-left text-xs font-medium text-muted hidden sm:table-cell">Unidade</th>
+              <th class="px-5 py-3 text-center text-xs font-medium text-muted hidden md:table-cell">Membros</th>
+              <th class="px-5 py-3 text-center text-xs font-medium text-muted">Ações</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-100 dark:divide-slate-700">
@@ -104,16 +104,16 @@
                 </td>
                 <td class="px-5 py-3.5">
                   <div class="flex items-center justify-center gap-1">
-                    <a href="/grupos/<%= grupo.id %>" title="Ver detalhes" class="p-1.5 rounded-md text-gray-500 dark:text-gray-400 hover:bg-cyan-50 dark:hover:bg-cyan-900/30 hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors">
+                    <a href="/grupos/<%= grupo.id %>" title="Ver detalhes" class="p-1.5 rounded-md text-gray-500 dark:text-gray-400 hover:bg-cyan-50 dark:hover:bg-cyan-900/30 hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors" aria-label="Ver detalhes">
                       <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
                     </a>
                     <% if (user.perfil === 'admin' || user.perfil === 'gestor') { %>
-                      <a href="/grupos/<%= grupo.id %>/editar" title="Editar" class="p-1.5 rounded-md text-gray-500 dark:text-gray-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:text-blue-600 dark:hover:text-blue-400 transition-colors">
+                      <a href="/grupos/<%= grupo.id %>/editar" title="Editar" class="p-1.5 rounded-md text-gray-500 dark:text-gray-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 hover:text-blue-600 dark:hover:text-blue-400 transition-colors" aria-label="Editar">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                       </a>
                     <% } %>
                     <% if (user.perfil === 'admin') { %>
-                      <button type="button" title="Excluir" data-action="excluir-grupo" data-id="<%= grupo.id %>" data-nome="<%= grupo.nome %>" class="p-1.5 rounded-md text-gray-500 dark:text-gray-400 hover:bg-red-50 dark:hover:bg-red-900/30 hover:text-red-600 dark:hover:text-red-400 transition-colors">
+                      <button type="button" title="Excluir" data-action="excluir-grupo" data-id="<%= grupo.id %>" data-nome="<%= grupo.nome %>" class="p-1.5 rounded-md text-gray-500 dark:text-gray-400 hover:bg-red-50 dark:hover:bg-red-900/30 hover:text-red-600 dark:hover:text-red-400 transition-colors" aria-label="Excluir">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                       </button>
                     <% } %>
@@ -124,8 +124,8 @@
           </tbody>
         </table>
       </div>
-      <div class="px-5 py-3 border-t border-gray-100 dark:border-slate-700 bg-gray-50 dark:bg-slate-700/30">
-        <p class="text-xs text-gray-500 dark:text-gray-400"><%= grupos.length %> grupo<%= grupos.length !== 1 ? 's' : '' %> encontrado<%= grupos.length !== 1 ? 's' : '' %></p>
+      <div class="px-5 py-3 border-t border-line">
+        <p class="text-xs text-muted"><%= grupos.length %> grupo<%= grupos.length !== 1 ? 's' : '' %> encontrado<%= grupos.length !== 1 ? 's' : '' %></p>
       </div>
     <% } %>
   </div>
@@ -138,7 +138,7 @@ document.addEventListener('click', async function(e) {
   if (!btn) return;
   var id = btn.dataset.id;
   var nome = btn.dataset.nome;
-  if (!confirm('Excluir o grupo "' + nome + '"?\n\nEsta ação desativará o grupo. Os membros vinculados serão preservados.')) return;
+  if (!confirm('Excluir o grupo "' + nome + '"?\n\nO grupo será desativado e os vínculos dos membros serão removidos.')) return;
   btn.disabled = true;
   try {
     var r = await fetch('/grupos/' + id, {

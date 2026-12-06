@@ -20,12 +20,31 @@ const { query } = require('../config/database');
 const { registrarIO } = require('./notificar');
 const Unidade = require('../models/Unidade');
 
+// Lê um cookie do header Cookie do handshake. O JWT de login fica no cookie
+// httpOnly "token": o navegador o envia na conexão do socket, mas o JS da
+// página não consegue lê-lo — por isso o footer conecta com withCredentials e
+// a autenticação acontece aqui. (Antes só auth.token/headers.token eram lidos
+// e o footer tentava ler o cookie via document.cookie: nunca conectava.)
+function lerCookie(header, nome) {
+  if (!header) return null;
+  for (const parte of String(header).split(';')) {
+    const i = parte.indexOf('=');
+    if (i < 0) continue;
+    if (parte.slice(0, i).trim() === nome) {
+      try { return decodeURIComponent(parte.slice(i + 1).trim()); } catch (_) { return null; }
+    }
+  }
+  return null;
+}
+
 const socketHandler = (io) => {
   registrarIO(io);
 
   io.use(async (socket, next) => {
     try {
-      const token = socket.handshake.auth?.token || socket.handshake.headers?.token;
+      const token = lerCookie(socket.handshake.headers?.cookie, 'token')
+        || socket.handshake.auth?.token
+        || socket.handshake.headers?.token;
       if (!token) return next(new Error('Token não fornecido'));
 
       if (!process.env.JWT_SECRET) {
@@ -36,13 +55,21 @@ const socketHandler = (io) => {
       if (decoded.mock) return next(new Error('Token inválido'));
 
       // Mesma checagem do fluxo HTTP: o usuário precisa existir e estar ativo
+      // to_jsonb(u)->>'token_version' funciona com ou sem a coluna (que é
+      // criada por migration separada): sem ela, vale como versão 0.
       const usuario = await query(
-        'SELECT id, nome, email, perfil FROM usuarios WHERE id = $1 AND ativo = true',
+        `SELECT id, nome, email, perfil, (to_jsonb(u) ->> 'token_version') AS token_version
+         FROM usuarios u WHERE id = $1 AND ativo = true`,
         [decoded.userId]
       );
       if (usuario.rows.length === 0) {
         return next(new Error('Usuário não encontrado ou inativo'));
       }
+      // Mesma regra do authMiddleware: token de sessão revogada não conecta
+      if ((parseInt(decoded.token_version, 10) || 0) !== (parseInt(usuario.rows[0].token_version, 10) || 0)) {
+        return next(new Error('Sessão encerrada'));
+      }
+      delete usuario.rows[0].token_version;
 
       // Unidades com vínculo — admin acessa todas
       // (inclui quem é membro da unidade administradora, que acessa todas)

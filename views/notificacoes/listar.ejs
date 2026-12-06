@@ -1,6 +1,6 @@
 <%- include('../partials/header', { title: title, user: user }) %>
 
-<div class="w-full max-w-3xl mx-auto px-4 py-8">
+<div class="dash"><div class="mx-auto max-w-4xl">
 
   <div class="flex items-center justify-between mb-6">
     <div class="flex items-center gap-3">
@@ -11,10 +11,10 @@
         </svg>
       </div>
       <div>
-        <h1 class="text-lg font-bold text-gray-900 dark:text-white">Notificações</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-ink">Notificações</h1>
         <% var naoLidas = notificacoes.filter(function(n){ return !n.lida; }).length; %>
         <p class="text-sm text-gray-500 dark:text-gray-400">
-          <% if (naoLidas > 0) { %><strong class="text-blue-600"><%= naoLidas %> não lida<%= naoLidas > 1 ? 's' : '' %></strong><% } else { %>Tudo em dia<% } %>
+          <% if (naoLidas > 0) { %><strong class="text-ink"><%= naoLidas %> não lida<%= naoLidas > 1 ? 's' : '' %></strong><% } else { %>Tudo em dia<% } %>
         </p>
       </div>
     </div>
@@ -27,7 +27,7 @@
   </div>
 
   <% if (notificacoes.length === 0) { %>
-  <div class="bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 p-12 text-center">
+  <div class="panel p-12 text-center">
     <div class="w-16 h-16 rounded-full bg-gray-100 dark:bg-slate-700 flex items-center justify-center mx-auto mb-4">
       <svg class="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
@@ -55,7 +55,7 @@
       var color = tipoColor[n.tipo] || tipoColor.manual;
     %>
     <div id="notif-<%= n.id %>"
-      class="bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm overflow-hidden transition-opacity <%= n.lida ? 'opacity-60' : '' %>">
+      class="panel transition-opacity <%= n.lida ? 'opacity-60' : '' %>">
 
       <!-- Cabeçalho -->
       <div class="flex items-start gap-3 p-4">
@@ -108,7 +108,7 @@
   </div>
   <% } %>
 
-</div>
+</div></div>
 
 <script>
 (function() {

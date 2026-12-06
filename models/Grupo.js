@@ -1,7 +1,7 @@
 // Model: Grupo
 // Descrição: Gerencia os grupos de usuários
 
-const { query } = require('../config/database');
+const { query, transaction } = require('../config/database');
 
 class Grupo {
   // Criar novo grupo (criado_por só é usado se a coluna existir na tabela)
@@ -41,6 +41,14 @@ class Grupo {
       contador++;
     }
 
+    // Isolamento: quem não é admin só enxerga grupos das unidades permitidas.
+    // Lista vazia = nenhum grupo (fail-closed), nunca "sem filtro".
+    if (Array.isArray(filtros.unidades_permitidas)) {
+      sql += ` AND g.unidade_id = ANY($${contador}::int[])`;
+      valores.push(filtros.unidades_permitidas);
+      contador++;
+    }
+
     if (filtros.busca) {
       sql += ` AND (g.nome ILIKE $${contador} OR g.descricao ILIKE $${contador})`;
       valores.push(`%${filtros.busca}%`);
@@ -70,26 +78,48 @@ class Grupo {
     return resultado.rows[0];
   }
 
-  // Atualizar grupo
+  // Atualizar grupo. A unidade é fixa depois da criação: trocar a unidade de
+  // um grupo moveria de uma vez o acesso de todos os membros para outra
+  // unidade (e deixaria usuarios_grupos.unidade_id inconsistente).
   static async atualizar(id, dados) {
     const sql = `
       UPDATE grupos 
       SET nome = COALESCE($1, nome),
-          descricao = COALESCE($2, descricao),
-          unidade_id = COALESCE($3, unidade_id)
-      WHERE id = $4 AND ativo = true
+          descricao = COALESCE($2, descricao)
+      WHERE id = $3 AND ativo = true
       RETURNING *
     `;
-    const valores = [dados.nome, dados.descricao, dados.unidade_id, id];
+    const valores = [dados.nome, dados.descricao, id];
     const resultado = await query(sql, valores);
     return resultado.rows[0];
   }
 
-  // Desativar grupo (soft delete)
+  // Desativar grupo (soft delete). Na mesma transação remove os vínculos
+  // (usuarios_grupos): um vínculo com grupo inativo não pode continuar dando
+  // acesso à unidade nem às tarefas das etapas do grupo. Devolve o grupo e os
+  // ids dos membros removidos (para auditoria).
   static async desativar(id) {
-    const sql = 'UPDATE grupos SET ativo = false WHERE id = $1 RETURNING *';
-    const resultado = await query(sql, [id]);
-    return resultado.rows[0];
+    return transaction(async (cliente) => {
+      const g = await cliente.query(
+        'UPDATE grupos SET ativo = false WHERE id = $1 AND ativo = true RETURNING *', [id]
+      );
+      if (!g.rows[0]) return null;
+      const removidos = await cliente.query(
+        'DELETE FROM usuarios_grupos WHERE grupo_id = $1 RETURNING usuario_id', [id]
+      );
+      return { ...g.rows[0], membros_removidos: removidos.rows.map(r => r.usuario_id) };
+    });
+  }
+
+  // Tarefas de processo pendentes em etapas de fluxo cujo responsável é o grupo
+  static async contarTarefasPendentes(id) {
+    const r = await query(`
+      SELECT COUNT(DISTINCT pe.id)::int AS total
+        FROM fluxo_etapas e
+        JOIN processo_etapas pe ON pe.etapa_id = e.id AND pe.status = 'pendente'
+        JOIN processos p        ON p.id = pe.processo_id AND p.ativo = true
+       WHERE e.proprietario_tipo = 'grupo' AND e.proprietario_id = $1`, [id]);
+    return r.rows[0] ? r.rows[0].total : 0;
   }
 
   // Adicionar usuário ao grupo

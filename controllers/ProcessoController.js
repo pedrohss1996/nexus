@@ -1,10 +1,106 @@
-const { query } = require('../config/database');
+const fs = require('fs');
+const { query, transaction } = require('../config/database');
 const { auditLog } = require('../utils/logger');
 const { unidadeDaRequisicao, semUnidade } = require('../utils/unidadeScope');
 const { esperaJson } = require('../utils/requestType');
 const { lerPaginacao, montarMeta, limitOffset } = require('../utils/paginacao');
 const notificar = require('../sockets/notificar');
 const FluxoEngine = require('../services/FluxoEngine');
+
+// Status em que o processo já terminou: não aceita mais edição nem decisão
+const STATUS_FINAIS = ['aprovado', 'rejeitado'];
+
+function ehAdmin(req) {
+  return !!req.user && req.user.perfil === 'admin';
+}
+
+function ehGestor(req) {
+  return !!req.user && ['admin', 'gestor'].includes(req.user.perfil);
+}
+
+function lerInt(v) {
+  if (v === undefined || v === null || v === '') return null;
+  const n = parseInt(v, 10);
+  return Number.isNaN(n) ? null : n;
+}
+
+function texto(v) {
+  return v != null && String(v).trim() ? String(v).trim() : null;
+}
+
+function concluido(p) {
+  return STATUS_FINAIS.includes(p.status) || !!p.fluxo_concluido_em;
+}
+
+// Responde erro do motor de fluxo no formato da requisição
+function responderErroFluxo(req, res, err, id) {
+  const status = err.codigo === 'SEM_PERMISSAO' ? 403
+    : err.codigo === 'NAO_ENCONTRADO' ? 404
+    : err.codigo === 'CONCORRENCIA' ? 409 : 422;
+  if (esperaJson(req)) {
+    return res.status(status).json({ success: false, codigo: err.codigo, message: err.message });
+  }
+  req.flash && req.flash('error', err.message);
+  return res.redirect(`/processos/${id}`);
+}
+
+// Remove arquivos enviados quando a criação é desfeita: sem isso o disco
+// acumulava anexos de processos que não existem
+function descartarUploads(files) {
+  (files || []).forEach(f => {
+    if (f && f.path) fs.promises.unlink(f.path).catch(() => {});
+  });
+}
+
+// Processo acessível ao usuário na unidade ativa.
+// Além dos processos da própria unidade, o usuário enxerga o processo cuja
+// etapa atual é do grupo dele — necessário para fluxos compartilhados, em que
+// a etapa pode pertencer a um grupo de outra unidade.
+async function buscarProcessoAcessivel(req, id) {
+  const pid = lerInt(id);
+  if (!pid) return null;
+  const unidadeId = unidadeDaRequisicao(req);
+  const r = await query(
+    `SELECT p.*,
+            COALESCE(cta.nome, cc.nome) AS centro_custo_nome,
+            u.nome  AS criado_por_nome,
+            fo.nome_fantasia AS fornecedor_fantasia, fo.razao_social AS fornecedor_razao, fo.nome AS fornecedor_nome
+     FROM processos p
+     LEFT JOIN centros_custo cc    ON p.centro_custo_id = cc.id
+     LEFT JOIN contas_contabeis cta ON p.conta_contabil_id = cta.id
+     LEFT JOIN usuarios u          ON p.criado_por = u.id
+     LEFT JOIN fornecedores fo     ON fo.id = p.fornecedor_id
+     WHERE p.id = $1 AND p.ativo = true
+       AND (p.unidade_id = $2
+            OR EXISTS (
+              SELECT 1 FROM fluxo_etapas e
+              JOIN usuarios_grupos ug ON ug.grupo_id = e.proprietario_id AND ug.usuario_id = $3
+              WHERE e.id = p.etapa_atual_id
+            ))`,
+    [pid, unidadeId, req.user.id]
+  );
+  return r.rows[0] || null;
+}
+
+// Fluxos que podem ser escolhidos num processo novo: da unidade ativa ou
+// compartilhados, e sem erro de desenho (um fluxo sem etapa inicial deixava o
+// processo criado e parado para sempre).
+async function fluxosDisponiveis(unidadeId) {
+  const r = await query(
+    `SELECT id, nome, slug, unidade_id FROM fluxos
+     WHERE ativo = true AND (unidade_id IS NULL OR unidade_id = $1)
+     ORDER BY nome`,
+    [unidadeId]
+  );
+  const diagnosticos = await Promise.all(r.rows.map(f => FluxoEngine.validarDesenho(f.id)));
+  return r.rows.map((f, i) => ({ ...f, diagnostico: diagnosticos[i] }));
+}
+
+// Ano corrente no fuso de Brasília (o servidor roda em UTC: às 21h de 31/12
+// já seria o ano seguinte)
+function anoBrasilia() {
+  return parseInt(new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo', year: 'numeric' }), 10);
+}
 
 class ProcessoController {
   // Listar processos
@@ -40,46 +136,57 @@ class ProcessoController {
       });
     } catch (error) {
       console.error('Erro ao listar processos:', error);
-      res.status(500).json({ success: false, message: 'Erro ao listar processos' });
+      res.status(500).render('error', { title: 'Erro', message: 'Erro ao listar processos', user: req.user });
     }
+  }
+
+  // Opções dos selects do formulário (criação e edição)
+  static async _opcoesFormulario(unidadeId) {
+    let contasContabeis = [];
+    if (unidadeId) {
+      const PlanoContas = require('../models/PlanoContas');
+      const tree = await PlanoContas.buildTree(unidadeId);
+      // Achatamento em ordem de cadastro: 1.0, depois todas 1.x, depois 2.0, depois todas 2.x, etc.
+      const flattenDepthFirst = (nodes, depth = 0) => {
+        const out = [];
+        for (const node of nodes) {
+          out.push({ id: node.id, codigo: node.codigo, nome: node.nome, depth });
+          if (node.children && node.children.length) {
+            out.push(...flattenDepthFirst(node.children, depth + 1));
+          }
+        }
+        return out;
+      };
+      contasContabeis = flattenDepthFirst(tree);
+    }
+    const fornecedores = await query(
+      `SELECT id, nome_fantasia, razao_social, nome FROM fornecedores WHERE ativo = true
+       ORDER BY COALESCE(nome_fantasia, razao_social, nome)`
+    );
+    return { contasContabeis, fornecedores: fornecedores.rows };
   }
 
   // Mostrar formulário de criação
   static async create(req, res) {
     try {
-      const numeroProcesso = await ProcessoController.gerarNumeroProcesso();
-      const unidadeId = req.session?.unidadeSelecionada || res.locals?.unidadeSelecionada;
+      if (semUnidade(req, res)) return;
+      const unidadeId = unidadeDaRequisicao(req);
 
-      let contasContabeis = [];
-      if (unidadeId) {
-        const PlanoContas = require('../models/PlanoContas');
-        const tree = await PlanoContas.buildTree(unidadeId);
-        // Achatamento em ordem de cadastro: 1.0, depois todas 1.x, depois 2.0, depois todas 2.x, etc.
-        function flattenDepthFirst(nodes, depth = 0) {
-          const out = [];
-          for (const node of nodes) {
-            out.push({ id: node.id, codigo: node.codigo, nome: node.nome, depth });
-            if (node.children && node.children.length) {
-              out.push(...flattenDepthFirst(node.children, depth + 1));
-            }
-          }
-          return out;
-        }
-        contasContabeis = flattenDepthFirst(tree);
-      }
-
-      const [fornecedores, fluxos] = await Promise.all([
-        query(`SELECT id, nome_fantasia, razao_social, nome FROM fornecedores WHERE ativo = true ORDER BY COALESCE(nome_fantasia, razao_social, nome)`),
-        query('SELECT id, nome, slug FROM fluxos WHERE ativo = true ORDER BY nome')
+      const [numeroProcesso, opcoes, fluxos] = await Promise.all([
+        ProcessoController.previsaoNumeroProcesso(),
+        ProcessoController._opcoesFormulario(unidadeId),
+        fluxosDisponiveis(unidadeId)
       ]);
 
       res.render('processos/create', {
         title: 'Novo Processo - DataFlow',
         user: req.user,
         numeroProcesso,
-        contasContabeis,
-        fornecedores: fornecedores.rows,
-        fluxos: fluxos.rows
+        contasContabeis: opcoes.contasContabeis,
+        fornecedores: opcoes.fornecedores,
+        // Só fluxos executáveis são oferecidos
+        fluxos: fluxos.filter(f => f.diagnostico.valido),
+        fluxosIndisponiveis: fluxos.filter(f => !f.diagnostico.valido).length
       });
     } catch (error) {
       console.error('Erro ao carregar formulário:', error);
@@ -87,25 +194,40 @@ class ProcessoController {
     }
   }
 
-  // Gerar número do processo (PROC-YYYY-NNNNN)
-  static async gerarNumeroProcesso() {
-    const ano = new Date().getFullYear();
-    const prefix = `PROC-${ano}-`;
+  // Número que o próximo processo deve receber — só para exibir no formulário.
+  // O número definitivo é atribuído no store, sob lock.
+  static async previsaoNumeroProcesso() {
+    const prefix = `PROC-${anoBrasilia()}-`;
     const r = await query(
-      `SELECT numero_processo FROM processos WHERE numero_processo LIKE $1 ORDER BY numero_processo DESC LIMIT 1`,
-      [prefix + '%']
+      `SELECT COALESCE(MAX(CASE WHEN SUBSTRING(numero_processo FROM $2::int) ~ '^[0-9]+$'
+                                THEN CAST(SUBSTRING(numero_processo FROM $2::int) AS INTEGER) END), 0) + 1 AS seq
+       FROM processos WHERE numero_processo LIKE $1`,
+      [prefix + '%', prefix.length + 1]
     );
-    let seq = 1;
-    if (r.rows.length > 0 && r.rows[0].numero_processo) {
-      const last = r.rows[0].numero_processo.replace(prefix, '');
-      const n = parseInt(last, 10);
-      if (!isNaN(n)) seq = n + 1;
-    }
-    return prefix + String(seq).padStart(5, '0');
+    return prefix + String(r.rows[0].seq).padStart(5, '0');
+  }
+
+  // Gera o número do processo (PROC-YYYY-NNNNN) dentro da transação de quem
+  // chama. O advisory lock de transação serializa a geração até o COMMIT —
+  // com MAX()+1 puro, dois processos simultâneos recebiam o mesmo número.
+  static async gerarNumeroProcesso(cliente) {
+    await cliente.query(`SELECT pg_advisory_xact_lock(hashtext('gerar_numero_processo'))`);
+    const r = await cliente.query(
+      `SELECT EXTRACT(YEAR FROM (NOW() AT TIME ZONE 'America/Sao_Paulo'))::int AS ano`
+    );
+    const prefix = `PROC-${r.rows[0].ano}-`;
+    const seq = await cliente.query(
+      `SELECT COALESCE(MAX(CASE WHEN SUBSTRING(numero_processo FROM $2::int) ~ '^[0-9]+$'
+                                THEN CAST(SUBSTRING(numero_processo FROM $2::int) AS INTEGER) END), 0) + 1 AS seq
+       FROM processos WHERE numero_processo LIKE $1`,
+      [prefix + '%', prefix.length + 1]
+    );
+    return prefix + String(seq.rows[0].seq).padStart(5, '0');
   }
 
   // Criar processo
   static async store(req, res) {
+    const files = req.files || [];
     try {
       const {
         titulo,
@@ -120,84 +242,111 @@ class ProcessoController {
       } = req.body;
       const userId = req.user.id;
 
-      if (semUnidade(req, res)) return;
+      if (semUnidade(req, res)) { descartarUploads(files); return; }
       const unidadeId = unidadeDaRequisicao(req);
 
       if (!titulo || !String(titulo).trim()) {
+        descartarUploads(files);
         req.flash && req.flash('error', 'Título é obrigatório.');
         return res.redirect('/processos/novo');
       }
 
-      const numeroProcesso = await ProcessoController.gerarNumeroProcesso();
-
-      const result = await query(
-        `INSERT INTO processos (
-          titulo, descricao, descricao_detalhada, observacao, numero_processo,
-          emergencial, fornecedor_id, data_vencimento, centro_custo_id, conta_contabil_id, fluxo_id,
-          status, criado_por, unidade_id, criado_em
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pendente', $12, $13, NOW())
-        RETURNING *`,
-        [
-          String(titulo).trim(),
-          descricao_detalhada ? String(descricao_detalhada).trim() : null,
-          descricao_detalhada ? String(descricao_detalhada).trim() : null,
-          observacao ? String(observacao).trim() : null,
-          numeroProcesso,
-          emergencial === '1' || emergencial === 'on' || emergencial === 'sim',
-          fornecedor_id ? parseInt(fornecedor_id, 10) : null,
-          data_vencimento || null,
-          centro_custo_id ? parseInt(centro_custo_id, 10) : null,
-          conta_contabil_id ? parseInt(conta_contabil_id, 10) : null,
-          fluxo_id ? parseInt(fluxo_id, 10) : null,
-          userId,
-          unidadeId
-        ]
-      );
-
-      const processo = result.rows[0];
-      const processoId = processo.id;
-
-      // Inserir anexos (arquivos enviados)
-      const files = req.files || [];
-      for (const file of files) {
-        if (file && file.filename) {
-          const caminhoWeb = '/uploads/processos/' + file.filename;
-          await query(
-            `INSERT INTO anexos (processo_id, nome_original, nome_arquivo, caminho, tipo, tamanho, criado_por)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-            [
-              processoId,
-              file.originalname || file.filename,
-              file.filename,
-              caminhoWeb,
-              file.mimetype || null,
-              file.size || null,
-              userId
-            ]
-          );
+      // O fluxo precisa ser visível na unidade e executável. Antes qualquer
+      // fluxo_id era aceito — inclusive de outra unidade ou sem etapa inicial.
+      const fluxoId = lerInt(fluxo_id);
+      if (fluxoId) {
+        const f = await query(
+          'SELECT id FROM fluxos WHERE id = $1 AND ativo = true AND (unidade_id IS NULL OR unidade_id = $2)',
+          [fluxoId, unidadeId]
+        );
+        if (f.rows.length === 0) {
+          descartarUploads(files);
+          req.flash && req.flash('error', 'Fluxo inválido para esta unidade.');
+          return res.redirect('/processos/novo');
+        }
+        const diag = await FluxoEngine.validarDesenho(fluxoId);
+        if (!diag.valido) {
+          descartarUploads(files);
+          req.flash && req.flash('error',
+            'O fluxo escolhido tem erros de configuração e não pode ser usado: ' +
+            diag.problemas.filter(p => p.nivel === 'erro').map(p => p.mensagem).join(' '));
+          return res.redirect('/processos/novo');
         }
       }
 
-      auditLog('PROCESSO_CRIADO', userId, { processoId, titulo: processo.titulo, numero_processo: numeroProcesso, ip: req.ip });
-      notificar.processoAtualizado(unidadeId, {
-        processoId, status: 'pendente', titulo: processo.titulo
+      // Processo, anexos e entrada no fluxo: tudo ou nada
+      const r = await transaction(async (c) => {
+        const numeroProcesso = await ProcessoController.gerarNumeroProcesso(c);
+        const ins = await c.query(
+          `INSERT INTO processos (
+            titulo, descricao, descricao_detalhada, observacao, numero_processo,
+            emergencial, fornecedor_id, data_vencimento, centro_custo_id, conta_contabil_id, fluxo_id,
+            status, criado_por, unidade_id, criado_em
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pendente', $12, $13, NOW())
+          RETURNING *`,
+          [
+            String(titulo).trim(),
+            texto(descricao_detalhada),
+            texto(descricao_detalhada),
+            texto(observacao),
+            numeroProcesso,
+            emergencial === '1' || emergencial === 'on' || emergencial === 'sim',
+            lerInt(fornecedor_id),
+            data_vencimento || null,
+            lerInt(centro_custo_id),
+            lerInt(conta_contabil_id),
+            fluxoId,
+            userId,
+            unidadeId
+          ]
+        );
+        const processo = ins.rows[0];
+
+        for (const file of files) {
+          if (file && file.filename) {
+            await c.query(
+              `INSERT INTO anexos (processo_id, nome_original, nome_arquivo, caminho, tipo, tamanho, criado_por)
+               VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+              [
+                processo.id,
+                file.originalname || file.filename,
+                file.filename,
+                '/uploads/processos/' + file.filename,
+                file.mimetype || null,
+                file.size || null,
+                userId
+              ]
+            );
+          }
+        }
+
+        // Coloca o processo na etapa inicial do fluxo escolhido
+        let inicio = null;
+        if (fluxoId) {
+          inicio = await FluxoEngine.iniciarNaTransacao(c, processo.id, fluxoId, { usuarioId: userId });
+        }
+        return { processo, numeroProcesso, inicio };
       });
 
-      // Coloca o processo na etapa inicial do fluxo escolhido. Antes, fluxo_id
-      // era gravado e nunca mais consultado — o desenho não governava nada.
-      if (processo.fluxo_id) {
-        const inicio = await FluxoEngine.iniciar(processoId, processo.fluxo_id, { usuarioId: userId });
-        if (!inicio) {
-          req.flash && req.flash('error',
-            'Processo criado, mas o fluxo escolhido não tem etapa inicial definida.');
-        }
-      }
+      // Efeitos só depois do COMMIT
+      if (r.inicio) FluxoEngine.posCommit(r.inicio.eventos);
+      auditLog('PROCESSO_CRIADO', userId, {
+        processoId: r.processo.id, titulo: r.processo.titulo, numero_processo: r.numeroProcesso, ip: req.ip
+      });
+      notificar.processoAtualizado(unidadeId, {
+        processoId: r.processo.id, status: r.inicio ? 'em_andamento' : 'pendente', titulo: r.processo.titulo
+      });
 
-      req.flash && req.flash('success', `Processo criado: ${numeroProcesso}`);
-      res.redirect('/processos');
+      req.flash && req.flash('success', `Processo criado: ${r.numeroProcesso}`);
+      res.redirect(`/processos/${r.processo.id}`);
     } catch (error) {
+      descartarUploads(files);
+      if (error.name === 'ErroFluxo') {
+        req.flash && req.flash('error', error.message);
+        return res.redirect('/processos/novo');
+      }
       console.error('Erro ao criar processo:', error);
-      req.flash && req.flash('error', error.message || 'Erro ao criar processo');
+      req.flash && req.flash('error', 'Erro ao criar processo. Tente novamente.');
       res.redirect('/processos/novo');
     }
   }
@@ -208,57 +357,51 @@ class ProcessoController {
       const { id } = req.params;
 
       if (semUnidade(req, res)) return;
-      const unidadeId = unidadeDaRequisicao(req);
 
       // O filtro por unidade também fecha o IDOR: um id de outra unidade
       // devolve 404 em vez de expor o processo.
-      const processo = await query(
-        `SELECT p.*,
-         COALESCE(cta.nome, cc.nome) as centro_custo_nome,
-         u.nome as criado_por_nome
-         FROM processos p
-         LEFT JOIN centros_custo cc ON p.centro_custo_id = cc.id
-         LEFT JOIN contas_contabeis cta ON p.conta_contabil_id = cta.id
-         LEFT JOIN usuarios u ON p.criado_por = u.id
-         WHERE p.id = $1 AND p.ativo = true AND p.unidade_id = $2`,
-        [id, unidadeId]
-      );
-
-      if (processo.rows.length === 0) {
+      const processo = await buscarProcessoAcessivel(req, id);
+      if (!processo) {
         return res.status(404).render('error', {
           title: 'Não Encontrado - DataFlow',
           message: 'Processo não encontrado'
         });
       }
 
-      // Buscar documentos do processo
-      const documentos = await query(
-        'SELECT * FROM documentos WHERE processo_id = $1 AND ativo = true ORDER BY criado_em DESC',
-        [id]
-      );
-
-      // Estado do fluxo: em que etapa está, o histórico e se este usuário
-      // pode agir agora. Sem isso a tela não tinha como mostrar o fluxo.
-      const [situacao, historico] = await Promise.all([
-        FluxoEngine.situacao(id),
-        FluxoEngine.historico(id)
+      const [documentos, anexos, situacao, historico, documentosGerados, templates] = await Promise.all([
+        query('SELECT * FROM documentos WHERE processo_id = $1 AND ativo = true ORDER BY criado_em DESC', [processo.id]),
+        query('SELECT * FROM anexos WHERE processo_id = $1 AND COALESCE(ativo, true) = true ORDER BY criado_em DESC', [processo.id]),
+        FluxoEngine.situacao(processo.id),
+        FluxoEngine.historico(processo.id),
+        FluxoEngine.documentosDoProcesso(processo.id),
+        query('SELECT id, nome, tipo_documento FROM templates_pdf WHERE ativo = true ORDER BY nome')
       ]);
       const podeAgir = situacao && situacao.etapa_atual_id
         ? await FluxoEngine.podeAgir(req.user, situacao)
         : false;
 
+      const encerrado = concluido(processo);
       res.render('processos/show', {
-        title: `Processo #${id} - DataFlow`,
+        title: `Processo #${processo.id} - DataFlow`,
         user: req.user,
-        processo: processo.rows[0],
+        processo,
         documentos: documentos.rows,
+        anexos: anexos.rows,
+        documentosGerados,
+        templates: templates.rows,
         fluxo: situacao,
         historicoFluxo: historico,
-        podeAgirNaEtapa: podeAgir
+        podeAgirNaEtapa: podeAgir,
+        etapaDecide: situacao ? FluxoEngine.etapaDecide(situacao) : false,
+        etapaExigeAssinatura: situacao ? FluxoEngine.etapaExigeAssinatura(situacao) : false,
+        podeEditar: !encerrado && (ehGestor(req) || processo.criado_por === req.user.id),
+        podeDecidirSemFluxo: !processo.fluxo_id && !encerrado && ehGestor(req),
+        podeReiniciarFluxo: ehAdmin(req) && !!processo.fluxo_id && !processo.etapa_atual_id && !processo.fluxo_concluido_em,
+        podeGerarDocumento: !encerrado
       });
     } catch (error) {
       console.error('Erro ao buscar processo:', error);
-      res.status(500).json({ success: false, message: 'Erro ao buscar processo' });
+      res.status(500).render('error', { title: 'Erro', message: 'Erro ao buscar processo', user: req.user });
     }
   }
 
@@ -274,63 +417,66 @@ class ProcessoController {
     if (semUnidade(req, res, { json: true })) return;
     const unidadeId = unidadeDaRequisicao(req);
 
-    // Confere posse pela unidade antes de qualquer coisa
-    const dono = await query(
-      'SELECT id, titulo, fluxo_id FROM processos WHERE id = $1 AND ativo = true AND unidade_id = $2',
-      [id, unidadeId]
-    );
-    if (dono.rows.length === 0) {
+    // Confere posse pela unidade (ou pela etapa do grupo) antes de qualquer coisa
+    const processo = await buscarProcessoAcessivel(req, id);
+    if (!processo) {
       return res.status(404).json({ success: false, message: 'Processo não encontrado' });
     }
 
-    const processo = dono.rows[0];
-    const observacao = req.body?.observacao || null;
+    const observacao = texto(req.body?.observacao);
 
     // ── Caminho com fluxo ────────────────────────────────────────────────
     if (processo.fluxo_id) {
       try {
-        const r = await FluxoEngine.avancar(id, req.user, { decisao, observacao });
+        const r = await FluxoEngine.avancar(processo.id, req.user, {
+          decisao, observacao, tarefaId: req.body?.tarefa_id
+        });
         const mensagem = r.concluido
           ? `Fluxo concluído: processo ${r.status}.`
           : `Etapa concluída. Agora em "${r.proximaEtapa.nome}".`;
 
         if (esperaJson(req)) return res.json({ success: true, message: mensagem, ...r });
         req.flash && req.flash('success', mensagem);
-        return res.redirect(`/processos/${id}`);
+        return res.redirect(`/processos/${processo.id}`);
       } catch (err) {
-        if (err.name === 'ErroFluxo') {
-          const status = err.codigo === 'SEM_PERMISSAO' ? 403 : 422;
-          if (esperaJson(req)) {
-            return res.status(status).json({ success: false, codigo: err.codigo, message: err.message });
-          }
-          req.flash && req.flash('error', err.message);
-          return res.redirect(`/processos/${id}`);
-        }
+        if (err.name === 'ErroFluxo') return responderErroFluxo(req, res, err, processo.id);
         throw err;
       }
     }
 
     // ── Caminho sem fluxo (legado) ───────────────────────────────────────
+    // Só processos da unidade ativa e ainda em aberto: antes um processo já
+    // aprovado podia ser "rejeitado" de novo, e de qualquer unidade.
     const aprovado = decisao === 'aprovado';
+    const statusNovo = aprovado ? 'aprovado' : 'rejeitado';
     const result = await query(
       `UPDATE processos
        SET status = $1,
-           ${aprovado ? 'aprovado_por = $2, aprovado_em = NOW()' : 'rejeitado_por = $2, rejeitado_em = NOW(), motivo_rejeicao = $4'}
+           ${aprovado ? 'aprovado_por = $2, aprovado_em = NOW()' : 'rejeitado_por = $2, rejeitado_em = NOW(), motivo_rejeicao = $5'}
            , atualizado_em = NOW()
-       WHERE id = $3 AND ativo = true
-       RETURNING *`,
-      aprovado ? [decisao, userId, id] : [decisao, userId, id, observacao]
+       WHERE id = $3 AND ativo = true AND unidade_id = $4
+         AND fluxo_id IS NULL
+         AND COALESCE(status, 'pendente') NOT IN ('aprovado', 'rejeitado')
+       RETURNING id, titulo`,
+      aprovado ? [statusNovo, userId, processo.id, unidadeId] : [statusNovo, userId, processo.id, unidadeId, observacao]
     );
 
-    auditLog(aprovado ? 'PROCESSO_APROVADO' : 'PROCESSO_REJEITADO', userId, { processoId: id, ip: req.ip });
+    if (result.rows.length === 0) {
+      const msg = 'Este processo já foi decidido ou não pertence à unidade selecionada.';
+      if (esperaJson(req)) return res.status(409).json({ success: false, message: msg });
+      req.flash && req.flash('error', msg);
+      return res.redirect(`/processos/${processo.id}`);
+    }
+
+    auditLog(aprovado ? 'PROCESSO_APROVADO' : 'PROCESSO_REJEITADO', userId, { processoId: processo.id, ip: req.ip });
     notificar.processoAtualizado(unidadeId, {
-      processoId: result.rows[0].id, status: decisao, titulo: result.rows[0].titulo
+      processoId: result.rows[0].id, status: statusNovo, titulo: result.rows[0].titulo
     });
 
     const msg = aprovado ? 'Processo aprovado com sucesso' : 'Processo rejeitado';
     if (esperaJson(req)) return res.json({ success: true, message: msg });
     req.flash && req.flash('success', msg);
-    return res.redirect(`/processos/${id}`);
+    return res.redirect(`/processos/${processo.id}`);
   }
 
   // Aprovar processo / concluir etapa com aprovação
@@ -358,38 +504,47 @@ class ProcessoController {
     try {
       const { id } = req.params;
       if (semUnidade(req, res, { json: true })) return;
-      const unidadeId = unidadeDaRequisicao(req);
 
-      const dono = await query(
-        'SELECT id FROM processos WHERE id = $1 AND ativo = true AND unidade_id = $2',
-        [id, unidadeId]
-      );
-      if (dono.rows.length === 0) {
+      const processo = await buscarProcessoAcessivel(req, id);
+      if (!processo) {
         return res.status(404).json({ success: false, message: 'Processo não encontrado' });
       }
 
-      const r = await FluxoEngine.avancar(id, req.user, {
+      const r = await FluxoEngine.avancar(processo.id, req.user, {
         decisao: null,
-        observacao: req.body?.observacao || null
+        observacao: texto(req.body?.observacao),
+        tarefaId: req.body?.tarefa_id
       });
       const mensagem = r.concluido
-        ? 'Fluxo concluído.'
+        ? `Fluxo concluído: processo ${r.status}.`
         : `Etapa concluída. Agora em "${r.proximaEtapa.nome}".`;
 
       if (esperaJson(req)) return res.json({ success: true, message: mensagem, ...r });
       req.flash && req.flash('success', mensagem);
-      res.redirect(`/processos/${id}`);
+      res.redirect(`/processos/${processo.id}`);
     } catch (error) {
-      if (error.name === 'ErroFluxo') {
-        const status = error.codigo === 'SEM_PERMISSAO' ? 403 : 422;
-        if (esperaJson(req)) {
-          return res.status(status).json({ success: false, codigo: error.codigo, message: error.message });
-        }
-        req.flash && req.flash('error', error.message);
-        return res.redirect(`/processos/${req.params.id}`);
-      }
+      if (error.name === 'ErroFluxo') return responderErroFluxo(req, res, error, req.params.id);
       console.error('Erro ao concluir etapa:', error);
       res.status(500).json({ success: false, message: 'Erro ao concluir etapa' });
+    }
+  }
+
+  // Reinicia o fluxo de processo que ficou sem etapa (somente admin)
+  static async reiniciarFluxo(req, res) {
+    try {
+      if (semUnidade(req, res, { json: true })) return;
+      const processo = await buscarProcessoAcessivel(req, req.params.id);
+      if (!processo) return res.status(404).json({ success: false, message: 'Processo não encontrado' });
+
+      const r = await FluxoEngine.reiniciar(processo.id, req.user);
+      const mensagem = `Fluxo reiniciado. Processo na etapa "${r.etapa.nome}".`;
+      if (esperaJson(req)) return res.json({ success: true, message: mensagem });
+      req.flash && req.flash('success', mensagem);
+      res.redirect(`/processos/${processo.id}`);
+    } catch (error) {
+      if (error.name === 'ErroFluxo') return responderErroFluxo(req, res, error, req.params.id);
+      console.error('Erro ao reiniciar fluxo:', error);
+      res.status(500).json({ success: false, message: 'Erro ao reiniciar o fluxo' });
     }
   }
 
@@ -415,19 +570,131 @@ class ProcessoController {
     }
   }
 
+  // Processo editável: da unidade ativa, não concluído, e o usuário é gestor
+  // ou quem o criou. O fluxo não é editável — trocar o desenho no meio do
+  // percurso invalidaria o histórico.
+  static async _carregarEditavel(req, id) {
+    const unidadeId = unidadeDaRequisicao(req);
+    const r = await query(
+      'SELECT * FROM processos WHERE id = $1 AND ativo = true AND unidade_id = $2',
+      [lerInt(id), unidadeId]
+    );
+    const p = r.rows[0];
+    if (!p) return { erro: { status: 404, mensagem: 'Processo não encontrado' } };
+    if (concluido(p)) return { erro: { status: 409, mensagem: 'Processo concluído não pode ser editado.' }, processo: p };
+    if (!ehGestor(req) && p.criado_por !== req.user.id) {
+      return { erro: { status: 403, mensagem: 'Somente quem criou o processo ou um gestor pode editá-lo.' }, processo: p };
+    }
+    return { processo: p };
+  }
+
   // Editar processo
   static async edit(req, res) {
-    // Implementar conforme necessário
-    res.json({ message: 'Em desenvolvimento' });
+    try {
+      if (semUnidade(req, res)) return;
+      const { processo, erro } = await ProcessoController._carregarEditavel(req, req.params.id);
+      if (erro) {
+        if (erro.status === 404) {
+          return res.status(404).render('error', { title: 'Não Encontrado - DataFlow', message: erro.mensagem, user: req.user });
+        }
+        req.flash && req.flash('error', erro.mensagem);
+        return res.redirect(`/processos/${processo.id}`);
+      }
+      const opcoes = await ProcessoController._opcoesFormulario(unidadeDaRequisicao(req));
+      res.render('processos/edit', {
+        title: `Editar ${processo.numero_processo || 'processo'} - DataFlow`,
+        user: req.user,
+        processo,
+        contasContabeis: opcoes.contasContabeis,
+        fornecedores: opcoes.fornecedores
+      });
+    } catch (error) {
+      console.error('Erro ao abrir edição do processo:', error);
+      res.status(500).render('error', { title: 'Erro', message: 'Erro ao abrir edição do processo', user: req.user });
+    }
   }
 
   // Atualizar processo
   static async update(req, res) {
-    // Implementar conforme necessário
-    res.json({ message: 'Em desenvolvimento' });
+    const { id } = req.params;
+    try {
+      if (semUnidade(req, res)) return;
+      const unidadeId = unidadeDaRequisicao(req);
+      const { processo, erro } = await ProcessoController._carregarEditavel(req, id);
+      if (erro) {
+        if (esperaJson(req)) return res.status(erro.status).json({ success: false, message: erro.mensagem });
+        if (erro.status === 404) {
+          return res.status(404).render('error', { title: 'Não Encontrado - DataFlow', message: erro.mensagem, user: req.user });
+        }
+        req.flash && req.flash('error', erro.mensagem);
+        return res.redirect(`/processos/${processo.id}`);
+      }
+
+      const b = req.body || {};
+      if (!texto(b.titulo)) {
+        if (esperaJson(req)) return res.status(400).json({ success: false, message: 'Título é obrigatório.' });
+        req.flash && req.flash('error', 'Título é obrigatório.');
+        return res.redirect(`/processos/${processo.id}/editar`);
+      }
+
+      // Centro de custo (conta contábil) precisa ser da unidade do processo
+      const contaId = lerInt(b.conta_contabil_id);
+      if (contaId) {
+        const c = await query('SELECT 1 FROM contas_contabeis WHERE id = $1 AND unidade_id = $2', [contaId, unidadeId]);
+        if (c.rows.length === 0) {
+          req.flash && req.flash('error', 'Centro de custo inválido para esta unidade.');
+          return res.redirect(`/processos/${processo.id}/editar`);
+        }
+      }
+
+      const descricao = texto(b.descricao_detalhada);
+      const r = await query(
+        `UPDATE processos SET
+           titulo = $1, descricao = $2, descricao_detalhada = $2, observacao = $3,
+           data_vencimento = $4, emergencial = $5, conta_contabil_id = $6, fornecedor_id = $7,
+           atualizado_em = NOW()
+         WHERE id = $8 AND ativo = true AND unidade_id = $9
+           AND COALESCE(status, 'pendente') NOT IN ('aprovado', 'rejeitado')
+           AND fluxo_concluido_em IS NULL
+         RETURNING id, titulo, status`,
+        [
+          String(b.titulo).trim().slice(0, 255),
+          descricao,
+          texto(b.observacao),
+          b.data_vencimento || null,
+          b.emergencial === '1' || b.emergencial === 'on' || b.emergencial === 'sim',
+          contaId,
+          lerInt(b.fornecedor_id),
+          processo.id,
+          unidadeId
+        ]
+      );
+      if (r.rows.length === 0) {
+        req.flash && req.flash('error', 'O processo foi concluído enquanto você editava; nada foi alterado.');
+        return res.redirect(`/processos/${processo.id}`);
+      }
+
+      auditLog('PROCESSO_ATUALIZADO', req.user.id, {
+        processoId: processo.id,
+        antes: { titulo: processo.titulo, data_vencimento: processo.data_vencimento, emergencial: processo.emergencial },
+        ip: req.ip
+      });
+      notificar.processoAtualizado(unidadeId, { processoId: processo.id, status: r.rows[0].status, titulo: r.rows[0].titulo });
+
+      if (esperaJson(req)) return res.json({ success: true, message: 'Processo atualizado.' });
+      req.flash && req.flash('success', 'Processo atualizado.');
+      res.redirect(`/processos/${processo.id}`);
+    } catch (error) {
+      console.error('Erro ao atualizar processo:', error);
+      if (esperaJson(req)) return res.status(500).json({ success: false, message: 'Erro ao atualizar processo' });
+      req.flash && req.flash('error', 'Erro ao atualizar processo.');
+      res.redirect(`/processos/${id}/editar`);
+    }
   }
 
-  // Deletar processo (soft delete)
+  // Deletar processo (soft delete). As tarefas pendentes são canceladas na
+  // mesma transação: antes elas continuavam na caixa de tarefas de processo
+  // excluído e travavam a exclusão da etapa no editor.
   static async destroy(req, res) {
     try {
       const { id } = req.params;
@@ -436,20 +703,32 @@ class ProcessoController {
       if (semUnidade(req, res, { json: true })) return;
       const unidadeId = unidadeDaRequisicao(req);
 
-      const result = await query(
-        `UPDATE processos SET ativo = false, atualizado_em = NOW()
-         WHERE id = $1 AND unidade_id = $2
-         RETURNING id`,
-        [id, unidadeId]
-      );
+      const r = await transaction(async (c) => {
+        const up = await c.query(
+          `UPDATE processos SET ativo = false, etapa_atual_id = NULL, atualizado_em = NOW()
+           WHERE id = $1 AND unidade_id = $2 AND ativo = true
+           RETURNING id, titulo`,
+          [lerInt(id), unidadeId]
+        );
+        if (up.rows.length === 0) return null;
+        const canc = await c.query(
+          `UPDATE processo_etapas SET status = 'cancelada', concluida_em = NOW()
+           WHERE processo_id = $1 AND status = 'pendente'`,
+          [up.rows[0].id]
+        );
+        return { processo: up.rows[0], canceladas: canc.rowCount };
+      });
 
-      if (result.rows.length === 0) {
+      if (!r) {
         return res.status(404).json({ success: false, message: 'Processo não encontrado' });
       }
 
-      auditLog('PROCESSO_DELETADO', userId, { processoId: id, ip: req.ip });
+      auditLog('PROCESSO_DELETADO', userId, { processoId: r.processo.id, tarefasCanceladas: r.canceladas, ip: req.ip });
+      notificar.processoAtualizado(unidadeId, { processoId: r.processo.id, status: 'excluido', titulo: r.processo.titulo });
 
-      res.json({ success: true, message: 'Processo deletado' });
+      if (esperaJson(req)) return res.json({ success: true, message: 'Processo deletado' });
+      req.flash && req.flash('success', 'Processo excluído.');
+      res.redirect('/processos');
     } catch (error) {
       console.error('Erro ao deletar processo:', error);
       res.status(500).json({ success: false, message: 'Erro ao deletar processo' });

@@ -35,6 +35,25 @@
 
     <form method="POST" action="/cadastros/usuarios/<%= usuario.id %>/alterar-senha" class="space-y-6">
 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <% const pedirSenhaAtual = typeof exigeSenhaAtual !== 'undefined' ? exigeSenhaAtual : (user && usuario && user.id === usuario.id); %>
+      <% if (pedirSenhaAtual) { %>
+      <!-- Senha atual: obrigatória para trocar a própria senha -->
+      <div>
+        <label for="senha_atual" class="block text-sm font-medium text-gray-700 mb-2">
+          Senha Atual <span class="text-red-500">*</span>
+        </label>
+        <input 
+          type="password" 
+          id="senha_atual" 
+          name="senha_atual" 
+          required
+          autocomplete="current-password"
+          class="w-full border border-gray-300 rounded-lg px-4 py-2.5 text-sm focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
+          placeholder="Digite sua senha atual"
+        >
+      </div>
+      <% } %>
+
       <!-- Nova Senha -->
       <div>
         <label for="nova_senha" class="block text-sm font-medium text-gray-700 mb-2">
@@ -45,6 +64,7 @@
           id="nova_senha" 
           name="nova_senha" 
           required
+          autocomplete="new-password"
           minlength="6"
           class="w-full border border-gray-300 rounded-lg px-4 py-2.5 text-sm focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
           placeholder="Mínimo 6 caracteres"
@@ -62,6 +82,7 @@
           id="confirmar_senha" 
           name="confirmar_senha" 
           required
+          autocomplete="new-password"
           minlength="6"
           class="w-full border border-gray-300 rounded-lg px-4 py-2.5 text-sm focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
           placeholder="Repita a nova senha"
@@ -77,9 +98,15 @@
           <div class="text-sm text-amber-800">
             <p class="font-medium mb-1">Importante:</p>
             <ul class="list-disc list-inside space-y-1">
+              <% if (pedirSenhaAtual) { %>
+              <li>As sessões abertas em outros navegadores e dispositivos serão encerradas</li>
+              <li>Use a nova senha no próximo login</li>
+              <% } else { %>
               <li>O usuário precisará usar a nova senha no próximo login</li>
+              <li>As sessões abertas do usuário serão encerradas imediatamente</li>
               <li>Certifique-se de comunicar a nova senha ao usuário de forma segura</li>
               <li>Recomende que o usuário altere a senha após o primeiro acesso</li>
+              <% } %>
             </ul>
           </div>
         </div>

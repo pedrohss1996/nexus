@@ -27,11 +27,15 @@ function tokensConferem(a, b) {
 }
 
 function extrairToken(req) {
-  // Ordem: corpo (form comum) → header (fetch/AJAX) → query (form multipart,
-  // cujo corpo ainda não foi parseado quando este middleware roda)
+  // Ordem: corpo (form comum) → header (fetch/AJAX) → query.
+  // A query string só vale para form multipart/form-data, cujo corpo ainda não
+  // foi parseado quando este middleware roda (o multer vem depois). Em
+  // qualquer outro caso o token na URL é recusado: URLs vazam em logs, no
+  // histórico e no header Referer.
+  const viaQuery = req.is && req.is('multipart/form-data') ? req.query?._csrf : null;
   return req.body?._csrf
     || req.get('x-csrf-token')
-    || req.query?._csrf
+    || viaQuery
     || null;
 }
 

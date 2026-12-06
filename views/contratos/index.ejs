@@ -2,12 +2,7 @@
 <%
   const tipoLabels = typeof TIPO_LABELS !== 'undefined' ? TIPO_LABELS : {};
   const statusLabels = typeof STATUS_LABELS !== 'undefined' ? STATUS_LABELS : {};
-  const statusColors = {
-    ativo: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
-    suspenso: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300',
-    encerrado: 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300',
-    em_renovacao: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300'
-  };
+  const statusColors = { ativo: 'pill-ok', suspenso: 'pill-warn', encerrado: 'pill-neutral', em_renovacao: 'pill-info' };
   const d = typeof dash !== 'undefined' ? dash : { stats: {} };
   const s = d.stats || {};
   const al = typeof alertas !== 'undefined' ? alertas : {};
@@ -16,21 +11,21 @@
   function fmtDate(v) { if (!v) return '—'; const dt = new Date(v); return dt.toLocaleDateString('pt-BR'); }
 %>
 
-<div class="w-full px-6 py-4 space-y-4">
+<div class="dash space-y-4">
   <!-- Header -->
   <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
     <div>
-      <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Gestão de Contratos</h1>
-      <p class="text-sm text-gray-500 dark:text-gray-400 mt-0.5">Controle completo de contratos, SLAs, obrigações e financeiro</p>
+      <h1 class="text-2xl font-semibold tracking-tight text-ink">Gestão de contratos</h1>
+      <p class="text-sm text-muted mt-0.5">Controle completo de contratos, SLAs, obrigações e financeiro</p>
     </div>
-    <a href="/contratos/novo" class="inline-flex items-center gap-2 bg-cyan-600 hover:bg-cyan-700 text-white px-5 py-2.5 rounded-lg shadow-sm font-medium text-sm transition-colors whitespace-nowrap">
-      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-      Novo Contrato
+    <a href="/contratos/novo" class="btn-primary self-start sm:self-auto">
+      <svg class="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+      Novo contrato
     </a>
   </div>
 
   <% if (typeof flash !== 'undefined' && (flash.success || flash.error)) { %>
-    <div class="p-3 rounded-lg text-sm <%= flash.error ? 'bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-700 text-red-700 dark:text-red-300' : 'bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-700 text-green-700 dark:text-green-300' %>"><%= flash.error || flash.success %></div>
+    <div class="alerta <%= flash.error ? 'alerta-erro' : 'alerta-ok' %>" role="<%= flash.error ? 'alert' : 'status' %>"><%= flash.error || flash.success %></div>
   <% } %>
 
   <!-- Gráfico de Custo Mensal -->
@@ -41,60 +36,64 @@
     const mesSelecionado = filtros.mes || '';
     const mesesNomes = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
   %>
-  <div class="bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm overflow-hidden">
-    <div class="px-5 py-3 border-b border-gray-100 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-      <div class="flex items-center gap-2">
-        <svg class="w-5 h-5 text-cyan-600 dark:text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
-        <h2 class="text-sm font-bold text-gray-900 dark:text-white">Custo Mensal dos Contratos</h2>
+  <section class="panel" aria-labelledby="t-custo">
+    <div class="flex flex-col gap-3 border-b border-line px-5 py-3 lg:flex-row lg:items-end lg:justify-between">
+      <div class="flex flex-wrap items-center gap-2">
+        <h2 id="t-custo" class="panel-title">Custo mensal dos contratos</h2>
         <% if (mesSelecionado) { %>
-          <span class="ml-2 px-2 py-0.5 rounded-full text-xs font-semibold bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-300">
+          <span class="pill pill-info">
             Filtrando: <%= mesesNomes[parseInt(mesSelecionado.split('-')[1]) - 1] %>/<%= mesSelecionado.split('-')[0] %>
           </span>
-          <a href="/contratos?<%= filtros.status ? 'status=' + filtros.status + '&' : '' %><%= filtros.tipo ? 'tipo=' + filtros.tipo + '&' : '' %><%= filtros.busca ? 'busca=' + encodeURIComponent(filtros.busca) + '&' : '' %>graf_inicio=<%= gi %>&graf_fim=<%= gf %>" class="text-xs text-red-500 hover:text-red-700 font-medium ml-1">Limpar filtro</a>
+          <a href="/contratos?<%= filtros.status ? 'status=' + filtros.status + '&' : '' %><%= filtros.tipo ? 'tipo=' + filtros.tipo + '&' : '' %><%= filtros.busca ? 'busca=' + encodeURIComponent(filtros.busca) + '&' : '' %>graf_inicio=<%= gi %>&graf_fim=<%= gf %>" class="panel-link text-xs">Limpar filtro</a>
         <% } %>
       </div>
-      <form method="GET" action="/contratos" class="flex items-center gap-2 flex-shrink-0" id="formGrafico">
+      <!-- Período: os campos quebram de linha no celular em vez de vazar do cartão -->
+      <form method="GET" action="/contratos" class="flex flex-wrap items-end gap-2" id="formGrafico">
         <% if (filtros.busca) { %><input type="hidden" name="busca" value="<%= filtros.busca %>"><% } %>
         <% if (filtros.status) { %><input type="hidden" name="status" value="<%= filtros.status %>"><% } %>
         <% if (filtros.tipo) { %><input type="hidden" name="tipo" value="<%= filtros.tipo %>"><% } %>
         <% if (filtros.departamento) { %><input type="hidden" name="departamento" value="<%= filtros.departamento %>"><% } %>
-        <label class="text-xs text-gray-500 dark:text-gray-400">De:</label>
-        <input type="month" name="graf_inicio" value="<%= gi.slice(0,7) %>"
-          class="rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-2 py-1.5 text-xs focus:ring-2 focus:ring-cyan-500">
-        <label class="text-xs text-gray-500 dark:text-gray-400">Até:</label>
-        <input type="month" name="graf_fim" value="<%= gf.slice(0,7) %>"
-          class="rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-2 py-1.5 text-xs focus:ring-2 focus:ring-cyan-500">
-        <button type="submit" class="bg-cyan-600 hover:bg-cyan-700 text-white px-3 py-1.5 rounded-lg text-xs font-medium transition-colors">Aplicar</button>
+        <label class="flex w-full min-w-0 flex-col gap-1 text-xs text-muted sm:w-auto">De
+          <input type="month" name="graf_inicio" value="<%= gi.slice(0,7) %>" class="input-field h-9 min-w-0 py-1.5 sm:w-44">
+        </label>
+        <label class="flex w-full min-w-0 flex-col gap-1 text-xs text-muted sm:w-auto">Até
+          <input type="month" name="graf_fim" value="<%= gf.slice(0,7) %>" class="input-field h-9 min-w-0 py-1.5 sm:w-44">
+        </label>
+        <button type="submit" class="btn-secondary w-full sm:w-auto">Aplicar</button>
       </form>
     </div>
-    <div class="p-4" style="height: 260px; position: relative;">
-      <canvas id="chartCustoMensal"></canvas>
-    </div>
-  </div>
+    <% if (cm.some(function (m) { return (parseFloat(m.valor) || 0) > 0; })) { %>
+      <div class="p-4" style="height: 260px; position: relative;">
+        <canvas id="chartCustoMensal" role="img" aria-label="Gráfico de barras do custo mensal dos contratos"></canvas>
+      </div>
+    <% } else { %>
+      <p class="panel-empty mt-4">Nenhum custo registrado no período selecionado.</p>
+    <% } %>
+  </section>
 
   <!-- Mini Dashboard -->
-  <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
-    <div class="bg-white dark:bg-slate-800 rounded-lg border border-gray-200 dark:border-slate-700 p-3">
-      <p class="text-xs text-gray-500 dark:text-gray-400 font-medium">Contratos Ativos</p>
-      <p class="text-2xl font-bold text-gray-900 dark:text-white mt-1"><%= s.ativos || 0 %></p>
+  <div class="grid grid-cols-2 gap-3 lg:grid-cols-5">
+    <div class="rounded-lg border border-line bg-surface p-3">
+      <p class="text-[13px] text-muted">Contratos ativos</p>
+      <p class="text-2xl font-semibold tabular-nums text-ink mt-1"><%= s.ativos || 0 %></p>
     </div>
-    <div class="bg-white dark:bg-slate-800 rounded-lg border border-gray-200 dark:border-slate-700 p-3">
-      <p class="text-xs text-gray-500 dark:text-gray-400 font-medium">Valor Total Contratado</p>
-      <p class="text-lg font-bold text-gray-900 dark:text-white mt-1"><%= fmtMoney(s.valor_total_ativo) %></p>
+    <div class="rounded-lg border border-line bg-surface p-3">
+      <p class="text-[13px] text-muted">Valor total contratado</p>
+      <p class="text-lg font-semibold tabular-nums text-ink mt-1"><%= fmtMoney(s.valor_total_ativo) %></p>
     </div>
-    <div class="bg-white dark:bg-slate-800 rounded-lg border border-gray-200 dark:border-slate-700 p-3">
-      <p class="text-xs text-gray-500 dark:text-gray-400 font-medium">Custo Mensal</p>
-      <p class="text-lg font-bold text-gray-900 dark:text-white mt-1"><%= fmtMoney(s.valor_mensal_ativo) %></p>
+    <div class="rounded-lg border border-line bg-surface p-3">
+      <p class="text-[13px] text-muted">Custo mensal</p>
+      <p class="text-lg font-semibold tabular-nums text-ink mt-1"><%= fmtMoney(s.valor_mensal_ativo) %></p>
     </div>
-    <div class="bg-white dark:bg-slate-800 rounded-lg border border-gray-200 dark:border-slate-700 p-3">
-      <p class="text-xs text-gray-500 dark:text-gray-400 font-medium">Vencendo em 30d</p>
-      <p class="text-2xl font-bold <%= parseInt(s.vencendo_30||0) > 0 ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white' %> mt-1"><%= s.vencendo_30 || 0 %></p>
+    <div class="rounded-lg border border-line bg-surface p-3">
+      <p class="text-[13px] text-muted">Vencendo em 30d</p>
+      <p class="text-2xl font-semibold tabular-nums <%= parseInt(s.vencendo_30||0) > 0 ? 'text-negative' : 'text-ink' %> mt-1"><%= s.vencendo_30 || 0 %></p>
     </div>
-    <div class="bg-white dark:bg-slate-800 rounded-lg border border-gray-200 dark:border-slate-700 p-3 relative">
-      <p class="text-xs text-gray-500 dark:text-gray-400 font-medium">Alertas</p>
-      <p class="text-2xl font-bold <%= totalAl > 0 ? 'text-orange-600 dark:text-orange-400' : 'text-gray-900 dark:text-white' %> mt-1"><%= totalAl %></p>
+    <div class="rounded-lg border border-line bg-surface p-3 relative">
+      <p class="text-[13px] text-muted">Alertas</p>
+      <p class="text-2xl font-semibold tabular-nums <%= totalAl > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-ink' %> mt-1"><%= totalAl %></p>
       <% if (totalAl > 0) { %>
-        <span class="absolute top-2 right-2 w-2.5 h-2.5 bg-orange-500 rounded-full animate-pulse"></span>
+        <span class="absolute top-2 right-2 w-2.5 h-2.5 bg-amber-500 rounded-full" aria-hidden="true"></span>
       <% } %>
     </div>
   </div>
@@ -109,7 +108,7 @@
     <div class="px-4 pb-4 space-y-2">
       <% if (al.vencendo && al.vencendo.length > 0) { al.vencendo.forEach(function(c) { %>
         <a href="/contratos/<%= c.id %>" class="block p-2 bg-white dark:bg-slate-800 rounded border border-orange-100 dark:border-slate-700 text-sm hover:shadow transition-shadow">
-          <span class="font-semibold text-gray-900 dark:text-white"><%= c.codigo %></span> — <%= c.nome %>
+          <span class="font-semibold text-ink"><%= c.codigo %></span> — <%= c.nome %>
           <span class="ml-2 text-xs px-2 py-0.5 rounded-full <%= c.dias_restantes <= 30 ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' : 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300' %>">Vence em <%= c.dias_restantes %> dia<%= c.dias_restantes !== 1 ? 's' : '' %></span>
         </a>
       <% }); } %>
@@ -133,101 +132,101 @@
   <% } %>
 
   <!-- Filtros -->
-  <form method="GET" action="/contratos" class="bg-white dark:bg-slate-800 rounded-lg border border-gray-200 dark:border-slate-700 p-3">
+  <form method="GET" action="/contratos" class="rounded-lg border border-line bg-surface p-3">
     <div class="flex flex-wrap gap-2 items-end">
       <div class="flex-1 min-w-[200px]">
         <input type="text" name="busca" value="<%= filtros.busca || '' %>" placeholder="Buscar por nome, código, empresa ou fornecedor..."
-          class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500">
+          class="input-field" aria-label="Buscar contratos">
       </div>
-      <select name="status" class="rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm">
-        <option value="">Todos os Status</option>
+      <select name="status" aria-label="Status" class="input-field w-full sm:w-auto">
+        <option value="">Todos os status</option>
         <% Object.entries(statusLabels).forEach(function([k,v]) { %>
           <option value="<%= k %>" <%= filtros.status === k ? 'selected' : '' %>><%= v %></option>
         <% }); %>
       </select>
-      <select name="tipo" class="rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm">
-        <option value="">Todos os Tipos</option>
+      <select name="tipo" aria-label="Tipo" class="input-field w-full sm:w-auto">
+        <option value="">Todos os tipos</option>
         <% Object.entries(tipoLabels).forEach(function([k,v]) { %>
           <option value="<%= k %>" <%= filtros.tipo === k ? 'selected' : '' %>><%= v %></option>
         <% }); %>
       </select>
       <% if (departamentos && departamentos.length > 0) { %>
-      <select name="departamento" class="rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm">
-        <option value="">Todos os Deptos</option>
+      <select name="departamento" aria-label="Departamento" class="input-field w-full sm:w-auto">
+        <option value="">Todos os departamentos</option>
         <% departamentos.forEach(function(d) { %>
           <option value="<%= d %>" <%= filtros.departamento === d ? 'selected' : '' %>><%= d %></option>
         <% }); %>
       </select>
       <% } %>
-      <button type="submit" class="bg-cyan-600 hover:bg-cyan-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors">Filtrar</button>
+      <button type="submit" class="btn-primary">Filtrar</button>
       <% if (filtros.busca || filtros.status || filtros.tipo || filtros.departamento) { %>
-        <a href="/contratos" class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 px-2 py-2">Limpar</a>
+        <a href="/contratos" class="btn-secondary">Limpar</a>
       <% } %>
     </div>
   </form>
 
   <!-- Lista de contratos -->
-  <div class="bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm overflow-hidden">
+  <div class="panel">
     <% if (!contratos || contratos.length === 0) { %>
-      <div class="p-12 text-center text-gray-500 dark:text-gray-400">
+      <div class="p-10 text-center text-muted">
         <svg class="w-12 h-12 mx-auto mb-3 text-gray-300 dark:text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
         <p class="mb-2 font-medium">Nenhum contrato encontrado</p>
-        <a href="/contratos/novo" class="text-cyan-600 dark:text-cyan-400 hover:underline font-medium text-sm">Cadastrar primeiro contrato</a>
+        <a href="/contratos/novo" class="panel-link">Cadastrar primeiro contrato</a>
       </div>
     <% } else { %>
       <div class="overflow-x-auto">
-        <table class="min-w-full divide-y divide-gray-200 dark:divide-slate-600">
-          <thead class="bg-gray-50 dark:bg-slate-700/50">
+        <table class="min-w-full divide-y divide-line">
+          <thead class="bg-raised">
             <tr>
-              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-200 uppercase">Código</th>
-              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-200 uppercase">Contrato</th>
-              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-200 uppercase hidden md:table-cell">Fornecedor / Empresa</th>
-              <th class="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-200 uppercase hidden lg:table-cell">Tipo</th>
-              <th class="px-4 py-3 text-right text-xs font-semibold text-gray-700 dark:text-gray-200 uppercase hidden lg:table-cell">Valor</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-700 dark:text-gray-200 uppercase hidden md:table-cell">Vigência</th>
-              <th class="px-4 py-3 text-center text-xs font-semibold text-gray-700 dark:text-gray-200 uppercase">Status</th>
-              <th class="px-4 py-3 text-right text-xs font-semibold text-gray-700 dark:text-gray-200 uppercase">Ações</th>
+              <th class="px-4 py-3 text-left text-xs font-medium text-muted">Código</th>
+              <th class="px-4 py-3 text-left text-xs font-medium text-muted">Contrato</th>
+              <th class="px-4 py-3 text-left text-xs font-medium text-muted hidden md:table-cell">Fornecedor / Empresa</th>
+              <th class="px-4 py-3 text-left text-xs font-medium text-muted hidden lg:table-cell">Tipo</th>
+              <th class="px-4 py-3 text-right text-xs font-medium text-muted hidden lg:table-cell">Valor</th>
+              <th class="px-4 py-3 text-center text-xs font-medium text-muted hidden md:table-cell">Vigência</th>
+              <th class="px-4 py-3 text-center text-xs font-medium text-muted">Status</th>
+              <th class="px-4 py-3 text-right text-xs font-medium text-muted">Ações</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-gray-200 dark:divide-slate-600">
+          <tbody class="divide-y divide-line">
             <% contratos.forEach(function(c) {
               const fornNome = (c.fornecedor_fantasia || c.fornecedor_razao || c.empresa_contratada || '—');
               const diasRestantes = c.data_termino ? Math.ceil((new Date(c.data_termino) - new Date()) / (1000*60*60*24)) : null;
             %>
-              <tr class="hover:bg-gray-50 dark:hover:bg-slate-700/30 transition-colors">
+              <tr class="row-link">
                 <td class="px-4 py-3">
-                  <a href="/contratos/<%= c.id %>" class="font-mono text-sm font-semibold text-cyan-600 dark:text-cyan-400 hover:underline"><%= c.codigo %></a>
+                  <a href="/contratos/<%= c.id %>" class="font-mono text-sm font-medium text-primary-600 dark:text-primary-300 hover:underline"><%= c.codigo %></a>
                 </td>
                 <td class="px-4 py-3">
-                  <a href="/contratos/<%= c.id %>" class="text-sm font-medium text-gray-900 dark:text-white hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors"><%= c.nome.length > 40 ? c.nome.slice(0,40) + '…' : c.nome %></a>
+                  <a href="/contratos/<%= c.id %>" class="text-sm font-medium text-ink hover:underline"><%= c.nome.length > 40 ? c.nome.slice(0,40) + '…' : c.nome %></a>
                   <% if (c.responsavel_nome) { %>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5"><%= c.responsavel_nome %></p>
+                    <p class="text-xs text-muted mt-0.5"><%= c.responsavel_nome %></p>
                   <% } %>
                 </td>
-                <td class="px-4 py-3 text-sm text-gray-600 dark:text-gray-300 hidden md:table-cell"><%= fornNome.length > 30 ? fornNome.slice(0,30) + '…' : fornNome %></td>
-                <td class="px-4 py-3 text-sm text-gray-600 dark:text-gray-300 hidden lg:table-cell"><%= tipoLabels[c.tipo] || c.tipo %></td>
-                <td class="px-4 py-3 text-sm text-right font-medium text-gray-900 dark:text-white hidden lg:table-cell"><%= c.valor_total ? fmtMoney(c.valor_total) : '—' %></td>
+                <td class="px-4 py-3 text-sm text-muted hidden md:table-cell"><%= fornNome.length > 30 ? fornNome.slice(0,30) + '…' : fornNome %></td>
+                <td class="px-4 py-3 text-sm text-muted hidden lg:table-cell"><%= tipoLabels[c.tipo] || c.tipo %></td>
+                <td class="px-4 py-3 text-sm text-right font-medium tabular-nums text-ink hidden lg:table-cell"><%= c.valor_total ? fmtMoney(c.valor_total) : '—' %></td>
                 <td class="px-4 py-3 text-center hidden md:table-cell">
                   <% if (c.data_inicio || c.data_termino) { %>
-                    <span class="text-xs text-gray-600 dark:text-gray-300"><%= fmtDate(c.data_inicio) %> — <%= fmtDate(c.data_termino) %></span>
+                    <span class="text-xs text-muted"><%= fmtDate(c.data_inicio) %> — <%= fmtDate(c.data_termino) %></span>
                     <% if (diasRestantes !== null && diasRestantes <= 90 && diasRestantes > 0 && c.status === 'ativo') { %>
                       <span class="block text-xs mt-0.5 <%= diasRestantes <= 30 ? 'text-red-600 dark:text-red-400 font-semibold' : 'text-orange-600 dark:text-orange-400' %>"><%= diasRestantes %>d restantes</span>
                     <% } %>
-                  <% } else { %><span class="text-xs text-gray-400">—</span><% } %>
+                  <% } else { %><span class="text-xs text-muted">—</span><% } %>
                 </td>
                 <td class="px-4 py-3 text-center">
-                  <span class="inline-block px-2 py-0.5 text-xs font-semibold rounded-full <%= statusColors[c.status] || 'bg-gray-100 text-gray-800' %>"><%= statusLabels[c.status] || c.status %></span>
+                  <span class="pill <%= statusColors[c.status] || 'pill-neutral' %>"><%= statusLabels[c.status] || c.status %></span>
                 </td>
                 <td class="px-4 py-3 text-right">
-                  <a href="/contratos/<%= c.id %>" class="text-cyan-600 dark:text-cyan-400 hover:underline text-sm font-medium mr-2">Ver</a>
-                  <a href="/contratos/<%= c.id %>/editar" class="text-gray-500 dark:text-gray-400 hover:underline text-sm font-medium">Editar</a>
+                  <a href="/contratos/<%= c.id %>" class="panel-link mr-3">Ver</a>
+                  <a href="/contratos/<%= c.id %>/editar" class="text-sm font-medium text-muted hover:text-ink hover:underline">Editar</a>
                 </td>
               </tr>
             <% }); %>
           </tbody>
         </table>
       </div>
-      <div class="px-4 py-3 border-t border-gray-100 dark:border-slate-700 text-sm text-gray-500 dark:text-gray-400">
+      <div class="px-4 py-3 border-t border-line text-sm text-muted">
         <%= contratos.length %> contrato<%= contratos.length !== 1 ? 's' : '' %> encontrado<%= contratos.length !== 1 ? 's' : '' %>
       </div>
     <% } %>
@@ -240,13 +239,17 @@
   var rawData = <%- jsonSeguro(cm) %>;
   var mesSel = '<%= mesSelecionado %>';
 
-  if (!rawData || rawData.length === 0) {
+  if (!rawData || rawData.length === 0 || !document.getElementById('chartCustoMensal')) {
     var el = document.getElementById('chartCustoMensal');
-    if (el) el.parentElement.innerHTML = '<p class="text-sm text-gray-400 text-center py-10">Nenhum dado para o período selecionado.</p>';
     return;
   }
 
-  var labels = rawData.map(function(d) { return d.label; });
+  // Rótulos em português a partir de "AAAA-MM" (o banco devolve o mês em inglês)
+  var MESES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+  var labels = rawData.map(function(d) {
+    var m = /^(\d{4})-(\d{2})/.exec(d.ano_mes || '');
+    return m ? MESES[parseInt(m[2], 10) - 1] + '/' + m[1].slice(2) : d.label;
+  });
   var valores = rawData.map(function(d) { return parseFloat(d.valor) || 0; });
   var anosMeses = rawData.map(function(d) { return d.ano_mes; });
   var qtds = rawData.map(function(d) { return parseInt(d.qtd_contratos) || 0; });
@@ -256,11 +259,11 @@
   var textColor = isDark ? '#94a3b8' : '#6b7280';
 
   var bgColors = anosMeses.map(function(m) {
-    if (mesSel && m === mesSel) return isDark ? 'rgba(6,182,212,0.9)' : 'rgba(8,145,178,0.85)';
-    return isDark ? 'rgba(6,182,212,0.45)' : 'rgba(8,145,178,0.55)';
+    if (mesSel && m === mesSel) return isDark ? '#8fa9e9' : '#2860AB';
+    return isDark ? 'rgba(143,169,233,0.55)' : 'rgba(40,96,171,0.55)';
   });
   var hoverColors = anosMeses.map(function() {
-    return isDark ? 'rgba(6,182,212,0.75)' : 'rgba(8,145,178,0.75)';
+    return isDark ? 'rgba(143,169,233,0.8)' : 'rgba(40,96,171,0.8)';
   });
 
   var ctx = document.getElementById('chartCustoMensal');
@@ -317,7 +320,7 @@
               return fmt + '  (' + q + ' contrato' + (q !== 1 ? 's' : '') + ')';
             },
             afterLabel: function() {
-              return 'Clique para filtrar contratos deste mes';
+              return 'Clique para filtrar os contratos deste mês';
             }
           }
         }
@@ -333,10 +336,12 @@
           ticks: {
             color: textColor,
             font: { size: 11 },
+            // Moeda no padrão brasileiro: "R$ 0,90", "R$ 12 mil", "R$ 1,5 mi"
             callback: function(v) {
-              if (v >= 1000000) return 'R$ ' + (v / 1000000).toFixed(1) + 'M';
-              if (v >= 1000) return 'R$ ' + (v / 1000).toFixed(0) + 'k';
-              return 'R$ ' + v;
+              var n = function (x, casas) { return x.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: casas }); };
+              if (Math.abs(v) >= 1000000) return 'R$ ' + n(v / 1000000, 1) + ' mi';
+              if (Math.abs(v) >= 1000) return 'R$ ' + n(v / 1000, 0) + ' mil';
+              return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
             }
           }
         }

@@ -6,7 +6,7 @@
   function fmtDateInput(v) { if (!v) return ''; const d = new Date(v); if (isNaN(d)) return ''; return d.toISOString().split('T')[0]; }
 %>
 
-<div class="w-full px-6 py-6">
+<div class="dash">
   <div class="max-w-6xl mx-auto">
     <!-- Breadcrumb -->
     <nav class="flex items-center text-sm text-gray-500 dark:text-gray-400 mb-5">
@@ -35,20 +35,21 @@
         <div class="p-5 space-y-4">
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Código <span class="text-red-500">*</span></label>
-              <input type="text" name="codigo" value="<%= c.codigo || '' %>" required maxlength="50" <%= editando ? 'readonly' : '' %>
-                class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500 <%= editando ? 'bg-gray-50 dark:bg-slate-600 cursor-not-allowed' : '' %>">
+              <label for="codigo_contrato" class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Código</label>
+              <input type="text" id="codigo_contrato" name="codigo" value="<%= c.codigo || '' %>" maxlength="50" <%= editando ? 'readonly' : '' %> aria-describedby="codigo_ajuda"
+                class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500 <%= editando ? 'bg-gray-50 dark:bg-slate-600 cursor-not-allowed' : '' %>">
+              <p id="codigo_ajuda" class="mt-1 text-xs text-muted"><%= editando ? 'O código não pode ser alterado.' : 'Deixe em branco para gerar automaticamente.' %></p>
             </div>
             <div class="sm:col-span-2">
               <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Nome do Contrato <span class="text-red-500">*</span></label>
               <input type="text" name="nome" value="<%= c.nome || '' %>" required maxlength="255" placeholder="Ex: Manutenção predial sede"
-                class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500">
+                class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500">
             </div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Tipo de Contrato <span class="text-red-500">*</span></label>
-              <select name="tipo" required class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500">
+              <select name="tipo" required class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500">
                 <option value="">Selecione...</option>
                 <% Object.entries(tipoLabels).forEach(function([k,v]) { %>
                   <option value="<%= k %>" <%= c.tipo === k ? 'selected' : '' %>><%= v %></option>
@@ -57,7 +58,7 @@
             </div>
             <div>
               <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Status</label>
-              <select name="status" class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500">
+              <select name="status" class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500">
                 <% Object.entries(statusLabels).forEach(function([k,v]) { %>
                   <option value="<%= k %>" <%= c.status === k ? 'selected' : '' %>><%= v %></option>
                 <% }); %>
@@ -67,12 +68,12 @@
           <div>
             <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Descrição</label>
             <textarea name="descricao" rows="3" placeholder="Descreva o objeto do contrato..."
-              class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500"><%= c.descricao || '' %></textarea>
+              class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500"><%= c.descricao || '' %></textarea>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Fornecedor (cadastrado)</label>
-              <select name="fornecedor_id" class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500">
+              <select name="fornecedor_id" class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500">
                 <option value="">— Nenhum —</option>
                 <% if (fornecedores) { fornecedores.forEach(function(f) { %>
                   <option value="<%= f.id %>" <%= String(c.fornecedor_id) === String(f.id) ? 'selected' : '' %>><%= f.nome_fantasia || f.razao_social %> (<%= f.cnpj %>)</option>
@@ -82,13 +83,13 @@
             <div>
               <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Ou nome da empresa contratada</label>
               <input type="text" name="empresa_contratada" value="<%= c.empresa_contratada || '' %>" maxlength="255" placeholder="Nome livre"
-                class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500">
+                class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500">
             </div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Responsável Interno</label>
-              <select name="responsavel_interno_id" class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500">
+              <select name="responsavel_interno_id" class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500">
                 <option value="">— Nenhum —</option>
                 <% if (usuarios) { usuarios.forEach(function(u) { %>
                   <option value="<%= u.id %>" <%= String(c.responsavel_interno_id) === String(u.id) ? 'selected' : '' %>><%= u.nome %></option>
@@ -98,7 +99,7 @@
             <div>
               <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Departamento Responsável</label>
               <input type="text" name="departamento_responsavel" value="<%= c.departamento_responsavel || '' %>" maxlength="255" placeholder="Ex: TI, Jurídico, RH..."
-                class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500">
+                class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500">
             </div>
           </div>
         </div>
@@ -117,16 +118,16 @@
             <div>
               <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Valor Total (R$)</label>
               <input type="number" step="0.01" name="valor_total" value="<%= c.valor_total || '' %>" placeholder="0,00"
-                class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500">
+                class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500">
             </div>
             <div>
               <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Valor Mensal (R$)</label>
               <input type="number" step="0.01" name="valor_mensal" value="<%= c.valor_mensal || '' %>" placeholder="0,00"
-                class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500">
+                class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500">
             </div>
             <div>
               <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Moeda</label>
-              <select name="moeda" class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500">
+              <select name="moeda" class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500">
                 <option value="BRL" <%= c.moeda === 'BRL' ? 'selected' : '' %>>R$ (BRL)</option>
                 <option value="USD" <%= c.moeda === 'USD' ? 'selected' : '' %>>US$ (USD)</option>
                 <option value="EUR" <%= c.moeda === 'EUR' ? 'selected' : '' %>>€ (EUR)</option>
@@ -137,19 +138,19 @@
             <div>
               <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Forma de Pagamento</label>
               <input type="text" name="forma_pagamento" value="<%= c.forma_pagamento || '' %>" maxlength="100" placeholder="Ex: Boleto, transferência..."
-                class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500">
+                class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500">
             </div>
             <div>
               <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Índice de Reajuste</label>
               <div class="flex gap-2">
-                <select name="indice_reajuste" id="indiceReajuste" class="flex-1 rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500">
+                <select name="indice_reajuste" id="indiceReajuste" class="flex-1 rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500">
                   <option value="">— Nenhum —</option>
                   <option value="IPCA" <%= c.indice_reajuste === 'IPCA' ? 'selected' : '' %>>IPCA</option>
                   <option value="IGPM" <%= c.indice_reajuste === 'IGPM' ? 'selected' : '' %>>IGP-M</option>
                   <option value="OUTRO" <%= c.indice_reajuste === 'OUTRO' ? 'selected' : '' %>>Outro</option>
                 </select>
                 <input type="text" name="indice_reajuste_outro" id="indiceOutro" value="<%= c.indice_reajuste_outro || '' %>" maxlength="100" placeholder="Qual?"
-                  class="flex-1 rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500 <%= c.indice_reajuste !== 'OUTRO' ? 'hidden' : '' %>">
+                  class="flex-1 rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500 <%= c.indice_reajuste !== 'OUTRO' ? 'hidden' : '' %>">
               </div>
             </div>
           </div>
@@ -169,22 +170,22 @@
             <div>
               <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Data de Início</label>
               <input type="date" name="data_inicio" value="<%= fmtDateInput(c.data_inicio) %>"
-                class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500">
+                class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500">
             </div>
             <div>
               <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Data de Término</label>
               <input type="date" name="data_termino" value="<%= fmtDateInput(c.data_termino) %>" id="dataTermino"
-                class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500">
+                class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500">
             </div>
             <div>
               <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Prazo (meses)</label>
               <input type="number" name="prazo_meses" value="<%= c.prazo_meses || '' %>" min="1" id="prazoMeses"
-                class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500">
+                class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500">
             </div>
             <div>
               <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Próximo Reajuste</label>
               <input type="date" name="data_proximo_reajuste" value="<%= fmtDateInput(c.data_proximo_reajuste) %>"
-                class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-cyan-500">
+                class="w-full rounded-lg border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500">
             </div>
           </div>
         </div>
@@ -193,7 +194,7 @@
       <!-- Botões -->
       <div class="flex items-center justify-between pt-2">
         <a href="<%= editando ? '/contratos/' + c.id : '/contratos' %>" class="text-sm text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white font-medium transition-colors">Cancelar</a>
-        <button type="submit" class="inline-flex items-center gap-2 bg-cyan-600 hover:bg-cyan-700 text-white px-6 py-2.5 rounded-lg text-sm font-medium transition-colors shadow-sm">
+        <button type="submit" class="inline-flex items-center gap-2 bg-primary-600 hover:bg-primary-700 text-white px-6 py-2.5 rounded-lg text-sm font-medium transition-colors shadow-sm">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
           <%= editando ? 'Salvar Alterações' : 'Criar Contrato' %>
         </button>

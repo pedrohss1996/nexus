@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const path = require('path');
 const fs = require('fs');
-const multer = require('multer');
+const { criarUpload } = require('../utils/upload');
 const ContratoController = require('../controllers/ContratoController');
 const contratoDaUnidade = require('../middlewares/contratoScope');
 const { requireRole } = require('../middlewares/authMiddleware');
@@ -10,27 +10,15 @@ const { requireRole } = require('../middlewares/authMiddleware');
 const uploadDir = path.join(__dirname, '..', 'public', 'uploads', 'contratos');
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    const dir = path.join(uploadDir, String(req.params.id));
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    cb(null, dir);
+// Um subdiretório por contrato. O :id vira caminho em disco, então só aceita
+// dígitos — nada de "..". Extensão e mimetype validados em utils/upload.js.
+const upload = criarUpload({
+  destino: (req) => {
+    const id = String(req.params.id);
+    if (!/^\d+$/.test(id)) throw new Error('Contrato inválido.');
+    return path.join(uploadDir, id);
   },
-  filename: (req, file, cb) => {
-    const base = (file.originalname || 'anexo').replace(/\s+/g, '-').slice(0, 80);
-    cb(null, Date.now() + '-' + base);
-  }
-});
-
-const upload = multer({
-  storage,
-  limits: { fileSize: 25 * 1024 * 1024 },
-  fileFilter: (req, file, cb) => {
-    const allowed = /pdf|doc|docx|xls|xlsx|jpg|jpeg|png|gif|webp|zip/i;
-    const ext = path.extname(file.originalname).slice(1);
-    if (allowed.test(ext) || allowed.test(file.mimetype)) return cb(null, true);
-    cb(new Error('Tipo de arquivo não permitido.'));
-  }
+  maxMB: 25,
 });
 
 // Todo :id de contrato é validado contra a unidade ativa antes de qualquer

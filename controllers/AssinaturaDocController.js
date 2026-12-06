@@ -1,5 +1,7 @@
 const crypto = require('crypto');
-const { query } = require('../config/database');
+const { query, transaction } = require('../config/database');
+const { auditLog } = require('../utils/logger');
+const notificar = require('../sockets/notificar');
 const { gerarPDF, substituirVariaveis } = require('../utils/pdfGeneratorAdvanced');
 
 // Remove qualquer wrapper visual do editor (tabela ou parágrafo) ao redor de {{ASSINATURA:X}},
@@ -36,6 +38,14 @@ function gerarHashAssinatura(dados) {
 // Gera hash SHA-256 do conteúdo do documento (integridade)
 function hashConteudo(html) {
   return crypto.createHash('sha256').update(html || '').digest('hex');
+}
+
+// Erro de regra da assinatura, com o status HTTP da resposta
+class ErroAssinatura extends Error {
+  constructor(status, mensagem) {
+    super(mensagem);
+    this.status = status;
+  }
 }
 
 class AssinaturaDocController {
@@ -99,131 +109,148 @@ class AssinaturaDocController {
       });
     } catch (err) {
       console.error('Erro paginaAssinar:', err);
-      res.status(500).render('error', { title: 'Erro', message: err.message, user: req.user });
+      res.status(500).render('error', { title: 'Erro', message: 'Erro ao processar a assinatura.', user: req.user });
     }
   }
 
   // POST /documentos-pdf/assinar/:token
-  // Efetiva a assinatura
+  // Efetiva a assinatura.
+  //
+  // Tudo numa transação com o documento travado (FOR UPDATE): dois signatários
+  // simultâneos não sobrescrevem a mesma assinatura, e a contagem de pendentes
+  // que decide se o documento ficou "assinado" é feita sobre o estado final.
   static async assinar(req, res) {
     try {
       const { token } = req.params;
-      const { assinatura_id } = req.body;
-
-      const docResult = await query(
-        `SELECT * FROM documentos_gerados WHERE token_assinatura = $1`,
-        [token]
-      );
-      if (docResult.rows.length === 0) {
-        return res.status(404).json({ success: false, message: 'Documento não encontrado.' });
-      }
-      const doc = docResult.rows[0];
-
-      // Verificar que a assinatura pertence ao documento e está pendente
-      const assinResult = await query(
-        `SELECT a.*, g.nome as grupo_nome
-         FROM assinaturas_documentos a
-         LEFT JOIN grupos g ON a.grupo_id = g.id
-         WHERE a.id = $1 AND a.documento_gerado_id = $2 AND a.status = 'pendente'`,
-        [assinatura_id, doc.id]
-      );
-      if (assinResult.rows.length === 0) {
-        return res.status(400).json({ success: false, message: 'Assinatura não encontrada ou já realizada.' });
-      }
-      const assin = assinResult.rows[0];
-
-      // Verificar que usuário pertence ao grupo
-      const pertence = await query(
-        `SELECT 1 FROM usuarios_grupos WHERE grupo_id = $1 AND usuario_id = $2`,
-        [assin.grupo_id, req.user.id]
-      );
-      if (pertence.rows.length === 0) {
-        return res.status(403).json({ success: false, message: 'Você não pertence ao grupo responsável por esta assinatura.' });
+      const assinaturaId = parseInt(req.body && req.body.assinatura_id, 10);
+      if (Number.isNaN(assinaturaId)) {
+        return res.status(400).json({ success: false, message: 'Assinatura não informada.' });
       }
 
-      // Buscar dados completos do usuário (CPF, cargo, etc.)
-      const usuResult = await query(
-        `SELECT u.nome, u.cpf, u.email, u.cargo, u.matricula,
-                ug.is_lider,
-                g.nome as grupo_nome
-         FROM usuarios u
-         LEFT JOIN usuarios_grupos ug ON ug.usuario_id = u.id AND ug.grupo_id = $2
-         LEFT JOIN grupos g ON g.id = ug.grupo_id
-         WHERE u.id = $1`,
-        [req.user.id, assin.grupo_id]
-      );
-      const usu = usuResult.rows[0] || {};
+      // IP do cliente: req.ip já considera o proxy confiável (trust proxy)
+      const ip = _resolverIP(req);
 
-      // IP do cliente — priorizar x-forwarded-for (produção atrás de proxy)
-      const ip = await _resolverIP(req);
+      const r = await transaction(async (c) => {
+        const docResult = await c.query(
+          `SELECT * FROM documentos_gerados WHERE token_assinatura = $1 FOR UPDATE`,
+          [token]
+        );
+        if (docResult.rows.length === 0) throw new ErroAssinatura(404, 'Documento não encontrado.');
+        const doc = docResult.rows[0];
 
-      // Cargo: preferir do cadastro, fallback para "membro do grupo"
-      const cargoAssinante = usu.cargo
-        ? usu.cargo + (usu.is_lider ? ' (Líder de ' + (usu.grupo_nome || '') + ')' : '')
-        : (usu.is_lider ? 'Líder de ' + (usu.grupo_nome || '') : 'Membro de ' + (usu.grupo_nome || ''));
+        // Verificar que a assinatura pertence ao documento e está pendente
+        const assinResult = await c.query(
+          `SELECT a.*, g.nome as grupo_nome
+           FROM assinaturas_documentos a
+           LEFT JOIN grupos g ON a.grupo_id = g.id
+           WHERE a.id = $1 AND a.documento_gerado_id = $2 AND a.status = 'pendente'
+           FOR UPDATE OF a`,
+          [assinaturaId, doc.id]
+        );
+        if (assinResult.rows.length === 0) {
+          throw new ErroAssinatura(409, 'Assinatura não encontrada ou já realizada.');
+        }
+        const assin = assinResult.rows[0];
 
-      // CPF formatado
-      const cpfFormatado = usu.cpf
-        ? usu.cpf.replace(/\D/g, '').replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4')
-        : null;
+        // Verificar que usuário pertence ao grupo
+        const pertence = await c.query(
+          `SELECT 1 FROM usuarios_grupos WHERE grupo_id = $1 AND usuario_id = $2`,
+          [assin.grupo_id, req.user.id]
+        );
+        if (pertence.rows.length === 0) {
+          throw new ErroAssinatura(403, 'Você não pertence ao grupo responsável por esta assinatura.');
+        }
 
-      // Hash de integridade do documento
-      const hDoc = hashConteudo(doc.conteudo_html || '');
+        // Buscar dados completos do usuário (CPF, cargo, etc.)
+        const usuResult = await c.query(
+          `SELECT u.nome, u.cpf, u.email, u.cargo, u.matricula,
+                  ug.is_lider,
+                  g.nome as grupo_nome
+           FROM usuarios u
+           LEFT JOIN usuarios_grupos ug ON ug.usuario_id = u.id AND ug.grupo_id = $2
+           LEFT JOIN grupos g ON g.id = ug.grupo_id
+           WHERE u.id = $1`,
+          [req.user.id, assin.grupo_id]
+        );
+        const usu = usuResult.rows[0] || {};
 
-      // Hash único da assinatura
-      const hAssin = gerarHashAssinatura({
-        docId: doc.id, userId: req.user.id, assinId: assin.id, hDoc, ip
-      });
+        // Cargo: preferir do cadastro, fallback para "membro do grupo"
+        const cargoAssinante = usu.cargo
+          ? usu.cargo + (usu.is_lider ? ' (Líder de ' + (usu.grupo_nome || '') + ')' : '')
+          : (usu.is_lider ? 'Líder de ' + (usu.grupo_nome || '') : 'Membro de ' + (usu.grupo_nome || ''));
 
-      // Gravar assinatura
-      await query(
-        `UPDATE assinaturas_documentos SET
-           usuario_id      = $1,
-           nome_assinante  = $2,
-           cpf_assinante   = $3,
-           cargo_assinante = $4,
-           ip_assinante    = $5,
-           data_hora       = NOW(),
-           hash_documento  = $6,
-           hash_assinatura = $7,
-           status          = 'assinado'
-         WHERE id = $8`,
-        [
-          req.user.id,
-          usu.nome || req.user.nome,
-          cpfFormatado,
-          cargoAssinante,
-          ip,
-          hDoc,
-          hAssin,
-          assin.id
-        ]
-      );
+        // CPF formatado
+        const cpfFormatado = usu.cpf
+          ? usu.cpf.replace(/\D/g, '').replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4')
+          : null;
 
-      // Verificar se todas as assinaturas foram concluídas
-      const pendentes = await query(
-        `SELECT COUNT(*) FROM assinaturas_documentos WHERE documento_gerado_id = $1 AND status = 'pendente'`,
-        [doc.id]
-      );
-      const totalPendente = parseInt(pendentes.rows[0].count, 10);
+        // Hash de integridade do documento
+        const hDoc = hashConteudo(doc.conteudo_html || '');
 
-      if (totalPendente === 0) {
-        await query(
-          `UPDATE documentos_gerados SET status_assinatura = 'assinado' WHERE id = $1`,
+        // Hash único da assinatura
+        const hAssin = gerarHashAssinatura({
+          docId: doc.id, userId: req.user.id, assinId: assin.id, hDoc, ip
+        });
+
+        // Gravar assinatura — só se ainda estiver pendente
+        const gravou = await c.query(
+          `UPDATE assinaturas_documentos SET
+             usuario_id      = $1,
+             nome_assinante  = $2,
+             cpf_assinante   = $3,
+             cargo_assinante = $4,
+             ip_assinante    = $5,
+             data_hora       = NOW(),
+             hash_documento  = $6,
+             hash_assinatura = $7,
+             status          = 'assinado'
+           WHERE id = $8 AND status = 'pendente'`,
+          [req.user.id, usu.nome || req.user.nome, cpfFormatado, cargoAssinante, ip, hDoc, hAssin, assin.id]
+        );
+        if (gravou.rowCount === 0) {
+          throw new ErroAssinatura(409, 'Esta assinatura já foi realizada por outra pessoa.');
+        }
+
+        // Verificar se todas as assinaturas foram concluídas
+        const pendentes = await c.query(
+          `SELECT COUNT(*)::int AS total FROM assinaturas_documentos
+           WHERE documento_gerado_id = $1 AND status = 'pendente'`,
           [doc.id]
         );
+        const totalPendente = pendentes.rows[0].total;
+
+        if (totalPendente === 0) {
+          await c.query(
+            `UPDATE documentos_gerados SET status_assinatura = 'assinado' WHERE id = $1`,
+            [doc.id]
+          );
+        }
+        return { doc, assin, hAssin, totalPendente };
+      });
+
+      // Efeitos depois do COMMIT
+      auditLog('DOCUMENTO_ASSINADO', req.user.id, {
+        documentoId: r.doc.id, assinaturaId: r.assin.id, hash: r.hAssin, ip
+      });
+      if (r.totalPendente === 0 && r.doc.unidade_id) {
+        notificar.documentoAtualizado(r.doc.unidade_id, {
+          documentoId: r.doc.id, processoId: r.doc.processo_id, status: 'assinado'
+        });
       }
 
       return res.json({
         success: true,
         message: 'Documento assinado com sucesso!',
-        hash_assinatura: hAssin,
-        link_verificacao: `${req.protocol}://${req.get('host')}/verificar/${hAssin}`,
-        total_pendente: totalPendente
+        hash_assinatura: r.hAssin,
+        link_verificacao: `${req.protocol}://${req.get('host')}/verificar/${r.hAssin}`,
+        total_pendente: r.totalPendente
       });
     } catch (err) {
+      if (err instanceof ErroAssinatura) {
+        return res.status(err.status).json({ success: false, message: err.message });
+      }
       console.error('Erro assinar:', err);
-      res.status(500).json({ success: false, message: err.message });
+      res.status(500).json({ success: false, message: 'Erro ao registrar a assinatura.' });
     }
   }
 
@@ -262,7 +289,7 @@ class AssinaturaDocController {
       });
     } catch (err) {
       console.error('Erro verificar:', err);
-      res.status(500).render('error', { title: 'Erro', message: err.message, user: null });
+      res.status(500).render('error', { title: 'Erro', message: 'Erro ao verificar a assinatura.', user: null });
     }
   }
 
@@ -305,7 +332,7 @@ class AssinaturaDocController {
       });
     } catch (err) {
       console.error('Erro pendentes:', err);
-      res.status(500).render('error', { title: 'Erro', message: err.message, user: req.user });
+      res.status(500).render('error', { title: 'Erro', message: 'Erro ao processar a assinatura.', user: req.user });
     }
   }
 
@@ -369,7 +396,7 @@ class AssinaturaDocController {
       res.send(resultado.buffer);
     } catch (err) {
       console.error('Erro gerarPDFAssinado:', err);
-      res.status(500).json({ success: false, message: err.message });
+      res.status(500).json({ success: false, message: 'Erro ao processar a assinatura.' });
     }
   }
 
@@ -433,7 +460,7 @@ class AssinaturaDocController {
       });
     } catch (err) {
       console.error('Erro paginaAssinarIndividual:', err);
-      res.status(500).render('error', { title: 'Erro', message: err.message, user: req.user });
+      res.status(500).render('error', { title: 'Erro', message: 'Erro ao processar a assinatura.', user: req.user });
     }
   }
 
@@ -460,7 +487,7 @@ class AssinaturaDocController {
       return AssinaturaDocController.assinar(req, res);
     } catch (err) {
       console.error('Erro assinarIndividual:', err);
-      res.status(500).json({ success: false, message: err.message });
+      res.status(500).json({ success: false, message: 'Erro ao processar a assinatura.' });
     }
   }
 }
@@ -468,50 +495,15 @@ class AssinaturaDocController {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 /**
- * Retorna IP público real do cliente.
- * Em produção (Railway/Heroku) vem no x-forwarded-for.
- * Em localhost, consulta api.ipify.org para obter o IP externo da rede.
+ * IP do cliente para o registro da assinatura.
+ * req.ip já resolve o X-Forwarded-For respeitando o "trust proxy" do app — ler
+ * o header cru deixava o próprio cliente escolher o IP que ficaria gravado no
+ * documento. A consulta a um serviço externo (api.ipify.org) foi removida: em
+ * ambiente local ela gravava o IP do servidor, não o do assinante.
  */
-async function _resolverIP(req) {
-  // 1. X-Forwarded-For — em produção atrás de proxy contém o IP real do cliente
-  const forwarded = req.headers['x-forwarded-for'];
-  if (forwarded) {
-    const ip = forwarded.split(',')[0].trim().replace(/^::ffff:/i, '');
-    if (ip && ip !== '::1' && ip !== '127.0.0.1' && !ip.startsWith('10.')
-        && !ip.startsWith('192.168.') && !/^172\.(1[6-9]|2\d|3[01])\./.test(ip)) {
-      return ip;
-    }
-  }
-
-  // 2. IP direto do socket
-  const raw = ((req.connection && req.connection.remoteAddress)
-            || (req.socket && req.socket.remoteAddress)
-            || '').replace(/^::ffff:/i, '');
-
-  const isLocal = !raw || raw === '::1' || raw === '127.0.0.1'
-                || raw.startsWith('10.') || raw.startsWith('192.168.')
-                || /^172\.(1[6-9]|2\d|3[01])\./.test(raw);
-
-  if (!isLocal) return raw;
-
-  // 3. Localhost / rede privada → buscar IP público externo
-  try {
-    const https = require('https');
-    const ip = await new Promise((resolve, reject) => {
-      const req2 = https.get('https://api.ipify.org?format=text', { timeout: 3000 }, (res) => {
-        let data = '';
-        res.on('data', c => { data += c; });
-        res.on('end', () => resolve(data.trim()));
-      });
-      req2.on('error', reject);
-      req2.on('timeout', () => { req2.destroy(); reject(new Error('timeout')); });
-    });
-    if (ip && /^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return ip;
-  } catch (_) {
-    // silencioso — retorna o IP local como fallback
-  }
-
-  return raw || '127.0.0.1';
+function _resolverIP(req) {
+  const ip = String(req.ip || (req.socket && req.socket.remoteAddress) || '').replace(/^::ffff:/i, '');
+  return ip ? ip.slice(0, 60) : null;
 }
 
 /**

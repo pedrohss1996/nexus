@@ -28,12 +28,14 @@
       toast.className = 'flex items-center gap-3 px-4 py-3 rounded-lg border border-gray-200 bg-white text-gray-900 shadow-lg pointer-events-auto max-w-sm transition-all duration-300 opacity-0 translate-y-2 dark:border-slate-600 dark:bg-slate-800 dark:text-gray-100';
       toast.innerHTML = '<svg class="w-5 h-5 flex-shrink-0 ' + (colors[type] || colors.info) + '" fill="none" stroke="currentColor" viewBox="0 0 24 24">' + (icons[type] || icons.info) + '</svg>' +
         '<span class="text-sm font-medium flex-1"></span>' +
-        '<button onclick="this.parentElement.remove()" class="ml-2 opacity-70 hover:opacity-100">' +
+        '<button type="button" class="ml-2 opacity-70 hover:opacity-100" aria-label="Fechar">' +
         '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>' +
         '</button>';
 
       // Mensagem como texto, nunca HTML: pode conter dados do usuário
       toast.querySelector('span').textContent = message;
+      // Listener em vez de onclick inline (bloqueado pela CSP)
+      toast.querySelector('button').addEventListener('click', function() { toast.remove(); });
       container.appendChild(toast);
       requestAnimationFrame(function() {
         requestAnimationFrame(function() {
@@ -49,18 +51,32 @@
   </script>
 
   <!-- Socket.io -->
+  <!-- O JWT fica num cookie httpOnly, que o JS não consegue (nem deve) ler: a
+       conexão vai com credenciais e o servidor lê o cookie no handshake. -->
   <script src="/socket.io/socket.io.js"></script>
   <script>
-    const token = document.cookie.split('; ').find(row => row.startsWith('token='))?.split('=')[1];
-    if (token) {
-      const socket = io({ auth: { token } });
-      socket.on('processo:notificacao', (data) => {
-        if (window.showToast) showToast(data.mensagem || 'Nova notificação', 'info');
+    (function () {
+      if (typeof io !== 'function') return;
+      var socket = io({ withCredentials: true });
+      function avisar(data, padrao, tipo) {
+        if (!window.showToast) return;
+        var texto = (data && (data.mensagem || data.titulo)) || padrao;
+        window.showToast(texto, tipo);
+      }
+      socket.on('processo:notificacao', function (data) {
+        avisar(data, 'Processo atualizado', 'info');
       });
-      socket.on('processo:alerta', (data) => {
-        if (window.showToast) showToast(data.mensagem || 'Alerta de processo', 'warning');
+      socket.on('processo:alerta', function (data) {
+        avisar(data, 'Alerta de processo', 'warning');
       });
-    }
+      socket.on('documento:notificacao', function (data) {
+        avisar(data, 'Documento atualizado', 'info');
+      });
+      // Notificação pessoal (nova tarefa, tarefa atrasada, assinatura pendente)
+      socket.on('notificacao:nova', function (data) {
+        avisar(data, 'Nova notificação', 'info');
+      });
+    })();
   </script>
 </body>
 </html>

@@ -42,7 +42,7 @@
   .tipo-card:hover:not(.selected) { border-color: #a5b4fc; }
 </style>
 
-<div class="w-full px-6 py-6">
+<div class="dash">
 
   <!-- Cabeçalho -->
   <div class="flex items-center justify-between mb-6">
@@ -91,7 +91,7 @@
 
             <!-- ── Seção 1: Tipo ── -->
             <div class="px-5 pt-5 pb-3">
-              <p class="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-3">Tipo de notificação</p>
+              <p class="text-sm font-semibold text-ink mb-3">Tipo de notificação</p>
               <div class="flex gap-2 flex-wrap">
                 <label class="tipo-card selected" data-tipo="manual">
                   <input type="radio" name="tipo_visual" value="manual" checked class="sr-only">
@@ -120,7 +120,7 @@
 
             <!-- ── Seção 2: Conteúdo ── -->
             <div class="px-5 pt-4 pb-3 space-y-3">
-              <p class="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wide">Conteúdo</p>
+              <p class="text-sm font-semibold text-ink">Conteúdo</p>
 
               <div>
                 <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
@@ -128,7 +128,7 @@
                 </label>
                 <input type="text" name="titulo" id="inp-titulo" required maxlength="150"
                   placeholder="Ex: Reunião de equipe amanhã às 10h"
-                  class="w-full border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                  class="w-full border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
                 <p class="text-right text-xs text-gray-400 mt-0.5"><span id="char-titulo">0</span>/150</p>
               </div>
 
@@ -136,7 +136,7 @@
                 <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Mensagem</label>
                 <textarea name="mensagem" id="inp-mensagem" rows="5" maxlength="1000"
                   placeholder="Detalhe o comunicado aqui..."
-                  class="w-full border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 resize-none"></textarea>
+                  class="w-full border border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-white rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500 focus:border-primary-500 resize-none"></textarea>
                 <p class="text-right text-xs text-gray-400 mt-0.5"><span id="char-msg">0</span>/1000</p>
               </div>
 
@@ -165,7 +165,7 @@
 
             <!-- ── Seção 3: Destinatários ── -->
             <div class="px-5 pt-4 pb-5 space-y-3">
-              <p class="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wide">Destinatários</p>
+              <p class="text-sm font-semibold text-ink">Destinatários</p>
 
               <!-- Toggle: Todos vs Seleção -->
               <div class="flex items-center gap-2 p-3 bg-gray-50 dark:bg-slate-700/50 rounded-lg">
@@ -231,7 +231,7 @@
             <!-- Botão enviar + feedback -->
             <div class="px-5 pb-5 space-y-3">
               <button type="submit" id="btn-enviar"
-                class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold rounded-lg transition-colors text-sm flex items-center justify-center gap-2">
+                class="w-full py-2.5 bg-primary-600 hover:bg-primary-700 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold rounded-lg transition-colors text-sm flex items-center justify-center gap-2">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
                 </svg>
@@ -244,7 +244,7 @@
 
         <!-- Painel: Pré-visualização -->
         <div id="painel-preview" class="hidden p-5">
-          <p class="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-3">Como ficará para o usuário</p>
+          <p class="text-sm font-semibold text-ink mb-3">Como ficará para o usuário</p>
           <div class="notif-preview">
             <div class="flex items-start gap-2.5">
               <div id="pv-icon" class="w-9 h-9 rounded-lg bg-indigo-100 dark:bg-indigo-900/40 flex items-center justify-center flex-shrink-0 text-lg">📢</div>
@@ -338,7 +338,7 @@
               </div>
 
               <!-- Botão arquivar -->
-              <button data-id="<%= n.id %>" class="btn-arquivar flex-shrink-0 p-1.5 text-gray-400 hover:text-red-500 dark:hover:text-red-400 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors mt-0.5" title="Arquivar notificação">
+              <button data-id="<%= n.id %>" class="btn-arquivar flex-shrink-0 p-1.5 text-gray-400 hover:text-red-500 dark:hover:text-red-400 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors mt-0.5" title="Arquivar notificação" aria-label="Arquivar notificação">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
                 </svg>

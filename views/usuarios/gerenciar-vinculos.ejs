@@ -76,9 +76,18 @@
                 </p>
               </div>
               <form method="POST" action="/cadastros/usuarios/<%= usuario.id %>/vinculos/<%= g.grupo_id %>/remover"
-                    onsubmit="return confirm('Remover o acesso de <%= usuario.nome.replace(/'/g, '') %> a <%= un.nome.replace(/'/g, '') %> (<%= g.grupo_nome.replace(/'/g, '') %>)?');">
+                    data-confirmar="Remover o acesso de <%= usuario.nome.replace(/'/g, '') %> a <%= un.nome.replace(/'/g, '') %> (<%= g.grupo_nome.replace(/'/g, '') %>)?">
                 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                <button type="submit" class="text-sm font-medium text-negative hover:underline">Remover</button>
+                <div class="flex flex-col items-end gap-1">
+                  <button type="submit" class="text-sm font-medium text-negative hover:underline">Remover</button>
+                  <% if (typeof user !== 'undefined' && user && user.perfil === 'admin') { %>
+                    <!-- Só administrador: remove mesmo que o usuário tenha tarefas pendentes no grupo -->
+                    <label class="flex items-center gap-1.5 whitespace-nowrap text-xs text-muted">
+                      <input type="checkbox" name="forcar" value="1" class="h-3.5 w-3.5 rounded border-gray-300 text-primary-600 dark:border-slate-500 dark:bg-slate-700">
+                      Forçar mesmo com tarefas pendentes
+                    </label>
+                  <% } %>
+                </div>
               </form>
             </li>
           <% }); %>

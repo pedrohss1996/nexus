@@ -375,7 +375,7 @@
       <!-- Formulário de busca -->
       <div class="vf-form-card no-print">
         <p class="vf-form-title">Verificar outro código</p>
-        <form class="vf-form-row" onsubmit="return irVerificar(event)">
+        <form class="vf-form-row" id="form-verificar">
           <input
             type="text"
             id="input-hash"
@@ -402,6 +402,8 @@
       if (h) window.location.href = '/verificar/' + encodeURIComponent(h);
       return false;
     }
+    // A CSP bloqueia onsubmit inline: liga o formulário por listener
+    document.getElementById('form-verificar').addEventListener('submit', irVerificar);
   </script>
 </body>
 </html>

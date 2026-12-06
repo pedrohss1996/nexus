@@ -5,24 +5,17 @@ const PlanoContas = require('../models/PlanoContas');
 const { auditLog } = require('../utils/logger');
 const { query } = require('../config/database');
 const acesso = require('../services/acesso');
-const multer = require('multer');
+const { criarUpload } = require('../utils/upload');
 const path   = require('path');
 const fs     = require('fs');
 
-// ── Multer para anexos de unidade ───────────────────────────────────────────
-const storageAnexos = multer.diskStorage({
-  destination(req, file, cb) {
-    const dir = path.join(__dirname, '..', 'uploads', 'unidades');
-    fs.mkdirSync(dir, { recursive: true });
-    cb(null, dir);
-  },
-  filename(req, file, cb) {
-    const ext  = path.extname(file.originalname);
-    const base = path.basename(file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, '_');
-    cb(null, `${Date.now()}_${base}${ext}`);
-  }
+// ── Upload de anexos/aditivos de unidade ────────────────────────────────────
+// Antes sem filtro algum. Agora extensão + mimetype validados e nome aleatório
+// (utils/upload.js); o diretório continua o mesmo.
+const uploadAnexo = criarUpload({
+  destino: path.join(__dirname, '..', 'uploads', 'unidades'),
+  maxMB: 20,
 });
-const uploadAnexo = multer({ storage: storageAnexos, limits: { fileSize: 20 * 1024 * 1024 } });
 
 // ── Helper: registrar histórico ─────────────────────────────────────────────
 async function registrarHistorico(unidade_id, descricao, tipo_evento, usuario_id, dados_extras = null) {
@@ -44,6 +37,9 @@ class UnidadeController {
       const filtros = {};
       if (cd_tipo) filtros.cd_tipo = cd_tipo;
       if (busca)   filtros.busca   = busca;
+      // Quem não é admin só vê as unidades a que tem acesso
+      const permitidas = await acesso.unidadesPermitidasDe(req);
+      if (permitidas) filtros.ids = permitidas;
       const unidades = await Unidade.buscarTodas(filtros);
       res.render('unidades/listar', { title: 'Unidades - DataFlow', user: req.user, unidades, filtros });
     } catch (error) {
@@ -61,10 +57,13 @@ class UnidadeController {
         return res.status(404).render('error', { title: 'Erro - DataFlow', message: 'Unidade não encontrada' });
       }
 
+      // Candidatos a vínculo: gestor só vê usuários das unidades dele ou sem unidade
+      const permitidas = await acesso.unidadesPermitidasDe(req);
+      const filtroUsuarios = permitidas ? { ativo: true, visiveis_unidades: permitidas } : { ativo: true };
       const [grupos, usuarios, todosUsuarios, estatisticas] = await Promise.all([
         Unidade.buscarGrupos(id),
         Unidade.buscarUsuarios(id),
-        Usuario.buscarTodos({ ativo: true }),
+        Usuario.buscarTodos(filtroUsuarios),
         Unidade.obterEstatisticas(id),
       ]);
 
@@ -213,11 +212,8 @@ class UnidadeController {
       await registrarHistorico(id, `Dados cadastrais atualizados`, 'edicao', req.user.id);
       res.redirect(`/unidades/${id}`);
     } catch (error) {
-      console.error('Erro ao atualizar unidade:', error.message);
-      res.status(500).render('error', {
-        title: 'Erro - DataFlow',
-        message: process.env.NODE_ENV !== 'production' ? `Erro: ${error.message}` : 'Erro ao atualizar unidade'
-      });
+      console.error('Erro ao atualizar unidade:', error);
+      res.status(500).render('error', { title: 'Erro - DataFlow', message: 'Erro ao atualizar unidade' });
     }
   }
 
@@ -262,7 +258,8 @@ class UnidadeController {
       return res.status(201).json({ success: true, conta: node });
     } catch (error) {
       if (error.code === 'TETO_EXCEDIDO') return res.status(400).json({ success: false, message: error.message, erro: 'teto', disponivel: error.disponivel });
-      return res.status(500).json({ success: false, message: error.message || 'Erro ao criar subconta' });
+      console.error('Erro ao criar subconta:', error);
+      return res.status(500).json({ success: false, message: 'Erro ao criar subconta' });
     }
   }
 
@@ -279,7 +276,8 @@ class UnidadeController {
       return res.json({ success: true, conta: node });
     } catch (error) {
       if (error.code === 'TETO_EXCEDIDO') return res.status(400).json({ success: false, erro: 'teto', disponivel: error.disponivel, mensagem: error.message });
-      return res.status(500).json({ success: false, message: error.message || 'Erro ao atualizar conta' });
+      console.error('Erro ao atualizar conta:', error);
+      return res.status(500).json({ success: false, message: 'Erro ao atualizar conta' });
     }
   }
 
@@ -291,7 +289,8 @@ class UnidadeController {
       try { auditLog('CONTA_CONTABIL_EXCLUIDA', req.user.id, { unidade_id: unidadeId, conta_id: contaId }); } catch (_) {}
       return res.json({ success: true, message: 'Conta e subcontas excluídas' });
     } catch (error) {
-      return res.status(500).json({ success: false, message: error.message || 'Erro ao excluir conta' });
+      console.error('Erro ao excluir conta:', error);
+      return res.status(500).json({ success: false, message: 'Erro ao excluir conta' });
     }
   }
 
@@ -333,6 +332,11 @@ class UnidadeController {
       if (!g.rows.length || String(g.rows[0].unidade_id) !== String(unidadeId)) {
         return res.redirect(`/unidades/${unidadeId}?erro=grupo_de_outra_unidade&aba=grupos`);
       }
+      // Gestor só vincula usuários que ele enxerga (mesma regra das listas)
+      const permitidas = await acesso.unidadesPermitidasDe(req);
+      if (permitidas && !(await Usuario.visivelPara(usuario_id, permitidas))) {
+        return res.redirect(`/unidades/${unidadeId}?erro=sem_permissao&aba=grupos`);
+      }
       try {
         await acesso.concederAcesso({ usuarioId: usuario_id, grupoId: grupo_id, isLider: is_lider === 'true' || is_lider === 'on', quem: req.user });
       } catch (e) {
@@ -373,7 +377,8 @@ class UnidadeController {
       await query(`UPDATE centros_custo SET ativo = false WHERE id = $1 AND unidade_id = $2`, [ccId, id]);
       res.json({ success: true });
     } catch (error) {
-      res.status(500).json({ success: false, message: error.message });
+      console.error('Erro ao excluir item da unidade:', error);
+      res.status(500).json({ success: false, message: 'Erro ao excluir. Tente novamente.' });
     }
   }
 
@@ -426,7 +431,8 @@ class UnidadeController {
       await query(`DELETE FROM unidade_metas WHERE id = $1 AND unidade_id = $2`, [metaId, id]);
       res.json({ success: true });
     } catch (error) {
-      res.status(500).json({ success: false, message: error.message });
+      console.error('Erro ao excluir item da unidade:', error);
+      res.status(500).json({ success: false, message: 'Erro ao excluir. Tente novamente.' });
     }
   }
 
@@ -475,7 +481,8 @@ class UnidadeController {
       await query(`DELETE FROM unidade_obrigacoes WHERE id = $1 AND unidade_id = $2`, [obrigacaoId, id]);
       res.json({ success: true });
     } catch (error) {
-      res.status(500).json({ success: false, message: error.message });
+      console.error('Erro ao excluir item da unidade:', error);
+      res.status(500).json({ success: false, message: 'Erro ao excluir. Tente novamente.' });
     }
   }
 
@@ -512,7 +519,8 @@ class UnidadeController {
       }
       res.json({ success: true });
     } catch (error) {
-      res.status(500).json({ success: false, message: error.message });
+      console.error('Erro ao excluir item da unidade:', error);
+      res.status(500).json({ success: false, message: 'Erro ao excluir. Tente novamente.' });
     }
   }
 
@@ -554,20 +562,53 @@ class UnidadeController {
       await query(`DELETE FROM unidade_aditivos WHERE id = $1 AND unidade_id = $2`, [aditivoId, id]);
       res.json({ success: true });
     } catch (error) {
-      res.status(500).json({ success: false, message: error.message });
+      console.error('Erro ao excluir item da unidade:', error);
+      res.status(500).json({ success: false, message: 'Erro ao excluir. Tente novamente.' });
     }
   }
 
   // ── Desativar unidade ─────────────────────────────────────────────────────
+  // Recusa a unidade administradora (acesso_total): desativá-la tiraria de uma
+  // vez o acesso de todos os seus membros a todas as unidades. Com tarefas de
+  // processo pendentes, protocolos em trâmite ou contratos vigentes, exige
+  // confirmação explícita (forcar=1) e informa as contagens.
   static async desativar(req, res) {
     try {
       const { id } = req.params;
-      const unidade = await Unidade.desativar(id);
+      const unidade = await Unidade.buscarPorId(id);
       if (!unidade) return res.status(404).json({ success: false, message: 'Unidade não encontrada' });
-      try { auditLog('UNIDADE_DESATIVADA', req.user.id, { unidade_id: id }); } catch (_) {}
+
+      if (unidade.acesso_total) {
+        return res.status(409).json({
+          success: false,
+          message: `A unidade "${unidade.nome}" é a unidade administradora (acesso a todas as unidades) e não pode ser desativada.`
+        });
+      }
+
+      const p = await Unidade.pendenciasParaDesativar(id);
+      const temPendencias = p.tarefas_pendentes + p.protocolos_em_tramite + p.contratos_ativos > 0;
+      const forcar = ['1', 'true'].includes(String((req.body && req.body.forcar) || req.query.forcar || ''));
+      if (temPendencias && !forcar) {
+        const itens = [];
+        if (p.tarefas_pendentes) itens.push(`${p.tarefas_pendentes} tarefa(s) de processo pendente(s)`);
+        if (p.protocolos_em_tramite) itens.push(`${p.protocolos_em_tramite} protocolo(s) em aberto/trâmite`);
+        if (p.contratos_ativos) itens.push(`${p.contratos_ativos} contrato(s) vigente(s)`);
+        return res.status(409).json({
+          success: false,
+          precisaConfirmar: true,
+          pendencias: p,
+          message: `A unidade "${unidade.nome}" tem ${itens.join(', ')}. Resolva essas pendências ou confirme a desativação (forcar=1).`
+        });
+      }
+
+      const desativada = await Unidade.desativar(id);
+      if (!desativada) return res.status(404).json({ success: false, message: 'Unidade não encontrada' });
+      try { auditLog('UNIDADE_DESATIVADA', req.user.id, { unidade_id: id, forcado: temPendencias, pendencias: p }); } catch (_) {}
+      await registrarHistorico(id, 'Unidade desativada', 'outro', req.user.id, temPendencias ? { pendencias: p } : null);
       res.json({ success: true, message: 'Unidade desativada com sucesso' });
     } catch (error) {
-      res.status(500).json({ success: false, message: error.message || 'Erro ao desativar unidade' });
+      console.error('Erro ao desativar unidade:', error);
+      res.status(500).json({ success: false, message: 'Erro ao desativar unidade' });
     }
   }
 }

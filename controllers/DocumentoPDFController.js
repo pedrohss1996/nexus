@@ -1,5 +1,6 @@
 const crypto = require('crypto');
-const { query } = require('../config/database');
+const { query, transaction } = require('../config/database');
+const { auditLog } = require('../utils/logger');
 const { unidadeDaRequisicao, semUnidade } = require('../utils/unidadeScope');
 const { sanitizarDocumento } = require('../utils/sanitizarHtml');
 const { lerPaginacao, montarMeta, limitOffset } = require('../utils/paginacao');
@@ -209,7 +210,9 @@ class DocumentoPDFController {
     }
   }
 
-  // Mostrar formulário para preencher variáveis e gerar PDF
+  // Mostrar formulário para preencher variáveis e gerar PDF.
+  // Com ?processo_id=N o documento nasce vinculado ao processo (é o que a
+  // etapa com exigência de assinatura confere).
   static async gerarFormulario(req, res) {
     try {
       const { id } = req.params;
@@ -229,10 +232,23 @@ class DocumentoPDFController {
 
       const template = resultado.rows[0];
 
+      let processo = null;
+      if (req.query.processo_id) {
+        processo = await DocumentoPDFController._processoDaUnidade(req, req.query.processo_id);
+        if (!processo) {
+          return res.status(404).render('error', {
+            title: 'Erro - DataFlow',
+            message: 'Processo não encontrado na unidade selecionada',
+            user: req.user
+          });
+        }
+      }
+
       res.render('documentos-pdf/gerar', {
         title: `Gerar ${template.nome} - DataFlow`,
         user: req.user,
-        template: template
+        template: template,
+        processo
       });
     } catch (error) {
       console.error('Erro ao carregar formulário de geração:', error);
@@ -244,11 +260,26 @@ class DocumentoPDFController {
     }
   }
 
+  // Processo ativo da unidade selecionada (ou null)
+  static async _processoDaUnidade(req, processoId) {
+    const pid = parseInt(processoId, 10);
+    const unidadeId = unidadeDaRequisicao(req);
+    if (Number.isNaN(pid) || !unidadeId) return null;
+    const r = await query(
+      `SELECT id, numero_processo, titulo FROM processos
+       WHERE id = $1 AND ativo = true AND unidade_id = $2`,
+      [pid, unidadeId]
+    );
+    return r.rows[0] || null;
+  }
+
   // Gerar PDF e enviar diretamente para download
   static async gerar(req, res) {
     try {
+      if (semUnidade(req, res, { json: true })) return;
       const { id } = req.params;
-      const variaveis = req.body || {};
+      // _csrf e processo_id são controle do formulário, não variáveis do modelo
+      const { _csrf, processo_id: processoIdBruto, ...variaveis } = req.body || {};
 
       // Buscar template
       const templateResult = await query(
@@ -261,6 +292,15 @@ class DocumentoPDFController {
       }
 
       const template = templateResult.rows[0];
+
+      // Vínculo com processo: só processo ativo da unidade do usuário
+      let processo = null;
+      if (processoIdBruto != null && processoIdBruto !== '') {
+        processo = await DocumentoPDFController._processoDaUnidade(req, processoIdBruto);
+        if (!processo) {
+          return res.status(404).json({ success: false, message: 'Processo não encontrado na unidade selecionada' });
+        }
+      }
 
       // Detectar variáveis de assinatura no template
       const varAssinaturas = extrairVariaveisAssinatura(template.conteudo_html || '');
@@ -291,14 +331,24 @@ class DocumentoPDFController {
         ? crypto.randomBytes(24).toString('hex')
         : null;
 
-      // Salvar no banco: htmlParaSalvar mantém {{ASSINATURA:X}} para substituição posterior
-      let docId = null;
-      try {
-        const ins = await query(
+      // O PDF é gerado antes de gravar: se a geração falhar, nada fica
+      // registrado como "documento gerado" sem arquivo correspondente
+      const resultado = await gerarPDF({
+        templateHTML: htmlPreview,
+        variaveis: {},
+        retornarBuffer: true
+      });
+
+      // Documento + assinaturas pendentes numa transação só. Antes, um erro de
+      // banco era engolido e o PDF saía mesmo assim — com links de assinatura
+      // que não existiam no banco.
+      const assinaturasLinks = [];
+      const docId = await transaction(async (c) => {
+        const ins = await c.query(
           `INSERT INTO documentos_gerados
            (template_id, nome_arquivo, titulo, dados_variaveis, caminho_arquivo, tamanho_bytes,
-            gerado_por, unidade_id, conteudo_html, token_assinatura, status_assinatura)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            gerado_por, unidade_id, conteudo_html, token_assinatura, status_assinatura, processo_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
            RETURNING id`,
           [
             template.id,
@@ -306,67 +356,49 @@ class DocumentoPDFController {
             variaveis.titulo || template.nome,
             JSON.stringify(variaveis),
             nomeArquivo,
-            0,
+            resultado.tamanho || (resultado.buffer ? resultado.buffer.length : 0),
             req.user.id,
             // req.user.unidade_id nunca é carregado pelo authMiddleware — usar a
             // unidade ativa da sessão, já validada em loadUnidades.
             unidadeDaRequisicao(req),
             htmlParaSalvar,     // variáveis preenchidas, {{ASSINATURA:X}} intactos para assinar depois
             tokenAssinatura,
-            requerAssinatura ? 'pendente' : 'nao_requer'
+            requerAssinatura ? 'pendente' : 'nao_requer',
+            processo ? processo.id : null
           ]
         );
-        docId = ins.rows[0].id;
+        const novoId = ins.rows[0].id;
 
-        // Criar registros de assinatura pendentes com token individual por grupo
-        if (requerAssinatura && docId) {
+        // Registros de assinatura pendentes com token individual por grupo
+        if (requerAssinatura) {
+          const grupoIds = varAssinaturas.map(va => va.grupo_id);
+          const grupos = await c.query('SELECT id, nome FROM grupos WHERE id = ANY($1::int[])', [grupoIds]);
+          const nomes = new Map(grupos.rows.map(g => [Number(g.id), g.nome]));
           for (const va of varAssinaturas) {
             const tokenIndividual = crypto.randomBytes(24).toString('hex');
-            va._tokenIndividual = tokenIndividual; // guardar para o header de resposta
-            await query(
+            await c.query(
               `INSERT INTO assinaturas_documentos
                (documento_gerado_id, template_id, grupo_id, placeholder_key, status, token_individual)
                VALUES ($1, $2, $3, $4, 'pendente', $5)`,
-              [docId, template.id, va.grupo_id, `ASSINATURA:${va.grupo_id}`, tokenIndividual]
+              [novoId, template.id, va.grupo_id, `ASSINATURA:${va.grupo_id}`, tokenIndividual]
             );
-          }
-        }
-      } catch (dbErr) {
-        console.warn('Aviso: não foi possível registrar o documento gerado:', dbErr.message);
-      }
-
-      // Gerar PDF de prévia com o bloco "Aguardando assinatura"
-      const resultado = await gerarPDF({
-        templateHTML: htmlPreview,
-        variaveis: {},
-        retornarBuffer: true
-      });
-
-      // Atualizar tamanho no banco
-      if (docId) {
-        query('UPDATE documentos_gerados SET tamanho_bytes = $1 WHERE id = $2',
-          [resultado.tamanho, docId]).catch(() => {});
-      }
-
-      // Buscar nomes dos grupos para montar os links individuais
-      let assinaturasLinks = [];
-      if (requerAssinatura && varAssinaturas.length > 0) {
-        for (const va of varAssinaturas) {
-          if (!va._tokenIndividual) continue;
-          try {
-            const g = await query('SELECT nome FROM grupos WHERE id = $1', [va.grupo_id]);
-            const grupoNome = g.rows[0] ? g.rows[0].nome : `Grupo ${va.grupo_id}`;
             assinaturasLinks.push({
               grupo_id: va.grupo_id,
-              grupo_nome: grupoNome,
-              token_individual: va._tokenIndividual,
-              link: `/assinaturas-doc/i/${va._tokenIndividual}`,
+              grupo_nome: nomes.get(Number(va.grupo_id)) || `Grupo ${va.grupo_id}`,
+              token_individual: tokenIndividual,
+              link: `/assinaturas-doc/i/${tokenIndividual}`,
             });
-          } catch (_) {}
+          }
         }
-      }
+        return novoId;
+      });
 
-      // Criar notificações automáticas para os grupos que precisam assinar
+      auditLog('DOCUMENTO_GERADO', req.user.id, {
+        documentoId: docId, template_id: template.id, processo_id: processo ? processo.id : null, ip: req.ip
+      });
+
+      // Notificações automáticas para os grupos que precisam assinar (depois
+      // do COMMIT: só avisa de assinatura que de fato existe)
       if (requerAssinatura && varAssinaturas.length > 0) {
         const baseUrl = `${req.protocol}://${req.get('host')}`;
         const NC = getNotifController();
@@ -385,11 +417,14 @@ class DocumentoPDFController {
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="${nomeArquivo}"`);
       res.setHeader('Content-Length', resultado.buffer.length);
+      res.setHeader('X-Documento-Id', String(docId));
       if (requerAssinatura && tokenAssinatura) {
         res.setHeader('X-Assinatura-Token', tokenAssinatura);
         res.setHeader('X-Assinatura-Link', `/assinaturas-doc/assinar/${tokenAssinatura}`);
         if (assinaturasLinks.length > 0) {
-          res.setHeader('X-Assinaturas-JSON', JSON.stringify(assinaturasLinks));
+          // Header HTTP só aceita latin1: nomes de grupo com acento vão escapados
+          res.setHeader('X-Assinaturas-JSON', JSON.stringify(assinaturasLinks).replace(/[\u0080-￿]/g,
+            ch => '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0')));
         }
       }
       res.send(resultado.buffer);
@@ -398,7 +433,7 @@ class DocumentoPDFController {
       console.error('Erro ao gerar PDF:', error);
       res.status(500).json({
         success: false,
-        message: 'Erro ao gerar PDF: ' + error.message
+        message: 'Erro ao gerar o documento. Tente novamente.'
       });
     }
   }

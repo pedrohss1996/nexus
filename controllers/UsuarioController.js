@@ -7,7 +7,30 @@ const { auditLog } = require('../utils/logger');
 const acesso = require('../services/acesso');
 const { unidadeDaRequisicao } = require('../utils/unidadeScope');
 
+// Pedido explícito de forçar a operação (só vale para admin)
+function pediuForcar(req) {
+  const v = (req.body && req.body.forcar) || (req.query && req.query.forcar);
+  return v === '1' || v === 'true' || v === true;
+}
+
 class UsuarioController {
+  // Gestor só enxerga usuários das unidades dele (ou sem unidade nenhuma).
+  // Devolve o usuário ou null (nesse caso já respondeu 404).
+  static async _usuarioVisivel(req, res, id) {
+    const usuario = await Usuario.buscarPorId(id);
+    const permitidas = await acesso.unidadesPermitidasDe(req);
+    const visivel = usuario && (
+      !permitidas
+      || usuario.id === req.user.id
+      || await Usuario.visivelPara(usuario.id, permitidas)
+    );
+    if (!visivel) {
+      res.status(404).render('error', { title: 'Erro - DataFlow', message: 'Usuário não encontrado', user: req.user });
+      return null;
+    }
+    return usuario;
+  }
+
   // Listar todos os usuários
   static async listar(req, res) {
     try {
@@ -18,8 +41,12 @@ class UsuarioController {
       if (ativo !== undefined) filtros.ativo = ativo === 'true';
       if (busca) filtros.busca = busca;
 
+      // Gestor: só usuários das unidades dele ou ainda sem unidade
+      const permitidas = await acesso.unidadesPermitidasDe(req);
+      if (permitidas) filtros.visiveis_unidades = permitidas;
+
       const usuarios = await Usuario.buscarTodos(filtros);
-      const estatisticas = await Usuario.obterEstatisticas();
+      const estatisticas = await Usuario.obterEstatisticas(permitidas);
 
       res.render('usuarios/listar', {
         title: 'Usuários - DataFlow',
@@ -41,16 +68,11 @@ class UsuarioController {
   static async detalhes(req, res) {
     try {
       const { id } = req.params;
-      const usuario = await Usuario.buscarPorId(id);
-      
-      if (!usuario) {
-        return res.status(404).render('error', {
-          title: 'Erro - DataFlow',
-          message: 'Usuário não encontrado'
-        });
-      }
+      const usuario = await UsuarioController._usuarioVisivel(req, res, id);
+      if (!usuario) return;
 
-      const grupos = await Usuario.buscarGrupos(id);
+      // Gestor vê só os grupos das unidades dele
+      const grupos = await Usuario.buscarGrupos(id, await acesso.unidadesPermitidasDe(req));
 
       res.render('usuarios/detalhes', {
         title: `${usuario.nome} - DataFlow`,
@@ -113,6 +135,9 @@ class UsuarioController {
       if (senha !== confirmar_senha) return reRender('As senhas não coincidem');
       if (senha.length < 6) return reRender('A senha deve ter no mínimo 6 caracteres');
       if (!grupo_id) return reRender('Escolha a unidade a que o usuário terá acesso');
+      if (perfil !== undefined && perfil !== '' && !Usuario.PERFIS.includes(perfil)) {
+        return reRender('Perfil inválido');
+      }
       if (!Usuario.loginValido(req.body.login)) {
         return reRender('Nome de usuário inválido: use de 3 a 60 caracteres entre letras minúsculas, números, ponto, hífen ou sublinhado');
       }
@@ -206,7 +231,17 @@ class UsuarioController {
         cpf, telefone, cargo, matricula,
         cep, logradouro, numero, complemento, bairro, cidade, estado
       };
-      if (isAdmin && !isSelf) dados.perfil = perfil;
+      if (isAdmin && !isSelf && perfil !== undefined) {
+        if (!Usuario.PERFIS.includes(perfil)) {
+          const atual = await Usuario.buscarPorId(id);
+          return res.render('usuarios/form', {
+            title: `Editar ${atual.nome} - DataFlow`, user: req.user,
+            usuario: { ...atual, ...req.body }, erro: 'Perfil inválido',
+            acessosUsuario: await acesso.acessosDoUsuario(id)
+          });
+        }
+        dados.perfil = perfil;
+      }
 
       // Nome de usuário: só o admin altera
       if (isAdmin && req.body.login !== undefined) {
@@ -254,13 +289,20 @@ class UsuarioController {
         });
       }
 
+      // Grupos com tarefas pendentes que ficariam sem nenhum membro ativo
+      const orfaos = await acesso.gruposQueFicariamSemResponsavel(id);
+      if (orfaos.length && !pediuForcar(req)) {
+        return res.status(409).json({ success: false, message: acesso.mensagemSemResponsavel(orfaos), podeForcar: true });
+      }
+
+      // Desativar também revoga as sessões abertas (token_version)
       const usuario = await Usuario.desativar(id);
 
       if (!usuario) {
         return res.status(404).json({ success: false, message: 'Usuário não encontrado' });
       }
 
-      await auditLog('USUARIO_DESATIVADO', req.user.id, { usuario_id: id });
+      await auditLog('USUARIO_DESATIVADO', req.user.id, { usuario_id: id, forcado: orfaos.length > 0 });
 
       res.json({ success: true, message: 'Usuário desativado com sucesso' });
     } catch (error) {
@@ -306,6 +348,8 @@ class UsuarioController {
         title: `Alterar Senha - ${usuario.nome} - DataFlow`,
         user: req.user,
         usuario,
+        // Trocar a própria senha exige a senha atual
+        exigeSenhaAtual: usuario.id === req.user.id,
         erro: null
       });
     } catch (error) {
@@ -317,51 +361,61 @@ class UsuarioController {
     }
   }
 
-  // Alterar senha
+  // Alterar senha. A própria senha só muda com a senha atual (um cookie
+  // roubado não basta para tomar a conta); o admin troca a de outra pessoa
+  // sem ela. A troca incrementa token_version e derruba todas as sessões do
+  // usuário — quem trocou a própria senha recebe um token novo e segue logado.
   static async alterarSenha(req, res) {
+    const { id } = req.params;
+    let usuario = null;
+    const reRender = (erro) => res.status(400).render('usuarios/alterar-senha', {
+      title: `Alterar Senha - ${usuario.nome} - DataFlow`,
+      user: req.user,
+      usuario,
+      exigeSenhaAtual: usuario.id === req.user.id,
+      erro
+    });
+
     try {
-      const { id } = req.params;
-      const { nova_senha, confirmar_senha } = req.body;
-      const usuario = await Usuario.buscarPorId(id);
+      const { senha_atual, nova_senha, confirmar_senha } = req.body;
+      usuario = await Usuario.buscarPorId(id);
+      if (!usuario) {
+        return res.status(404).render('error', { title: 'Erro - DataFlow', message: 'Usuário não encontrado' });
+      }
+      const isSelf = usuario.id === req.user.id;
 
-      if (!nova_senha || !confirmar_senha) {
-        return res.render('usuarios/alterar-senha', {
-          title: `Alterar Senha - ${usuario.nome} - DataFlow`,
-          user: req.user,
-          usuario,
-          erro: 'Todos os campos são obrigatórios'
-        });
+      if (!nova_senha || !confirmar_senha || (isSelf && !senha_atual)) {
+        return reRender('Todos os campos são obrigatórios');
       }
 
-      if (nova_senha !== confirmar_senha) {
-        return res.render('usuarios/alterar-senha', {
-          title: `Alterar Senha - ${usuario.nome} - DataFlow`,
-          user: req.user,
-          usuario,
-          erro: 'As senhas não coincidem'
-        });
+      if (nova_senha !== confirmar_senha) return reRender('As senhas não coincidem');
+
+      if (nova_senha.length < 6) return reRender('A senha deve ter no mínimo 6 caracteres');
+
+      if (isSelf && !(await Usuario.conferirSenha(usuario.id, senha_atual))) {
+        await auditLog('USUARIO_SENHA_ATUAL_INVALIDA', req.user.id, { usuario_id: id, ip: req.ip });
+        return reRender('Senha atual incorreta');
       }
 
-      if (nova_senha.length < 6) {
-        return res.render('usuarios/alterar-senha', {
-          title: `Alterar Senha - ${usuario.nome} - DataFlow`,
-          user: req.user,
-          usuario,
-          erro: 'A senha deve ter no mínimo 6 caracteres'
-        });
-      }
-
-      await Usuario.atualizarSenha(id, nova_senha);
+      const atualizado = await Usuario.atualizarSenha(id, nova_senha);
       await auditLog('USUARIO_SENHA_ALTERADA', req.user.id, { usuario_id: id });
+
+      // As sessões antigas caíram; mantém logado quem trocou a própria senha
+      if (isSelf && atualizado) {
+        require('./AuthController').emitirSessao(res, atualizado);
+      }
 
       res.redirect(`/cadastros/usuarios/${id}?senha_alterada=true`);
     } catch (error) {
       console.error('Erro ao alterar senha:', error);
-      const usuario = await Usuario.buscarPorId(req.params.id);
-      res.render('usuarios/alterar-senha', {
+      if (!usuario) {
+        return res.status(500).render('error', { title: 'Erro - DataFlow', message: 'Erro ao alterar senha' });
+      }
+      res.status(500).render('usuarios/alterar-senha', {
         title: `Alterar Senha - ${usuario.nome} - DataFlow`,
         user: req.user,
         usuario,
+        exigeSenhaAtual: usuario.id === req.user.id,
         erro: 'Erro ao alterar senha. Tente novamente.'
       });
     }
@@ -371,15 +425,18 @@ class UsuarioController {
   static async gerenciarVinculos(req, res) {
     try {
       const { id } = req.params;
-      const usuario = await Usuario.buscarPorId(id);
-      if (!usuario) {
-        return res.status(404).render('error', { title: 'Erro - DataFlow', message: 'Usuário não encontrado' });
-      }
+      const usuario = await UsuarioController._usuarioVisivel(req, res, id);
+      if (!usuario) return;
 
-      const [acessos, grupos] = await Promise.all([
+      const [todosAcessos, grupos, permitidas] = await Promise.all([
         acesso.acessosDoUsuario(id),
-        acesso.gruposDisponiveis(req.user)
+        acesso.gruposDisponiveis(req.user),
+        acesso.unidadesPermitidasDe(req)
       ]);
+      // Gestor não vê os acessos da pessoa em unidades fora do alcance dele
+      const acessos = permitidas
+        ? todosAcessos.filter(a => permitidas.includes(a.unidade_id))
+        : todosAcessos;
 
       // Não oferecer de novo o grupo em que o usuário já está
       const jaTem = new Set(acessos.map(a => a.grupo_id));
@@ -414,6 +471,10 @@ class UsuarioController {
     const voltar = (q) => res.redirect(`/cadastros/usuarios/${id}/vinculos?${q}`);
     try {
       const { grupo_id, is_lider } = req.body;
+      const permitidas = await acesso.unidadesPermitidasDe(req);
+      if (permitidas && !(await Usuario.visivelPara(id, permitidas))) {
+        return res.status(404).render('error', { title: 'Erro - DataFlow', message: 'Usuário não encontrado', user: req.user });
+      }
       const grupo = await acesso.concederAcesso({
         usuarioId: id, grupoId: grupo_id, isLider: is_lider === 'true' || is_lider === 'on', quem: req.user
       });
@@ -452,8 +513,14 @@ class UsuarioController {
         }
       }
 
+      // Não deixa grupo com tarefas pendentes sem ninguém (admin pode forçar)
+      const orfaos = await acesso.gruposQueFicariamSemResponsavel(id, [grupoId]);
+      if (orfaos.length && !(req.user.perfil === 'admin' && pediuForcar(req))) {
+        return voltar('erro=' + encodeURIComponent(acesso.mensagemSemResponsavel(orfaos)));
+      }
+
       await Grupo.removerUsuario(grupoId, id);
-      await auditLog('USUARIO_VINCULO_REMOVIDO', req.user.id, { usuario_id: id, grupo_id: grupoId, unidade_id: vinculo.unidade_id });
+      await auditLog('USUARIO_VINCULO_REMOVIDO', req.user.id, { usuario_id: id, grupo_id: grupoId, unidade_id: vinculo.unidade_id, forcado: orfaos.length > 0 });
       voltar('ok=' + encodeURIComponent(`Acesso a ${vinculo.unidade_nome} (${vinculo.grupo_nome}) removido.`));
     } catch (error) {
       console.error('Erro ao remover acesso:', error);
