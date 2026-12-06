@@ -96,6 +96,20 @@ function mensagemDuplicada(dup, numero, tipo) {
     (dup ? ` (${codigo(dup.sequencial)}, ${dup.unidade_nome}).` : '.');
 }
 
+// Emendas ativas das unidades dadas, agrupadas por unidade: alimenta o menu
+// lateral do seletor de unidade no topo. Uma consulta só por requisição.
+async function porUnidadeParaSeletor(unidadeIds) {
+  const mapa = {};
+  if (!unidadeIds || unidadeIds.length === 0) return mapa;
+  const r = await query(
+    `SELECT id, unidade_id, sequencial, numero_emenda, parlamentar
+       FROM emendas_parlamentares
+      WHERE ativo = true AND unidade_id = ANY($1::int[])
+      ORDER BY unidade_id, sequencial`, [unidadeIds]);
+  for (const e of r.rows) (mapa[e.unidade_id] = mapa[e.unidade_id] || []).push(e);
+  return mapa;
+}
+
 // Emendas ativas de uma unidade, com quantos contratos usam cada uma
 async function listarPorUnidade(unidadeId) {
   const r = await query(
@@ -219,6 +233,7 @@ module.exports = {
   codigo,
   validar,
   listarPorUnidade,
+  porUnidadeParaSeletor,
   buscar,
   criar,
   atualizar,

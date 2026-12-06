@@ -147,18 +147,55 @@
 
       <div class="ml-auto flex shrink-0 items-center gap-1">
         <!-- Unidade em que se está trabalhando -->
-        <form action="/api/selecionar-unidade" method="POST" id="formUnidade" class="hidden md:block">
+        <form action="/api/selecionar-unidade" method="POST" id="formUnidade" class="relative hidden md:block">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <select name="unidade_id" id="seletorUnidade" aria-label="Unidade" <%= temUnidades ? '' : 'disabled' %>
-            class="w-44 2xl:w-60 cursor-pointer truncate rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 focus:border-primary-500 focus:ring-2 focus:ring-primary-500 dark:border-slate-600 dark:bg-slate-800 dark:text-gray-100">
-            <% if (temUnidades) { %>
-              <% unidades.forEach(function (unidade) { %>
-                <option value="<%= unidade.id %>" <%= unidadeSelecionada == unidade.id ? 'selected' : '' %>><%= unidade.nome %></option>
-              <% }); %>
-            <% } else { %>
-              <option value="">Nenhuma unidade</option>
-            <% } %>
-          </select>
+          <%
+            var _emPorUn = (typeof emendasPorUnidade !== 'undefined' && emendasPorUnidade) ? emendasPorUnidade : {};
+            var _emAtual = (typeof emendaAtualId !== 'undefined') ? emendaAtualId : null;
+            var _unAtual = temUnidades ? (unidades.find(function (u) { return u.id == unidadeSelecionada; }) || unidades[0]) : null;
+            var _cod = function (s) { return 'EMD-' + String(s || 0).padStart(6, '0'); };
+          %>
+          <button type="button" id="seletorUnidade" aria-haspopup="menu" aria-expanded="false" aria-controls="dd-unidade" <%= temUnidades ? '' : 'disabled' %>
+            class="flex w-44 2xl:w-60 items-center justify-between gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-left text-sm font-medium text-gray-700 hover:border-gray-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-600 dark:bg-slate-800 dark:text-gray-100">
+            <span class="sr-only">Unidade: </span><span class="truncate"><%= _unAtual ? _unAtual.nome : 'Nenhuma unidade' %></span>
+            <%- svg(D.seta, 'w-4 h-4 shrink-0 text-gray-500 transition-transform duration-200 seta') %>
+          </button>
+          <% if (temUnidades) { %>
+          <div id="dd-unidade" role="menu" aria-label="Unidades"
+            class="hidden absolute right-0 top-full z-[9999] mt-1 max-h-[70vh] w-72 overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-2xl dark:border-slate-600 dark:bg-slate-800">
+            <% unidades.forEach(function (unidade) {
+                 var ems = _emPorUn[unidade.id] || [];
+                 var sel = unidadeSelecionada == unidade.id; %>
+              <div class="un-item flex items-stretch" <% if (ems.length) { %>data-sub="sub-un-<%= unidade.id %>"<% } %>>
+                <button type="submit" name="unidade_id" value="<%= unidade.id %>" role="menuitem"
+                  class="un-opcao flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-gray-50 focus:bg-gray-50 focus:outline-none dark:hover:bg-slate-700 dark:focus:bg-slate-700 <%= sel ? 'font-semibold text-primary-700 dark:text-primary-300' : 'text-gray-700 dark:text-gray-200' %>"
+                  <%- sel ? 'aria-current="true"' : '' %>>
+                  <span class="w-4 shrink-0"><% if (sel) { %><svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg><% } %></span>
+                  <span class="truncate"><%= unidade.nome %></span>
+                </button>
+                <% if (ems.length) { %>
+                <button type="button" class="un-abrir-sub flex shrink-0 items-center gap-1 px-2.5 text-xs text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-800 focus:bg-gray-50 focus:outline-none dark:text-gray-400 dark:hover:bg-slate-700 dark:hover:text-gray-100 dark:focus:bg-slate-700"
+                  aria-haspopup="menu" aria-expanded="false" aria-controls="sub-un-<%= unidade.id %>" title="Emendas de <%= unidade.nome %>" aria-label="Emendas de <%= unidade.nome %> (<%= ems.length %>)">
+                  <span class="tabular-nums"><%= ems.length %></span>
+                  <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+                </button>
+                <div id="sub-un-<%= unidade.id %>" role="menu" aria-label="Emendas de <%= unidade.nome %>"
+                  class="un-sub hidden fixed z-[10000] max-h-[60vh] w-80 overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-2xl dark:border-slate-600 dark:bg-slate-800">
+                  <p class="px-3 pb-1 pt-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">Emendas · <%= unidade.nome %></p>
+                  <% ems.forEach(function (em) { var at = _emAtual == em.id; %>
+                    <button type="submit" name="emenda_id" value="<%= em.id %>" role="menuitem"
+                      class="un-opcao flex w-full flex-col items-start px-3 py-2 text-left transition-colors hover:bg-gray-50 focus:bg-gray-50 focus:outline-none dark:hover:bg-slate-700 dark:focus:bg-slate-700 <%= at ? 'bg-primary-50 dark:bg-primary-950' : '' %>"
+                      <%- at ? 'aria-current="page"' : '' %>>
+                      <span class="text-sm font-semibold <%= at ? 'text-primary-700 dark:text-primary-300' : 'text-gray-800 dark:text-gray-100' %>"><%= _cod(em.sequencial) %></span>
+                      <span class="w-full truncate text-xs text-gray-500 dark:text-gray-400">Nº <%= em.numero_emenda %> · <%= em.parlamentar %></span>
+                    </button>
+                  <% }); %>
+                </div>
+                <% } %>
+              </div>
+            <% }); %>
+          </div>
+          <% } %>
         </form>
 
         <a href="/notificacoes" id="btn-notif" title="Notificações" aria-label="Notificações"
@@ -209,7 +246,10 @@
           class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm font-medium text-gray-700 dark:border-slate-600 dark:bg-slate-800 dark:text-gray-100">
           <% if (temUnidades) { %>
             <% unidades.forEach(function (unidade) { %>
-              <option value="<%= unidade.id %>" <%= unidadeSelecionada == unidade.id ? 'selected' : '' %>><%= unidade.nome %></option>
+              <option value="<%= unidade.id %>" <%= (unidadeSelecionada == unidade.id && !_emAtual) ? 'selected' : '' %>><%= unidade.nome %></option>
+              <% (_emPorUn[unidade.id] || []).forEach(function (em) { %>
+                <option value="emenda:<%= em.id %>" <%= _emAtual == em.id ? 'selected' : '' %>>&nbsp;&nbsp;&nbsp;↳ <%= _cod(em.sequencial) %> · <%= em.parlamentar %></option>
+              <% }); %>
             <% }); %>
           <% } else { %>
             <option value="">Nenhuma unidade</option>
@@ -261,9 +301,6 @@
       });
 
       // Trocar unidade
-      document.getElementById('seletorUnidade')?.addEventListener('change', function () {
-        document.getElementById('formUnidade').submit();
-      });
       document.querySelectorAll('[data-envia-ao-mudar]').forEach(function (el) {
         el.addEventListener('change', function () { el.form.submit(); });
       });
@@ -300,6 +337,7 @@
       // Menus suspensos (Gestão, Cadastros) e menu da conta
       var aberto = null;
       function fechar() {
+        if (typeof fecharSub === 'function') fecharSub();
         if (!aberto) return;
         aberto.painel.classList.add('hidden');
         aberto.btn.setAttribute('aria-expanded', 'false');
@@ -324,6 +362,79 @@
         var p = document.getElementById('dd-' + btn.getAttribute('data-dropdown'));
         btn.addEventListener('click', function (e) { e.stopPropagation(); abrir(btn, p, true); });
       });
+      // Seletor de unidade com menu lateral de emendas
+      var unBtn = document.getElementById('seletorUnidade');
+      var unMenu = document.getElementById('dd-unidade');
+      var subAberto = null, timerSub = null;
+      function fecharSub() {
+        clearTimeout(timerSub);
+        if (!subAberto) return;
+        subAberto.sub.classList.add('hidden');
+        subAberto.seta.setAttribute('aria-expanded', 'false');
+        subAberto.item.classList.remove('bg-gray-50', 'dark:bg-slate-700');
+        subAberto = null;
+      }
+      function abrirSub(item, focar) {
+        clearTimeout(timerSub);
+        var sub = document.getElementById(item.getAttribute('data-sub'));
+        if (subAberto && subAberto.sub === sub) { if (focar) sub.querySelector('.un-opcao')?.focus(); return; }
+        fecharSub();
+        sub.classList.remove('hidden');
+        // Abre à esquerda (o seletor fica na borda direita); sem espaço, à direita
+        var r = item.getBoundingClientRect(), w = sub.offsetWidth, h = sub.offsetHeight;
+        var esq = r.left - w - 4;
+        if (esq < 8) esq = Math.min(r.right + 4, window.innerWidth - w - 8);
+        sub.style.left = esq + 'px';
+        sub.style.top = Math.max(8, Math.min(r.top - 6, window.innerHeight - h - 8)) + 'px';
+        var seta = item.querySelector('.un-abrir-sub');
+        seta.setAttribute('aria-expanded', 'true');
+        item.classList.add('bg-gray-50', 'dark:bg-slate-700');
+        subAberto = { item: item, sub: sub, seta: seta };
+        if (focar) sub.querySelector('.un-opcao')?.focus();
+      }
+      if (unBtn && unMenu) {
+        unBtn.addEventListener('click', function (e) {
+          e.stopPropagation(); fecharSub(); abrir(unBtn, unMenu, false);
+          if (!unMenu.classList.contains('hidden')) (unMenu.querySelector('[aria-current]') || unMenu.querySelector('.un-opcao'))?.focus();
+        });
+        unMenu.querySelectorAll('.un-item').forEach(function (item) {
+          var temSub = item.hasAttribute('data-sub');
+          item.addEventListener('mouseenter', function () {
+            if (temSub) abrirSub(item, false);
+            else { clearTimeout(timerSub); timerSub = setTimeout(fecharSub, 150); }
+          });
+          if (!temSub) return;
+          var sub = document.getElementById(item.getAttribute('data-sub'));
+          // Pequena tolerância para atravessar o vão entre a lista e o menu lateral
+          item.addEventListener('mouseleave', function () { timerSub = setTimeout(fecharSub, 250); });
+          sub.addEventListener('mouseenter', function () { clearTimeout(timerSub); });
+          sub.addEventListener('mouseleave', function () { timerSub = setTimeout(fecharSub, 250); });
+          item.querySelector('.un-abrir-sub').addEventListener('click', function (e) {
+            e.stopPropagation();
+            abrirSub(item, true); // só abre: no toque o "hover" chega antes do clique
+          });
+        });
+        unMenu.addEventListener('scroll', fecharSub);
+        // Teclado: ↑/↓ percorrem a lista, ← abre as emendas, → volta, Esc fecha
+        unMenu.addEventListener('keydown', function (e) {
+          var atual = document.activeElement;
+          var noSub = subAberto && subAberto.sub.contains(atual);
+          var lista = noSub ? Array.from(subAberto.sub.querySelectorAll('.un-opcao'))
+                            : Array.from(unMenu.querySelectorAll('.un-item > .un-opcao, .un-item > .un-abrir-sub'));
+          var i = lista.indexOf(atual);
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            var n = i < 0 ? 0 : (i + (e.key === 'ArrowDown' ? 1 : -1) + lista.length) % lista.length;
+            lista[n]?.focus();
+          } else if (e.key === 'ArrowLeft' && !noSub) {
+            var it = atual && atual.closest('.un-item[data-sub]');
+            if (it) { e.preventDefault(); abrirSub(it, true); }
+          } else if ((e.key === 'ArrowRight' || e.key === 'Escape') && noSub) {
+            e.preventDefault(); e.stopPropagation();
+            var volta = subAberto.seta; fecharSub(); volta.focus();
+          }
+        });
+      }
       var userBtn = document.getElementById('userMenuBtn');
       var userMenu = document.getElementById('userMenuDropdown');
       userBtn?.addEventListener('click', function (e) { e.stopPropagation(); abrir(userBtn, userMenu, false); });

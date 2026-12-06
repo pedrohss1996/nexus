@@ -7,11 +7,13 @@
 // já passou por validação de vínculo aqui.
 
 const Unidade = require('../models/Unidade');
+const Emenda = require('../models/Emenda');
 
 const loadUnidades = async (req, res, next) => {
   try {
     if (!req.user) {
       res.locals.unidades = [];
+      res.locals.emendasPorUnidade = {};
       res.locals.unidadeSelecionada = null;
       req.unidadesPermitidas = [];
       req.unidadeSelecionada = null;
@@ -38,11 +40,24 @@ const loadUnidades = async (req, res, next) => {
     req.unidadeSelecionada = req.session.unidadeSelecionada;
     req.unidadesPermitidas = idsPermitidos;
 
+    // Emendas de cada unidade para o menu lateral do seletor. Falha aqui não
+    // derruba a página: o seletor só fica sem o menu lateral.
+    res.locals.emendasPorUnidade = {};
+    res.locals.emendaAtualId = null;
+    try {
+      res.locals.emendasPorUnidade = await Emenda.porUnidadeParaSeletor(idsPermitidos);
+      const m = /^\/unidades\/\d+\/emendas\/(\d+)/.exec(req.originalUrl || '');
+      if (m) res.locals.emendaAtualId = parseInt(m[1], 10);
+    } catch (e) {
+      console.error('Erro ao carregar emendas do seletor:', e.message);
+    }
+
     next();
   } catch (error) {
     console.error('❌ Erro ao carregar unidades:', error);
     // Fail-closed: sem lista de unidades válida, nenhum dado por unidade é servido
     res.locals.unidades = [];
+    res.locals.emendasPorUnidade = {};
     res.locals.unidadeSelecionada = null;
     req.unidadesPermitidas = [];
     req.unidadeSelecionada = null;
