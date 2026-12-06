@@ -683,12 +683,6 @@
     modalPreview.classList.remove('open');
     document.body.style.overflow = 'hidden';
   });
-  modalPreview.addEventListener('click', function(e) {
-    if (e.target === modalPreview) {
-      modalPreview.classList.remove('open');
-      document.body.style.overflow = 'hidden';
-    }
-  });
 
   // ── Iniciar após DOM pronto ─────────────────────────────────
   if (document.readyState === 'loading') {

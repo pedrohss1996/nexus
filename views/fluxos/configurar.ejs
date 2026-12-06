@@ -1376,7 +1376,6 @@
   }
 
   document.getElementById('btnFecharPainel').addEventListener('click',closePainel);
-  document.getElementById('painelConfigBackdrop').addEventListener('click',closePainel);
 
   function getSelectedTipo(){
     var el = document.querySelector('#tipoGrid .tipo-opt.sel');
@@ -1567,7 +1566,6 @@
 
   // ── Modal adicionar etapa ─────────────────────────────────────
   document.getElementById('btnFecharModalEtapa').addEventListener('click',function(){document.getElementById('modalEtapa').style.display='none';});
-  document.getElementById('modalEtapaBackdrop').addEventListener('click',function(){document.getElementById('modalEtapa').style.display='none';});
 
   // Seletor de tipo dentro do modal
   var novoTipoGrid = document.getElementById('novoTipoGrid');
@@ -1599,7 +1597,6 @@
 
   // ── Modal conexão ─────────────────────────────────────────────
   document.getElementById('btnFecharModalConexao').addEventListener('click',function(){document.getElementById('modalConexao').style.display='none';});
-  document.getElementById('modalConexaoBackdrop').addEventListener('click',function(){document.getElementById('modalConexao').style.display='none';});
 
   document.getElementById('formConexao').addEventListener('submit',function(e){
     e.preventDefault();
@@ -1776,7 +1773,6 @@
     var btnSalvar  = document.getElementById('btnSalvarPerguntas');
     var btnFechar  = document.getElementById('btnFecharPerguntas');
     var btnFechar2 = document.getElementById('btnCancelarPerguntas');
-    var backdrop   = document.getElementById('mqBackdrop');
 
     function salvarQ() {
       _currentCampos.perguntas = JSON.parse(JSON.stringify(_perguntasTemp));
@@ -1787,7 +1783,6 @@
     if (btnSalvar)  btnSalvar.addEventListener('click', salvarQ);
     if (btnFechar)  btnFechar.addEventListener('click',  fecharModalPerguntas);
     if (btnFechar2) btnFechar2.addEventListener('click', fecharModalPerguntas);
-    if (backdrop)   backdrop.addEventListener('click',   fecharModalPerguntas);
   })();
 
   // ── Assistente de IA ─────────────────────────────────────────
@@ -1817,7 +1812,6 @@
   document.getElementById('btnFecharModalAi').addEventListener('click', closeModalAi);
   document.getElementById('btnAiCancelar1').addEventListener('click', closeModalAi);
   document.getElementById('btnAiFechar2').addEventListener('click', closeModalAi);
-  document.getElementById('modalAiBackdrop').addEventListener('click', closeModalAi);
 
   document.getElementById('btnAiVoltar').addEventListener('click', function() {
     document.getElementById('aiStep2').style.display = 'none';

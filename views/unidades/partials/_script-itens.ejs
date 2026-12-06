@@ -36,9 +36,7 @@ document.addEventListener('click', function (e) {
 document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape') document.querySelectorAll('.modal-overlay.open').forEach(function (m) { m.classList.remove('open'); });
 });
-document.querySelectorAll('.modal-overlay').forEach(function(m) {
-  m.addEventListener('click', function(e) { if (e.target === m) m.classList.remove('open'); });
-});
+// Clicar fora do modal NÃO fecha (evita perder o que foi digitado): só o X, Cancelar ou Esc.
 
 // ── Exclusões ─────────────────────────────────────────────────────────────────
 function excluirCC(id) {
