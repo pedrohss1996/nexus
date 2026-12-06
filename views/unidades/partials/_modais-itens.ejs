@@ -1,0 +1,194 @@
+<%# Bloco compartilhado pela página do estabelecimento e pela da emenda.
+    Variáveis: baseUrl (ex.: /unidades/1 ou /unidades/1/emendas/7), abaAtiva, user e os dados da aba. %>
+<!-- Modal: Centro de Custo -->
+<div id="modal-cc" class="modal-overlay">
+  <div class="modal-box p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-semibold text-ink">Novo Centro de Custo</h3>
+      <button type="button" data-fechar-modal="modal-cc" class="text-muted hover:text-ink" aria-label="Fechar">✕</button>
+    </div>
+    <form action="<%= baseUrl %>/centros-custo" method="POST" class="space-y-3">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div><label class="form-label">Nome <span class="text-red-500">*</span></label><input type="text" name="nome" class="form-input" required></div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="form-label">Código</label><input type="text" name="codigo" class="form-input"></div>
+        <div><label class="form-label">Tipo</label>
+          <select name="tipo" class="form-input">
+            <option value="operacional">Operacional</option>
+            <option value="investimento">Investimento</option>
+            <option value="administrativo">Administrativo</option>
+            <option value="comercial">Comercial</option>
+            <option value="producao">Produção</option>
+            <option value="pesquisa">Pesquisa</option>
+          </select>
+        </div>
+      </div>
+      <div><label class="form-label">Responsável</label><input type="text" name="responsavel" class="form-input"></div>
+      <div><label class="form-label">Orçamento Total (R$)</label><input type="number" name="valor_total" step="0.01" min="0" class="form-input"></div>
+      <div><label class="form-label">Descrição</label><textarea name="descricao" rows="2" class="form-input"></textarea></div>
+      <div class="flex gap-2 pt-2">
+        <button type="submit" class="btn-primary flex-1">Salvar</button>
+        <button type="button" data-fechar-modal="modal-cc" class="btn-secondary flex-1">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Meta -->
+<div id="modal-meta" class="modal-overlay">
+  <div class="modal-box p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-semibold text-ink">Nova Meta</h3>
+      <button type="button" data-fechar-modal="modal-meta" class="text-muted hover:text-ink" aria-label="Fechar">✕</button>
+    </div>
+    <form action="<%= baseUrl %>/metas" method="POST" class="space-y-3">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div><label class="form-label">Título <span class="text-red-500">*</span></label><input type="text" name="titulo" class="form-input" required></div>
+      <div><label class="form-label">Indicador</label><input type="text" name="indicador" class="form-input" placeholder="Ex: % de entregas no prazo"></div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div><label class="form-label">Valor Meta</label><input type="number" name="valor_meta" step="0.01" class="form-input"></div>
+        <div><label class="form-label">Valor Atual</label><input type="number" name="valor_atual" step="0.01" value="0" class="form-input"></div>
+        <div><label class="form-label">Unidade</label><input type="text" name="unidade_medida" class="form-input" placeholder="%, R$, un..."></div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="form-label">Início</label><input type="date" name="data_inicio" class="form-input"></div>
+        <div><label class="form-label">Prazo</label><input type="date" name="data_fim" class="form-input"></div>
+      </div>
+      <div><label class="form-label">Status</label>
+        <select name="status" class="form-input">
+          <option value="em_andamento">Em andamento</option>
+          <option value="pendente">Pendente</option>
+          <option value="atingida">Atingida</option>
+          <option value="nao_atingida">Não atingida</option>
+          <option value="cancelada">Cancelada</option>
+        </select>
+      </div>
+      <div><label class="form-label">Descrição</label><textarea name="descricao" rows="2" class="form-input"></textarea></div>
+      <div class="flex gap-2 pt-2">
+        <button type="submit" class="btn-primary flex-1">Salvar</button>
+        <button type="button" data-fechar-modal="modal-meta" class="btn-secondary flex-1">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Obrigação -->
+<div id="modal-obrig" class="modal-overlay">
+  <div class="modal-box p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-semibold text-ink">Nova Obrigação</h3>
+      <button type="button" data-fechar-modal="modal-obrig" class="text-muted hover:text-ink" aria-label="Fechar">✕</button>
+    </div>
+    <form action="<%= baseUrl %>/obrigacoes" method="POST" class="space-y-3">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div><label class="form-label">Título <span class="text-red-500">*</span></label><input type="text" name="titulo" class="form-input" required></div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="form-label">Tipo</label>
+          <select name="tipo" class="form-input">
+            <option value="legal">Legal</option>
+            <option value="fiscal">Fiscal</option>
+            <option value="contratual">Contratual</option>
+            <option value="trabalhista">Trabalhista</option>
+            <option value="ambiental">Ambiental</option>
+            <option value="outro">Outro</option>
+          </select>
+        </div>
+        <div><label class="form-label">Periodicidade</label>
+          <select name="periodicidade" class="form-input">
+            <option value="unica">Única</option>
+            <option value="mensal">Mensal</option>
+            <option value="trimestral">Trimestral</option>
+            <option value="semestral">Semestral</option>
+            <option value="anual">Anual</option>
+            <option value="diaria">Diária</option>
+            <option value="semanal">Semanal</option>
+            <option value="bimestral">Bimestral</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="form-label">Data Vencimento</label><input type="date" name="data_vencimento" class="form-input"></div>
+        <div><label class="form-label">Status</label>
+          <select name="status" class="form-input">
+            <option value="pendente">Pendente</option>
+            <option value="cumprida">Cumprida</option>
+            <option value="atrasada">Atrasada</option>
+            <option value="cancelada">Cancelada</option>
+          </select>
+        </div>
+      </div>
+      <div><label class="form-label">Responsável</label><input type="text" name="responsavel" class="form-input"></div>
+      <div><label class="form-label">Descrição</label><textarea name="descricao" rows="2" class="form-input"></textarea></div>
+      <div class="flex gap-2 pt-2">
+        <button type="submit" class="btn-primary flex-1">Salvar</button>
+        <button type="button" data-fechar-modal="modal-obrig" class="btn-secondary flex-1">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Anexo -->
+<div id="modal-anexo" class="modal-overlay">
+  <div class="modal-box p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-semibold text-ink">Novo Anexo</h3>
+      <button type="button" data-fechar-modal="modal-anexo" class="text-muted hover:text-ink" aria-label="Fechar">✕</button>
+    </div>
+    <form action="<%= baseUrl %>/anexos?_csrf=<%= csrfToken %>" method="POST" enctype="multipart/form-data" class="space-y-3">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div><label class="form-label">Arquivo <span class="text-red-500">*</span></label>
+        <input type="file" name="arquivo" required class="form-input py-1.5 file:mr-3 file:py-1 file:px-3 file:rounded file:border-0 file:text-sm file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+      </div>
+      <div><label class="form-label">Nome / Título</label><input type="text" name="nome" class="form-input" placeholder="Ex: Contrato 2024, Relatório..."></div>
+      <div><label class="form-label">Descrição</label><textarea name="descricao" rows="2" class="form-input"></textarea></div>
+      <div class="flex gap-2 pt-2">
+        <button type="submit" class="btn-primary flex-1">Enviar</button>
+        <button type="button" data-fechar-modal="modal-anexo" class="btn-secondary flex-1">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Aditivo -->
+<div id="modal-aditivo" class="modal-overlay">
+  <div class="modal-box p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="font-semibold text-ink">Novo Aditivo Contratual</h3>
+      <button type="button" data-fechar-modal="modal-aditivo" class="text-muted hover:text-ink" aria-label="Fechar">✕</button>
+    </div>
+    <form action="<%= baseUrl %>/aditivos?_csrf=<%= csrfToken %>" method="POST" enctype="multipart/form-data" class="space-y-3">
+<input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="form-label">Nº do Aditivo</label><input type="text" name="numero" class="form-input" placeholder="Ex: 01/2024"></div>
+        <div><label class="form-label">Tipo</label>
+          <select name="tipo" class="form-input">
+            <option value="prazo">Prazo</option>
+            <option value="valor">Valor</option>
+            <option value="escopo">Escopo</option>
+            <option value="prazo_valor">Prazo + Valor</option>
+            <option value="outro">Outro</option>
+          </select>
+        </div>
+      </div>
+      <div><label class="form-label">Título <span class="text-red-500">*</span></label><input type="text" name="titulo" class="form-input" required></div>
+      <div><label class="form-label">Descrição</label><textarea name="descricao" rows="2" class="form-input"></textarea></div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="form-label">Valor Original (R$)</label><input type="number" name="valor_original" step="0.01" min="0" class="form-input"></div>
+        <div><label class="form-label">Valor Aditado (R$)</label><input type="number" name="valor_aditado" step="0.01" min="0" class="form-input"></div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div><label class="form-label">Data Assinatura</label><input type="date" name="data_assinatura" class="form-input"></div>
+        <div><label class="form-label">Vigência Início</label><input type="date" name="data_vigencia_inicio" class="form-input"></div>
+        <div><label class="form-label">Vigência Fim</label><input type="date" name="data_vigencia_fim" class="form-input"></div>
+      </div>
+      <div><label class="form-label">Arquivo (opcional)</label>
+        <input type="file" name="arquivo" class="form-input py-1.5 file:mr-3 file:py-1 file:px-3 file:rounded file:border-0 file:text-sm file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+      </div>
+      <div class="flex gap-2 pt-2">
+        <button type="submit" class="btn-primary flex-1">Salvar</button>
+        <button type="button" data-fechar-modal="modal-aditivo" class="btn-secondary flex-1">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+

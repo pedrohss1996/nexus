@@ -26,6 +26,23 @@ router.param('id', async (req, res, next, id) => {
   }
 });
 
+// :emendaId precisa ser uma emenda ativa da unidade da rota. Roda depois do
+// :id (que já conferiu o acesso) e deixa a emenda em req.emenda: os handlers
+// de itens usam isso para gravar e filtrar pela emenda.
+router.param('emendaId', async (req, res, next, emendaId) => {
+  try {
+    const Emenda = require('../models/Emenda');
+    const emenda = /^\d+$/.test(String(emendaId)) ? await Emenda.buscar(emendaId, req.params.id) : null;
+    if (emenda && emenda.ativo) { req.emenda = emenda; return next(); }
+    if (esperaJson(req) || req.method === 'DELETE' || req.method === 'PATCH') {
+      return res.status(404).json({ success: false, message: 'Emenda não encontrada' });
+    }
+    return res.status(404).render('error', { title: 'Erro - DataFlow', message: 'Emenda não encontrada', user: req.user });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // ── Listagem / criação ────────────────────────────────────────────────────
 router.get('/',    UnidadeController.listar);
 router.get('/novo', requireRole(['admin']), UnidadeController.formCriar);
@@ -48,8 +65,26 @@ router.delete('/:id/metas/:metaId',    requireRole(['admin','gestor']), UnidadeC
 
 // ── Emendas parlamentares ─────────────────────────────────────────────────
 router.post('/:id/emendas',                requireRole(['admin','gestor']), UnidadeController.criarEmenda);
+router.get('/:id/emendas/:emendaId',                                         UnidadeController.paginaEmenda);
 router.post('/:id/emendas/:emendaId',      requireRole(['admin','gestor']), UnidadeController.atualizarEmenda);
 router.delete('/:id/emendas/:emendaId',    requireRole(['admin','gestor']), UnidadeController.excluirEmenda);
+
+// Itens da emenda: os mesmos handlers da unidade, com req.emenda definido
+const E = '/:id/emendas/:emendaId';
+router.post(`${E}/centros-custo`,              requireRole(['admin','gestor']), UnidadeController.criarCentroCusto);
+router.delete(`${E}/centros-custo/:ccId`,      requireRole(['admin','gestor']), UnidadeController.excluirCentroCusto);
+router.post(`${E}/metas`,                      requireRole(['admin','gestor']), UnidadeController.criarMeta);
+router.post(`${E}/metas/:metaId`,              requireRole(['admin','gestor']), UnidadeController.atualizarMeta);
+router.delete(`${E}/metas/:metaId`,            requireRole(['admin','gestor']), UnidadeController.excluirMeta);
+router.post(`${E}/obrigacoes`,                 requireRole(['admin','gestor']), UnidadeController.criarObrigacao);
+router.post(`${E}/obrigacoes/:obrigacaoId`,    requireRole(['admin','gestor']), UnidadeController.atualizarObrigacao);
+router.delete(`${E}/obrigacoes/:obrigacaoId`,  requireRole(['admin','gestor']), UnidadeController.excluirObrigacao);
+router.post(`${E}/anexos`, requireRole(['admin','gestor']),
+  UnidadeController.uploadAnexo.single('arquivo'), UnidadeController.criarAnexo);
+router.delete(`${E}/anexos/:anexoId`,          requireRole(['admin','gestor']), UnidadeController.excluirAnexo);
+router.post(`${E}/aditivos`, requireRole(['admin','gestor']),
+  UnidadeController.uploadAnexo.single('arquivo'), UnidadeController.criarAditivo);
+router.delete(`${E}/aditivos/:aditivoId`,      requireRole(['admin','gestor']), UnidadeController.excluirAditivo);
 
 // ── Obrigações ────────────────────────────────────────────────────────────
 router.post('/:id/obrigacoes',                   requireRole(['admin','gestor']), UnidadeController.criarObrigacao);

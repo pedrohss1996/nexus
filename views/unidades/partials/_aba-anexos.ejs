@@ -1,0 +1,48 @@
+<%# Bloco compartilhado pela página do estabelecimento e pela da emenda.
+    Variáveis: baseUrl (ex.: /unidades/1 ou /unidades/1/emendas/7), abaAtiva, user e os dados da aba. %>
+  <!-- ═══════════════════ ABA: ANEXOS ═══════════════════════════════════ -->
+  <div id="tab-anexos" class="tab-panel <%= abaAtiva === 'anexos' ? 'active' : '' %>">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="font-semibold text-ink">Anexos</h2>
+      <% if (user && (user.perfil === 'admin' || user.perfil === 'gestor')) { %>
+      <button type="button" data-abrir-modal="modal-anexo" class="btn-primary flex items-center gap-1.5">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"/></svg>
+        Novo Anexo
+      </button>
+      <% } %>
+    </div>
+
+    <% if (anexos.length === 0) { %>
+    <div class="card text-center py-12 text-muted">Nenhum anexo cadastrado.</div>
+    <% } else { %>
+    <div class="card">
+      <% anexos.forEach(function(a) { %>
+      <div class="item-row">
+        <div class="flex-shrink-0 w-10 h-10 rounded-lg bg-primary-50 dark:bg-primary-950 flex items-center justify-center">
+          <svg class="w-5 h-5 text-primary-600 dark:text-primary-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+        </div>
+        <div class="flex-1 min-w-0">
+          <p class="font-medium text-ink text-sm"><%= a.nome %></p>
+          <p class="text-xs text-muted mt-0.5">
+            <%= a.tipo_arquivo || '' %> <% if (a.tamanho_kb) { %> · <%= a.tamanho_kb %> KB<% } %>
+            · <span><%= new Date(a.criado_em).toLocaleDateString('pt-BR') %></span>
+            <% if (a.criado_por_nome) { %> · <%= a.criado_por_nome %><% } %>
+          </p>
+          <% if (a.descricao) { %><p class="text-xs text-muted mt-0.5 line-clamp-1"><%= a.descricao %></p><% } %>
+        </div>
+        <div class="flex items-center gap-1">
+          <a href="<%= a.arquivo_url %>" target="_blank" class="p-1.5 rounded hover:bg-active text-muted hover:text-primary-600 dark:hover:text-primary-300" title="Baixar" aria-label="Baixar">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+          </a>
+          <% if (user && (user.perfil === 'admin' || user.perfil === 'gestor')) { %>
+          <button type="button" data-acao="excluirAnexo" data-id="<%= a.id %>" class="p-1.5 rounded hover:bg-red-50 dark:hover:bg-red-900/20 text-muted hover:text-red-500" title="Excluir" aria-label="Excluir">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+          </button>
+          <% } %>
+        </div>
+      </div>
+      <% }); %>
+    </div>
+    <% } %>
+  </div>
+

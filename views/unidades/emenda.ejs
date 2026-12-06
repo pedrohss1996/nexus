@@ -1,0 +1,212 @@
+<%- include('../partials/header', { title: title, user: typeof user !== 'undefined' ? user : null }) %>
+<%
+  // Endereço base dos itens desta emenda (os blocos compartilhados usam baseUrl)
+  var baseUrl = '/unidades/' + unidade.id + '/emendas/' + emenda.id;
+  var cod = codigoEmenda(emenda.sequencial);
+  var podeEditar = user && (user.perfil === 'admin' || user.perfil === 'gestor');
+  var brl = function (v) { return (parseFloat(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); };
+  var pad = function (n) { return String(n).padStart(2, '0'); };
+  var dataBR = function (d) {
+    if (!d) return '—';
+    if (d instanceof Date) return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear();
+    var p = String(d).slice(0, 10).split('-'); return p[2] + '/' + p[1] + '/' + p[0];
+  };
+  var valorEmenda = emenda.valor !== null && emenda.valor !== undefined ? parseFloat(emenda.valor) : null;
+  var totalCC = centrosCusto.reduce(function (s, c) { return s + (parseFloat(c.valor_total) || 0); }, 0);
+  var totalContratos = contratos.reduce(function (s, c) { return s + (parseFloat(c.valor_total) || 0); }, 0);
+  var saldo = valorEmenda !== null ? valorEmenda - totalCC : null;
+  var situacaoCls = { indicada: 'pill-neutral', empenhada: 'pill-info', paga: 'pill-info', em_execucao: 'pill-warn', executada: 'pill-ok', cancelada: 'pill-bad' };
+%>
+<%- include('partials/_estilos') %>
+
+<div class="dash">
+  <nav class="mb-3 text-sm text-muted" aria-label="Trilha">
+    <a href="/unidades" class="hover:text-ink">Unidades</a>
+    <span class="mx-1.5">/</span>
+    <a href="/unidades/<%= unidade.id %>?aba=emendas" class="hover:text-ink"><%= unidade.nome %></a>
+    <span class="mx-1.5">/</span>
+    <span class="text-ink"><%= cod %></span>
+  </nav>
+
+  <!-- Cabeçalho da emenda -->
+  <div class="panel p-5 mb-5">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="text-xl font-bold text-ink">Emenda <%= cod %></h1>
+          <span class="pill <%= emenda.tipo === 'federal' ? 'pill-info' : (emenda.tipo === 'estadual' ? 'pill-ok' : 'pill-neutral') %>"><%= tiposEmenda[emenda.tipo] %></span>
+          <span class="pill <%= situacaoCls[emenda.situacao] || 'pill-neutral' %>"><%= situacoesEmenda[emenda.situacao] || emenda.situacao %></span>
+        </div>
+        <p class="mt-1 text-sm text-muted">
+          Nº <span class="text-ink num"><%= emenda.numero_emenda %></span> · <span class="text-ink"><%= emenda.parlamentar %></span>
+          <% if (emenda.ano) { %> · <%= emenda.ano %><% } %> · <%= unidade.nome %>
+        </p>
+      </div>
+      <% if (podeEditar) { %>
+      <button type="button" data-abrir-modal="modal-emenda" class="btn-secondary flex items-center gap-1.5">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+        Editar emenda
+      </button>
+      <% } %>
+    </div>
+
+    <!-- Valores: a emenda, o que já foi distribuído em centros de custo e os contratos que ela financia -->
+    <div class="dash-kpis mt-4">
+      <div class="dash-kpi">
+        <span class="dash-kpi-label">Valor da emenda</span>
+        <span class="dash-kpi-value"><%= valorEmenda !== null ? brl(valorEmenda) : '—' %></span>
+      </div>
+      <div class="dash-kpi">
+        <span class="dash-kpi-label">Em centros de custo</span>
+        <span class="dash-kpi-value"><%= brl(totalCC) %></span>
+      </div>
+      <div class="dash-kpi">
+        <span class="dash-kpi-label">Saldo a distribuir</span>
+        <span class="dash-kpi-value <%= saldo !== null && saldo < 0 ? 'text-negative' : '' %>"><%= saldo !== null ? brl(saldo) : '—' %></span>
+      </div>
+      <div class="dash-kpi">
+        <span class="dash-kpi-label">Contratos vinculados</span>
+        <span class="dash-kpi-value"><%= contratos.length %></span>
+      </div>
+    </div>
+    <% if (saldo !== null && saldo < 0) { %>
+      <p class="alerta alerta-aviso mt-3">Os centros de custo somam mais que o valor da emenda (<%= brl(-saldo) %> acima).</p>
+    <% } %>
+  </div>
+
+  <!-- Mensagens -->
+  <% if (erro) { %>
+  <% var erroMsgs = {
+      cc_nome_obrigatorio: 'Nome do centro de custo é obrigatório.',
+      meta_titulo_obrigatorio: 'Título da meta é obrigatório.',
+      obrig_titulo_obrigatorio: 'Título da obrigação é obrigatório.',
+      anexo_arquivo_obrigatorio: 'Selecione um arquivo para upload.',
+      aditivo_titulo_obrigatorio: 'Título do aditivo é obrigatório.'
+    }; %>
+  <div class="alerta alerta-erro mb-4" role="alert"><%= (erro === 'emenda' && mensagem) ? mensagem : (erroMsgs[erro] || 'Ocorreu um erro.') %></div>
+  <% } %>
+  <% if (sucesso) { %>
+  <div class="alerta alerta-ok mb-4" role="status"><%= mensagem || 'Operação realizada com sucesso.' %></div>
+  <% } %>
+
+  <!-- Abas -->
+  <div class="border-b border-line mb-5 overflow-x-auto">
+    <nav class="flex gap-0 min-w-max" id="tab-nav">
+      <% [
+        { id: 'geral', label: 'Visão geral' },
+        { id: 'centros-custo', label: 'Centros de custo' + (centrosCusto.length ? ' (' + centrosCusto.length + ')' : '') },
+        { id: 'metas', label: 'Metas' + (metas.length ? ' (' + metas.length + ')' : '') },
+        { id: 'obrigacoes', label: 'Obrigações' + (obrigacoes.length ? ' (' + obrigacoes.length + ')' : '') },
+        { id: 'anexos', label: 'Anexos' + (anexos.length ? ' (' + anexos.length + ')' : '') },
+        { id: 'aditivos', label: 'Aditivos' + (aditivos.length ? ' (' + aditivos.length + ')' : '') },
+        { id: 'historico', label: 'Histórico' }
+      ].forEach(function (a) { %>
+      <button type="button" class="tab-btn px-4 py-3 text-sm text-muted hover:text-ink whitespace-nowrap <%= abaAtiva === a.id ? 'active' : '' %>" data-tab="<%= a.id %>"><%= a.label %></button>
+      <% }); %>
+    </nav>
+  </div>
+
+  <!-- Visão geral -->
+  <div id="tab-geral" class="tab-panel <%= abaAtiva === 'geral' ? 'active' : '' %>">
+    <div class="grid items-start gap-4 lg:grid-cols-2">
+      <section class="panel p-5">
+        <h2 class="font-semibold text-ink mb-3">Dados da emenda</h2>
+        <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+          <div><dt class="text-muted">Sequência</dt><dd class="text-ink font-medium num"><%= cod %></dd></div>
+          <div><dt class="text-muted">Número</dt><dd class="text-ink num"><%= emenda.numero_emenda %></dd></div>
+          <div><dt class="text-muted">Tipo</dt><dd class="text-ink"><%= tiposEmenda[emenda.tipo] %></dd></div>
+          <div><dt class="text-muted">Ano</dt><dd class="text-ink"><%= emenda.ano || '—' %></dd></div>
+          <div class="col-span-2"><dt class="text-muted">Parlamentar</dt><dd class="text-ink"><%= emenda.parlamentar %></dd></div>
+          <div><dt class="text-muted">Vigência</dt><dd class="text-ink"><%= dataBR(emenda.vigencia_inicio) %> a <%= dataBR(emenda.vigencia_fim) %></dd></div>
+          <div><dt class="text-muted">Situação</dt><dd class="text-ink"><%= situacoesEmenda[emenda.situacao] || emenda.situacao %></dd></div>
+          <div class="col-span-2"><dt class="text-muted">Descrição</dt><dd class="text-ink whitespace-pre-line"><%= emenda.descricao || '—' %></dd></div>
+        </dl>
+      </section>
+
+      <section class="panel" aria-labelledby="t-contratos">
+        <header class="panel-head">
+          <h2 id="t-contratos" class="panel-title">Contratos financiados</h2>
+          <% if (contratos.length) { %><span class="text-sm text-muted">Total <span class="num text-ink"><%= brl(totalContratos) %></span></span><% } %>
+        </header>
+        <% if (contratos.length === 0) { %>
+          <p class="panel-empty">Nenhum contrato usa esta emenda como fonte do recurso. Indique a emenda ao cadastrar ou editar o contrato.</p>
+        <% } else { %>
+          <ul class="divide-y divide-line">
+            <% contratos.forEach(function (c) { %>
+            <li>
+              <a href="/contratos/<%= c.id %>" class="row-link flex items-center justify-between gap-3 px-5 py-3">
+                <span class="min-w-0">
+                  <span class="block truncate text-sm font-medium text-ink"><span class="num"><%= c.codigo %></span> · <%= c.nome %></span>
+                  <span class="block text-[13px] text-muted"><%= c.status %><% if (c.data_inicio || c.data_termino) { %> · <%= dataBR(c.data_inicio) %> a <%= dataBR(c.data_termino) %><% } %></span>
+                </span>
+                <span class="shrink-0 text-sm num text-ink"><%= c.valor_total !== null ? brl(c.valor_total) : '—' %></span>
+              </a>
+            </li>
+            <% }); %>
+          </ul>
+        <% } %>
+      </section>
+    </div>
+  </div>
+
+  <%- include('partials/_aba-centros-custo', { baseUrl: baseUrl }) %>
+
+  <%- include('partials/_aba-metas', { baseUrl: baseUrl }) %>
+
+  <%- include('partials/_aba-obrigacoes', { baseUrl: baseUrl }) %>
+
+  <%- include('partials/_aba-anexos', { baseUrl: baseUrl }) %>
+
+  <%- include('partials/_aba-aditivos', { baseUrl: baseUrl }) %>
+
+  <!-- Histórico da emenda -->
+  <div id="tab-historico" class="tab-panel <%= abaAtiva === 'historico' ? 'active' : '' %>">
+    <h2 class="font-semibold text-ink mb-4">Histórico da emenda</h2>
+    <% if (historico.length === 0) { %>
+    <div class="card text-center py-12 text-muted">Nenhuma atividade registrada.</div>
+    <% } else { %>
+    <div class="card">
+      <% historico.forEach(function (h, i) { %>
+      <div class="timeline-item <%= i < historico.length - 1 ? 'timeline-line' : '' %>">
+        <div class="timeline-dot bg-primary-500"></div>
+        <div class="flex-1 pb-2">
+          <p class="text-sm text-ink"><%= h.descricao %></p>
+          <p class="text-xs text-muted mt-0.5">
+            <% if (h.usuario_nome) { %><span class="font-medium"><%= h.usuario_nome %></span> · <% } %>
+            <%= new Date(h.criado_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) %>
+          </p>
+        </div>
+      </div>
+      <% }); %>
+    </div>
+    <% } %>
+  </div>
+</div>
+
+<!-- Modais dos itens (centro de custo, meta, obrigação, anexo, aditivo) -->
+<%- include('partials/_modais-itens', { baseUrl: baseUrl }) %>
+
+<% if (podeEditar) { %>
+<!-- Modal: editar a emenda -->
+<div id="modal-emenda" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-emenda-titulo">
+  <div class="modal-box p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 id="modal-emenda-titulo" class="font-semibold text-ink">Editar emenda <%= cod %></h3>
+      <button type="button" data-fechar-modal="modal-emenda" class="text-muted hover:text-ink" aria-label="Fechar">✕</button>
+    </div>
+    <form action="<%= baseUrl %>" method="POST" class="space-y-3">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="voltar" value="emenda">
+      <%- include('partials/_form-emenda-campos', { ef: emenda }) %>
+      <div class="flex gap-2 pt-2">
+        <button type="submit" class="btn-primary flex-1">Salvar</button>
+        <button type="button" data-fechar-modal="modal-emenda" class="btn-secondary flex-1">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+<% } %>
+
+<%- include('partials/_script-itens', { baseUrl: baseUrl }) %>
+
+<%- include('../partials/footer') %>

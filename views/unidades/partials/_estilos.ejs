@@ -1,0 +1,22 @@
+<style>
+  /* Estilos locais da tela de unidade; cores vêm dos tokens do tema */
+  .tab-btn { transition: color .15s, border-color .15s; border-bottom: 2px solid transparent; }
+  .tab-btn.active { border-bottom-color: #2860AB; color: rgb(var(--ink)); font-weight: 600; }
+  .dark .tab-btn.active { border-bottom-color: #8fa9e9; }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+  .progress-bar-track { background: rgb(var(--active)); border-radius: 9999px; height: 6px; overflow: hidden; }
+  .progress-bar-fill  { height: 100%; border-radius: 9999px; transition: width .3s; }
+  .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 60; align-items: center; justify-content: center; padding: 1rem; }
+  .modal-overlay.open { display: flex; }
+  .modal-box { background: rgb(var(--surface)); color: rgb(var(--ink)); border: 1px solid rgb(var(--line)); border-radius: 12px; width: 100%; max-width: 540px; max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+  .form-input { width: 100%; border: 1px solid rgb(var(--line)); background: rgb(var(--surface)); color: rgb(var(--ink)); border-radius: 8px; padding: 8px 12px; font-size: 14px; outline: none; transition: border-color .15s; }
+  .form-input:focus { border-color: #2860AB; box-shadow: 0 0 0 3px rgba(40,96,171,.15); }
+  .form-label { display: block; font-size: 13px; font-weight: 500; color: rgb(var(--muted)); margin-bottom: 4px; }
+  .item-row { display: flex; align-items: flex-start; gap: 12px; padding: 14px 0; border-bottom: 1px solid rgb(var(--line)); }
+  .item-row:last-child { border-bottom: none; }
+  .timeline-item { display: flex; gap: 12px; padding: 10px 0; }
+  .timeline-dot  { flex-shrink: 0; width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; }
+  .timeline-line { position: relative; }
+  .timeline-line::before { content: ''; position: absolute; left: 4px; top: 15px; bottom: -10px; width: 2px; background: rgb(var(--line)); }
+</style>

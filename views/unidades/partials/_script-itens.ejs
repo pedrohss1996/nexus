@@ -1,0 +1,74 @@
+<script>
+// Endereço base dos itens: a unidade ou a emenda
+var BASE_URL = '<%= baseUrl %>';
+// ── Abas ─────────────────────────────────────────────────────────────────────
+(function() {
+  var abaAtiva = '<%= abaAtiva %>';
+  document.querySelectorAll('.tab-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var tab = btn.dataset.tab;
+      document.querySelectorAll('.tab-btn').forEach(function(b) { b.classList.remove('active'); });
+      document.querySelectorAll('.tab-panel').forEach(function(p) { p.classList.remove('active'); });
+      btn.classList.add('active');
+      document.getElementById('tab-' + tab).classList.add('active');
+      // Atualizar URL sem recarregar
+      var url = new URL(window.location.href);
+      url.searchParams.set('aba', tab);
+      window.history.replaceState(null, '', url.toString());
+    });
+  });
+})();
+
+// ── Modais ────────────────────────────────────────────────────────────────────
+function abrirModal(id) { document.getElementById(id).classList.add('open'); }
+function fecharModal(id) { document.getElementById(id).classList.remove('open'); }
+// Ligação por data-atributos: a CSP (script-src-attr 'none') bloqueia onclick inline
+document.addEventListener('click', function (e) {
+  var abrir = e.target.closest('[data-abrir-modal]');
+  if (abrir) return abrirModal(abrir.getAttribute('data-abrir-modal'));
+  var fechar = e.target.closest('[data-fechar-modal]');
+  if (fechar) return fecharModal(fechar.getAttribute('data-fechar-modal'));
+  var acao = e.target.closest('[data-acao]');
+  if (acao && typeof window[acao.getAttribute('data-acao')] === 'function') {
+    window[acao.getAttribute('data-acao')](acao.getAttribute('data-id'));
+  }
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('.modal-overlay.open').forEach(function (m) { m.classList.remove('open'); });
+});
+document.querySelectorAll('.modal-overlay').forEach(function(m) {
+  m.addEventListener('click', function(e) { if (e.target === m) m.classList.remove('open'); });
+});
+
+// ── Exclusões ─────────────────────────────────────────────────────────────────
+function excluirCC(id) {
+  if (!confirm('Remover este centro de custo da unidade?')) return;
+  fetch(BASE_URL + '/centros-custo/' + id, { method: 'DELETE', headers: {'Content-Type':'application/json'} })
+    .then(function(r) { return r.json(); })
+    .then(function(d) { if (d.success) location.reload(); else alert(d.message || 'Erro'); });
+}
+function excluirMeta(id) {
+  if (!confirm('Excluir esta meta?')) return;
+  fetch(BASE_URL + '/metas/' + id, { method: 'DELETE', headers: {'Content-Type':'application/json'} })
+    .then(function(r) { return r.json(); })
+    .then(function(d) { if (d.success) location.reload(); else alert(d.message || 'Erro'); });
+}
+function excluirObrigacao(id) {
+  if (!confirm('Excluir esta obrigação?')) return;
+  fetch(BASE_URL + '/obrigacoes/' + id, { method: 'DELETE', headers: {'Content-Type':'application/json'} })
+    .then(function(r) { return r.json(); })
+    .then(function(d) { if (d.success) location.reload(); else alert(d.message || 'Erro'); });
+}
+function excluirAnexo(id) {
+  if (!confirm('Excluir este anexo?')) return;
+  fetch(BASE_URL + '/anexos/' + id, { method: 'DELETE', headers: {'Content-Type':'application/json'} })
+    .then(function(r) { return r.json(); })
+    .then(function(d) { if (d.success) location.reload(); else alert(d.message || 'Erro'); });
+}
+function excluirAditivo(id) {
+  if (!confirm('Excluir este aditivo?')) return;
+  fetch(BASE_URL + '/aditivos/' + id, { method: 'DELETE', headers: {'Content-Type':'application/json'} })
+    .then(function(r) { return r.json(); })
+    .then(function(d) { if (d.success) location.reload(); else alert(d.message || 'Erro'); });
+}
+</script>

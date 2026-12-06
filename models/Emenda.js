@@ -10,7 +10,32 @@ const TIPOS = {
   federal: 'Federal'
 };
 
+const SITUACOES = {
+  indicada: 'Indicada',
+  empenhada: 'Empenhada',
+  paga: 'Paga',
+  em_execucao: 'Em execução',
+  executada: 'Executada',
+  cancelada: 'Cancelada'
+};
+
 class ErroEmenda extends Error {}
+
+// Valor em reais vindo do formulário: aceita '1.234,56', '1234,56' e '1234.56'
+function lerValor(bruto) {
+  const t = String(bruto == null ? '' : bruto).trim().replace(/^R\$\s*/i, '');
+  if (!t) return null;
+  const normal = t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t;
+  if (!/^\d+(\.\d{1,2})?$/.test(normal)) throw new ErroEmenda('Valor inválido. Use, por exemplo, 150.000,00.');
+  return normal;
+}
+
+function lerData(bruto, rotulo) {
+  const t = String(bruto || '').trim();
+  if (!t) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(t) || isNaN(new Date(t + 'T00:00:00').getTime())) throw new ErroEmenda(rotulo + ' inválida.');
+  return t;
+}
 
 // EMD-000001 a partir do sequencial
 function codigo(sequencial) {
@@ -31,7 +56,23 @@ function validar(dados) {
   if (parlamentar.length > 255) throw new ErroEmenda('O nome do parlamentar pode ter no máximo 255 caracteres.');
   if (!TIPOS[tipo]) throw new ErroEmenda('Escolha o tipo da emenda: municipal, estadual ou federal.');
 
-  return { numero_emenda: numero, parlamentar, tipo, descricao: descricao || null };
+  const valor = lerValor(dados.valor);
+  const anoTxt = String(dados.ano || '').trim();
+  let ano = null;
+  if (anoTxt) {
+    ano = parseInt(anoTxt, 10);
+    if (!/^\d{4}$/.test(anoTxt) || ano < 1990 || ano > 2100) throw new ErroEmenda('Ano inválido.');
+  }
+  const vigencia_inicio = lerData(dados.vigencia_inicio, 'Data de início da vigência');
+  const vigencia_fim = lerData(dados.vigencia_fim, 'Data de fim da vigência');
+  if (vigencia_inicio && vigencia_fim && vigencia_fim < vigencia_inicio) {
+    throw new ErroEmenda('O fim da vigência não pode ser antes do início.');
+  }
+  const situacao = String(dados.situacao || 'indicada').trim().toLowerCase();
+  if (!SITUACOES[situacao]) throw new ErroEmenda('Situação inválida.');
+
+  return { numero_emenda: numero, parlamentar, tipo, descricao: descricao || null,
+    valor, ano, vigencia_inicio, vigencia_fim, situacao };
 }
 
 // Emenda ativa com o mesmo número e tipo, se houver (para avisar em qual
@@ -59,7 +100,8 @@ function mensagemDuplicada(dup, numero, tipo) {
 async function listarPorUnidade(unidadeId) {
   const r = await query(
     `SELECT e.*, u.nome AS criado_por_nome,
-            (SELECT COUNT(*)::int FROM contratos c WHERE c.emenda_id = e.id) AS total_contratos
+            (SELECT COUNT(*)::int FROM contratos c WHERE c.emenda_id = e.id) AS total_contratos,
+            (SELECT COALESCE(SUM(cc.valor_total), 0) FROM centros_custo cc WHERE cc.emenda_id = e.id AND cc.ativo) AS total_centros_custo
        FROM emendas_parlamentares e
        LEFT JOIN usuarios u ON u.id = e.criado_por
       WHERE e.unidade_id = $1 AND e.ativo = true
@@ -83,9 +125,10 @@ async function criar(unidadeId, dados, usuarioId) {
   if (dup) throw new ErroEmenda(mensagemDuplicada(dup, v.numero_emenda, v.tipo));
   try {
     const r = await query(
-      `INSERT INTO emendas_parlamentares (unidade_id, numero_emenda, descricao, parlamentar, tipo, criado_por)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-      [unidadeId, v.numero_emenda, v.descricao, v.parlamentar, v.tipo, usuarioId]
+      `INSERT INTO emendas_parlamentares
+         (unidade_id, numero_emenda, descricao, parlamentar, tipo, valor, ano, vigencia_inicio, vigencia_fim, situacao, criado_por)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
+      [unidadeId, v.numero_emenda, v.descricao, v.parlamentar, v.tipo, v.valor, v.ano, v.vigencia_inicio, v.vigencia_fim, v.situacao, usuarioId]
     );
     return r.rows[0];
   } catch (e) {
@@ -102,10 +145,12 @@ async function atualizar(id, unidadeId, dados) {
   try {
     const r = await query(
       `UPDATE emendas_parlamentares
-          SET numero_emenda = $1, descricao = $2, parlamentar = $3, tipo = $4, atualizado_em = NOW()
+          SET numero_emenda = $1, descricao = $2, parlamentar = $3, tipo = $4,
+              valor = $7, ano = $8, vigencia_inicio = $9, vigencia_fim = $10, situacao = $11,
+              atualizado_em = NOW()
         WHERE id = $5 AND unidade_id = $6 AND ativo = true
         RETURNING *`,
-      [v.numero_emenda, v.descricao, v.parlamentar, v.tipo, id, unidadeId]
+      [v.numero_emenda, v.descricao, v.parlamentar, v.tipo, id, unidadeId, v.valor, v.ano, v.vigencia_inicio, v.vigencia_fim, v.situacao]
     );
     return r.rows[0] || null;
   } catch (e) {
@@ -155,8 +200,21 @@ async function validarParaContrato(emendaId, unidadeId, emendaAtualId = null) {
   return id;
 }
 
+// Contratos que usam a emenda como fonte do recurso
+async function contratosDaEmenda(id) {
+  const r = await query(
+    `SELECT id, codigo, nome, status, valor_total, data_inicio, data_termino
+       FROM contratos WHERE emenda_id = $1 ORDER BY codigo`,
+    [id]
+  );
+  return r.rows;
+}
+
 module.exports = {
   TIPOS,
+  SITUACOES,
+  lerValor,
+  contratosDaEmenda,
   ErroEmenda,
   codigo,
   validar,

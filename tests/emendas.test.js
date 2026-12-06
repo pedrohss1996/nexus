@@ -17,9 +17,30 @@ describe('código da sequência', () => {
 describe('validação', () => {
   const base = { numero_emenda: ' 202512340001 ', parlamentar: ' Fulana de Tal ', tipo: 'Federal', descricao: ' ' };
 
-  test('normaliza espaços, tipo e descrição vazia', () => {
+  test('normaliza espaços, tipo e descrição vazia; campos opcionais vazios', () => {
     const v = Emenda.validar(base);
-    assert.deepStrictEqual(v, { numero_emenda: '202512340001', parlamentar: 'Fulana de Tal', tipo: 'federal', descricao: null });
+    assert.deepStrictEqual(v, {
+      numero_emenda: '202512340001', parlamentar: 'Fulana de Tal', tipo: 'federal', descricao: null,
+      valor: null, ano: null, vigencia_inicio: null, vigencia_fim: null, situacao: 'indicada'
+    });
+  });
+
+  test('valor aceita formato brasileiro e com ponto decimal', () => {
+    assert.strictEqual(Emenda.lerValor('R$ 1.234.567,89'), '1234567.89');
+    assert.strictEqual(Emenda.lerValor('150000'), '150000');
+    assert.strictEqual(Emenda.lerValor('150000.5'), '150000.5');
+    assert.throws(() => Emenda.lerValor('dez mil'), /Valor inválido/);
+    assert.throws(() => Emenda.lerValor('-10'), /Valor inválido/);
+  });
+
+  test('ano, vigência e situação', () => {
+    const v = Emenda.validar({ ...base, ano: '2025', vigencia_inicio: '2025-02-01', vigencia_fim: '2025-12-31', situacao: 'Empenhada' });
+    assert.strictEqual(v.ano, 2025);
+    assert.strictEqual(v.situacao, 'empenhada');
+    assert.throws(() => Emenda.validar({ ...base, ano: '25' }), /Ano inválido/);
+    assert.throws(() => Emenda.validar({ ...base, vigencia_inicio: '2025-06-01', vigencia_fim: '2025-01-01' }), /fim da vigência/);
+    assert.throws(() => Emenda.validar({ ...base, vigencia_inicio: '01/06/2025' }), /início da vigência inválida/);
+    assert.throws(() => Emenda.validar({ ...base, situacao: 'arquivada' }), /Situação inválida/);
   });
 
   test('aceita os três tipos', () => {

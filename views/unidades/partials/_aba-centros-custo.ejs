@@ -1,0 +1,63 @@
+<%# Bloco compartilhado pela página do estabelecimento e pela da emenda.
+    Variáveis: baseUrl (ex.: /unidades/1 ou /unidades/1/emendas/7), abaAtiva, user e os dados da aba. %>
+  <!-- ═══════════════════ ABA: CENTROS DE CUSTO ══════════════════════════ -->
+  <div id="tab-centros-custo" class="tab-panel <%= abaAtiva === 'centros-custo' ? 'active' : '' %>">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="font-semibold text-ink">Centros de Custo</h2>
+      <% if (user && (user.perfil === 'admin' || user.perfil === 'gestor')) { %>
+      <button type="button" data-abrir-modal="modal-cc" class="btn-primary flex items-center gap-1.5">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+        Novo Centro de Custo
+      </button>
+      <% } %>
+    </div>
+
+    <% if (centrosCusto.length === 0) { %>
+    <div class="card text-center py-12 text-muted">
+      <svg class="w-10 h-10 mx-auto mb-2 opacity-40" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 11h.01M12 11h.01M15 11h.01M4 19h16a2 2 0 002-2V7a2 2 0 00-2-2H4a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+      Nenhum centro de custo cadastrado.
+    </div>
+    <% } else { %>
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <% centrosCusto.forEach(function(cc) {
+        const utilizado = parseFloat(cc.valor_utilizado || 0);
+        const total     = parseFloat(cc.valor_total || 0);
+        const pct       = total > 0 ? Math.min(100, Math.round(utilizado / total * 100)) : 0;
+        const cor       = pct >= 90 ? '#ef4444' : pct >= 70 ? '#f59e0b' : '#22c55e';
+      %>
+      <div class="card">
+        <div class="flex items-start justify-between mb-2">
+          <div>
+            <p class="font-semibold text-ink text-sm"><%= cc.nome %></p>
+            <% if (cc.codigo) { %><p class="text-xs text-muted font-mono">Cód: <%= cc.codigo %></p><% } %>
+          </div>
+          <div class="flex items-center gap-1">
+            <a href="/centros-custo/<%= cc.id %>/editar" class="p-1.5 rounded hover:bg-active text-muted hover:text-primary-600 dark:hover:text-primary-300 transition-colors" title="Editar" aria-label="Editar">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+            </a>
+            <% if (user && (user.perfil === 'admin' || user.perfil === 'gestor')) { %>
+            <button type="button" data-acao="excluirCC" data-id="<%= cc.id %>" class="p-1.5 rounded hover:bg-red-50 dark:hover:bg-red-900/20 text-muted hover:text-red-500 transition-colors" title="Remover" aria-label="Remover">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+            </button>
+            <% } %>
+          </div>
+        </div>
+        <span class="pill mb-2 <%= cc.tipo === 'operacional' ? 'pill-info' : cc.tipo === 'investimento' ? 'pill-neutral' : 'pill-neutral' %>"><%= cc.tipo || 'operacional' %></span>
+        <% if (total > 0) { %>
+        <div class="mt-2">
+          <div class="flex justify-between text-xs text-muted mb-1">
+            <span>R$ <%= Number(utilizado).toLocaleString('pt-BR',{minimumFractionDigits:2}) %></span>
+            <span><%= pct %>%</span>
+            <span>R$ <%= Number(total).toLocaleString('pt-BR',{minimumFractionDigits:2}) %></span>
+          </div>
+          <div class="progress-bar-track">
+            <div class="progress-bar-fill" style="width:<%= pct %>%; background:<%= cor %>;"></div>
+          </div>
+        </div>
+        <% } %>
+      </div>
+      <% }); %>
+    </div>
+    <% } %>
+  </div>
+

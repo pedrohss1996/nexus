@@ -1,0 +1,64 @@
+<%# Bloco compartilhado pela página do estabelecimento e pela da emenda.
+    Variáveis: baseUrl (ex.: /unidades/1 ou /unidades/1/emendas/7), abaAtiva, user e os dados da aba. %>
+  <!-- ═══════════════════ ABA: METAS ════════════════════════════════════ -->
+  <div id="tab-metas" class="tab-panel <%= abaAtiva === 'metas' ? 'active' : '' %>">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="font-semibold text-ink">Metas</h2>
+      <% if (user && (user.perfil === 'admin' || user.perfil === 'gestor')) { %>
+      <button type="button" data-abrir-modal="modal-meta" class="btn-primary flex items-center gap-1.5">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+        Nova Meta
+      </button>
+      <% } %>
+    </div>
+
+    <% if (metas.length === 0) { %>
+    <div class="card text-center py-12 text-muted">Nenhuma meta cadastrada.</div>
+    <% } else { %>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <% metas.forEach(function(m) {
+        const vAtual = parseFloat(m.valor_atual || 0);
+        const vMeta  = parseFloat(m.valor_meta || 0);
+        const pct    = vMeta > 0 ? Math.min(100, Math.round(vAtual / vMeta * 100)) : 0;
+        const statusCor = {atingida:'pill-ok', em_andamento:'pill-info', pendente:'pill-warn', nao_atingida:'pill-bad', cancelada:'pill-neutral'};
+        const statusLabel = {atingida:'Atingida', em_andamento:'Em andamento', pendente:'Pendente', nao_atingida:'Não atingida', cancelada:'Cancelada'};
+      %>
+      <div class="card">
+        <div class="flex items-start justify-between mb-1">
+          <p class="font-semibold text-ink text-sm"><%= m.titulo %></p>
+          <div class="flex items-center gap-1 ml-2 flex-shrink-0">
+            <span class="pill <%= statusCor[m.status] || 'pill-neutral' %>"><%= statusLabel[m.status] || m.status %></span>
+            <% if (user && (user.perfil === 'admin' || user.perfil === 'gestor')) { %>
+            <button type="button" data-acao="excluirMeta" data-id="<%= m.id %>" class="p-1 rounded hover:bg-red-50 dark:hover:bg-red-900/20 text-muted hover:text-red-500" title="Excluir" aria-label="Excluir">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+            <% } %>
+          </div>
+        </div>
+        <% if (m.indicador) { %><p class="text-xs text-muted mb-2">Indicador: <%= m.indicador %></p><% } %>
+        <% if (vMeta > 0) { %>
+        <div class="my-2">
+          <div class="flex justify-between text-xs text-muted mb-1">
+            <span><%= vAtual %> <%= m.unidade_medida || '' %></span>
+            <span><%= pct %>%</span>
+            <span><%= vMeta %> <%= m.unidade_medida || '' %></span>
+          </div>
+          <div class="progress-bar-track">
+            <div class="progress-bar-fill" style="width:<%= pct %>%; background:<%= pct >= 100 ? '#22c55e' : pct >= 60 ? '#3b82f6' : '#f59e0b' %>;"></div>
+          </div>
+        </div>
+        <% } %>
+        <% if (m.data_inicio || m.data_fim) { %>
+        <p class="text-xs text-muted mt-1">
+          <% if (m.data_inicio) { %><%= new Date(m.data_inicio).toLocaleDateString('pt-BR') %><% } %>
+          <% if (m.data_inicio && m.data_fim) { %> → <% } %>
+          <% if (m.data_fim) { %><%= new Date(m.data_fim).toLocaleDateString('pt-BR') %><% } %>
+        </p>
+        <% } %>
+        <% if (m.descricao) { %><p class="text-xs text-muted mt-1 line-clamp-2"><%= m.descricao %></p><% } %>
+      </div>
+      <% }); %>
+    </div>
+    <% } %>
+  </div>
+

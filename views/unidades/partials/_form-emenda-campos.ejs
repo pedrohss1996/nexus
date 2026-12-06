@@ -1,0 +1,68 @@
+<%#
+  Campos do formulário de emenda (usado no modal da aba Emendas do
+  estabelecimento e na página da emenda).
+  Variáveis: ef (valores atuais, ou {} para nova), tiposEmenda, situacoesEmenda.
+%>
+<%
+  var _ef = (typeof ef !== 'undefined' && ef) ? ef : {};
+  var _pad = function (n) { return String(n).padStart(2, '0'); };
+  // DATE do Postgres chega como Date à meia-noite local: monta AAAA-MM-DD sem converter fuso
+  var _data = function (d) {
+    if (!d) return '';
+    if (d instanceof Date) return d.getFullYear() + '-' + _pad(d.getMonth() + 1) + '-' + _pad(d.getDate());
+    return String(d).slice(0, 10);
+  };
+  var _valor = (_ef.valor !== null && _ef.valor !== undefined && _ef.valor !== '')
+    ? Number(_ef.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+%>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+  <div>
+    <label for="emenda-numero" class="form-label">Número da emenda <span class="text-red-500">*</span></label>
+    <input type="text" id="emenda-numero" name="numero_emenda" class="form-input" required maxlength="60" placeholder="Ex.: 202512340001" value="<%= _ef.numero_emenda || '' %>">
+  </div>
+  <div>
+    <label for="emenda-tipo" class="form-label">Tipo de emenda <span class="text-red-500">*</span></label>
+    <select id="emenda-tipo" name="tipo" class="form-input" required>
+      <option value="">Selecione…</option>
+      <% Object.keys(tiposEmenda).forEach(function (t) { %>
+        <option value="<%= t %>" <%= _ef.tipo === t ? 'selected' : '' %>><%= tiposEmenda[t] %></option>
+      <% }); %>
+    </select>
+  </div>
+</div>
+<div>
+  <label for="emenda-parlamentar" class="form-label">Parlamentar <span class="text-red-500">*</span></label>
+  <input type="text" id="emenda-parlamentar" name="parlamentar" class="form-input" required maxlength="255" placeholder="Nome do deputado, senador ou vereador" value="<%= _ef.parlamentar || '' %>">
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+  <div>
+    <label for="emenda-valor" class="form-label">Valor (R$)</label>
+    <input type="text" id="emenda-valor" name="valor" class="form-input" inputmode="decimal" placeholder="150.000,00" value="<%= _valor %>">
+  </div>
+  <div>
+    <label for="emenda-ano" class="form-label">Ano</label>
+    <input type="number" id="emenda-ano" name="ano" class="form-input" min="1990" max="2100" step="1" placeholder="<%= new Date().getFullYear() %>" value="<%= _ef.ano || '' %>">
+  </div>
+  <div>
+    <label for="emenda-situacao" class="form-label">Situação</label>
+    <select id="emenda-situacao" name="situacao" class="form-input">
+      <% Object.keys(situacoesEmenda).forEach(function (s) { %>
+        <option value="<%= s %>" <%= (_ef.situacao || 'indicada') === s ? 'selected' : '' %>><%= situacoesEmenda[s] %></option>
+      <% }); %>
+    </select>
+  </div>
+</div>
+<div class="grid grid-cols-2 gap-3">
+  <div>
+    <label for="emenda-vig-ini" class="form-label">Vigência — início</label>
+    <input type="date" id="emenda-vig-ini" name="vigencia_inicio" class="form-input" value="<%= _data(_ef.vigencia_inicio) %>">
+  </div>
+  <div>
+    <label for="emenda-vig-fim" class="form-label">Vigência — fim</label>
+    <input type="date" id="emenda-vig-fim" name="vigencia_fim" class="form-input" value="<%= _data(_ef.vigencia_fim) %>">
+  </div>
+</div>
+<div>
+  <label for="emenda-descricao" class="form-label">Descrição</label>
+  <textarea id="emenda-descricao" name="descricao" rows="3" class="form-input" placeholder="Objeto da emenda, finalidade do recurso…"><%= _ef.descricao || '' %></textarea>
+</div>
