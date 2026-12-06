@@ -46,6 +46,11 @@ router.post('/:id/metas',              requireRole(['admin','gestor']), UnidadeC
 router.post('/:id/metas/:metaId',      requireRole(['admin','gestor']), UnidadeController.atualizarMeta);
 router.delete('/:id/metas/:metaId',    requireRole(['admin','gestor']), UnidadeController.excluirMeta);
 
+// ── Emendas parlamentares ─────────────────────────────────────────────────
+router.post('/:id/emendas',                requireRole(['admin','gestor']), UnidadeController.criarEmenda);
+router.post('/:id/emendas/:emendaId',      requireRole(['admin','gestor']), UnidadeController.atualizarEmenda);
+router.delete('/:id/emendas/:emendaId',    requireRole(['admin','gestor']), UnidadeController.excluirEmenda);
+
 // ── Obrigações ────────────────────────────────────────────────────────────
 router.post('/:id/obrigacoes',                   requireRole(['admin','gestor']), UnidadeController.criarObrigacao);
 router.post('/:id/obrigacoes/:obrigacaoId',      requireRole(['admin','gestor']), UnidadeController.atualizarObrigacao);

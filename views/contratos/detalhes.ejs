@@ -106,6 +106,12 @@
           <% if (c.empresa_contratada) { %><span><strong>Empresa:</strong> <%= c.empresa_contratada %></span><% } %>
           <% if (c.responsavel_nome) { %><span><strong>Responsável:</strong> <%= c.responsavel_nome %></span><% } %>
           <% if (c.departamento_responsavel) { %><span><strong>Depto:</strong> <%= c.departamento_responsavel %></span><% } %>
+          <% if (c.emenda_id) { %>
+            <span><strong>Emenda:</strong>
+              <a href="/unidades/<%= c.unidade_id %>?aba=emendas" class="text-primary-600 hover:underline dark:text-primary-300">EMD-<%= String(c.emenda_sequencial || 0).padStart(6, '0') %></a>
+              · nº <%= c.emenda_numero %> · <%= c.emenda_parlamentar %><%= c.emenda_ativa === false ? ' (excluída)' : '' %>
+            </span>
+          <% } %>
         </div>
       </div>
       <!-- Mini cards financeiros -->

@@ -5,6 +5,7 @@ const PlanoContas = require('../models/PlanoContas');
 const { auditLog } = require('../utils/logger');
 const { query } = require('../config/database');
 const acesso = require('../services/acesso');
+const Emenda = require('../models/Emenda');
 const { criarUpload } = require('../utils/upload');
 const path   = require('path');
 const fs     = require('fs');
@@ -94,6 +95,10 @@ class UnidadeController {
         metas = r.rows;
       } catch (_) {}
 
+      // Emendas parlamentares do estabelecimento
+      let emendas = [];
+      try { emendas = await Emenda.listarPorUnidade(id); } catch (_) {}
+
       // Obrigações
       let obrigacoes = [];
       try {
@@ -154,6 +159,10 @@ class UnidadeController {
         estatisticas,
         centrosCusto,
         metas,
+        emendas,
+        tiposEmenda: Emenda.TIPOS,
+        codigoEmenda: Emenda.codigo,
+        mensagem: req.query.msg ? String(req.query.msg).slice(0, 300) : null,
         obrigacoes,
         anexos,
         aditivos,
@@ -383,6 +392,57 @@ class UnidadeController {
   }
 
   // ── Metas ─────────────────────────────────────────────────────────────────
+  // ── Emendas parlamentares ─────────────────────────────────────────────────
+  // O acesso à unidade já foi conferido por router.param('id') em unidadeRoutes.
+  static async criarEmenda(req, res) {
+    const { id } = req.params;
+    const voltar = (q) => res.redirect(`/unidades/${id}?aba=emendas&${q}`);
+    try {
+      const emenda = await Emenda.criar(id, req.body, req.user.id);
+      const cod = Emenda.codigo(emenda.sequencial);
+      await registrarHistorico(id, `Emenda ${cod} (nº ${emenda.numero_emenda}, ${emenda.parlamentar}) cadastrada`, 'emenda', req.user.id,
+        { emenda_id: emenda.id, sequencial: emenda.sequencial });
+      try { auditLog('EMENDA_CRIADA', req.user.id, { unidade_id: id, emenda_id: emenda.id, sequencial: emenda.sequencial }); } catch (_) {}
+      voltar('sucesso=emenda_criada&msg=' + encodeURIComponent(`Emenda ${cod} cadastrada.`));
+    } catch (error) {
+      if (error instanceof Emenda.ErroEmenda) return voltar('erro=emenda&msg=' + encodeURIComponent(error.message));
+      console.error('Erro ao cadastrar emenda:', error);
+      voltar('erro=emenda&msg=' + encodeURIComponent('Não foi possível cadastrar a emenda.'));
+    }
+  }
+
+  static async atualizarEmenda(req, res) {
+    const { id, emendaId } = req.params;
+    const voltar = (q) => res.redirect(`/unidades/${id}?aba=emendas&${q}`);
+    try {
+      const emenda = await Emenda.atualizar(emendaId, id, req.body);
+      if (!emenda) return voltar('erro=emenda&msg=' + encodeURIComponent('Emenda não encontrada.'));
+      const cod = Emenda.codigo(emenda.sequencial);
+      await registrarHistorico(id, `Emenda ${cod} alterada`, 'emenda', req.user.id, { emenda_id: emenda.id });
+      try { auditLog('EMENDA_ALTERADA', req.user.id, { unidade_id: id, emenda_id: emenda.id }); } catch (_) {}
+      voltar('sucesso=emenda_alterada&msg=' + encodeURIComponent(`Emenda ${cod} alterada.`));
+    } catch (error) {
+      if (error instanceof Emenda.ErroEmenda) return voltar('erro=emenda&msg=' + encodeURIComponent(error.message));
+      console.error('Erro ao alterar emenda:', error);
+      voltar('erro=emenda&msg=' + encodeURIComponent('Não foi possível alterar a emenda.'));
+    }
+  }
+
+  static async excluirEmenda(req, res) {
+    const { id, emendaId } = req.params;
+    try {
+      const emenda = await Emenda.desativar(emendaId, id);
+      if (!emenda) return res.status(404).json({ success: false, message: 'Emenda não encontrada.' });
+      const cod = Emenda.codigo(emenda.sequencial);
+      await registrarHistorico(id, `Emenda ${cod} (nº ${emenda.numero_emenda}) excluída`, 'emenda', req.user.id, { emenda_id: emenda.id });
+      try { auditLog('EMENDA_EXCLUIDA', req.user.id, { unidade_id: id, emenda_id: emenda.id }); } catch (_) {}
+      res.json({ success: true });
+    } catch (error) {
+      console.error('Erro ao excluir emenda:', error);
+      res.status(500).json({ success: false, message: 'Não foi possível excluir a emenda.' });
+    }
+  }
+
   static async criarMeta(req, res) {
     try {
       const { id } = req.params;

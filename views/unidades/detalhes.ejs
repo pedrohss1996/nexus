@@ -77,12 +77,12 @@
       anexo_arquivo_obrigatorio: 'Selecione um arquivo para upload.',
       aditivo_titulo_obrigatorio: 'Título do aditivo é obrigatório.',
     }; %>
-    <%= erroMsgs[erro] || 'Ocorreu um erro.' %>
+    <%= (erro === 'emenda' && typeof mensagem !== 'undefined' && mensagem) ? mensagem : (erroMsgs[erro] || 'Ocorreu um erro.') %>
   </div>
   <% } %>
   <% if (sucesso) { %>
   <div class="alerta alerta-ok mb-4" role="status">
-    Operação realizada com sucesso.
+    <%= (String(sucesso).indexOf('emenda_') === 0 && typeof mensagem !== 'undefined' && mensagem) ? mensagem : 'Operação realizada com sucesso.' %>
   </div>
   <% } %>
 
@@ -93,6 +93,7 @@
         {id:'geral',        label:'Visão Geral'},
         {id:'centros-custo',label:'Centros de Custo'},
         {id:'metas',        label:'Metas'},
+        {id:'emendas',      label:'Emendas' + (emendas.length ? ' (' + emendas.length + ')' : '')},
         {id:'obrigacoes',   label:'Obrigações'},
         {id:'anexos',       label:'Anexos'},
         {id:'aditivos',     label:'Aditivos'},
@@ -278,6 +279,71 @@
         <% if (m.descricao) { %><p class="text-xs text-muted mt-1 line-clamp-2"><%= m.descricao %></p><% } %>
       </div>
       <% }); %>
+    </div>
+    <% } %>
+  </div>
+
+  <!-- ═══════════════════ ABA: EMENDAS PARLAMENTARES ═════════════════════ -->
+  <div id="tab-emendas" class="tab-panel <%= abaAtiva === 'emendas' ? 'active' : '' %>">
+    <% const podeEditarEmenda = user && (user.perfil === 'admin' || user.perfil === 'gestor'); %>
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <div>
+        <h2 class="font-semibold text-ink">Emendas parlamentares</h2>
+        <p class="text-sm text-muted">Cada emenda recebe uma sequência única no sistema (EMD-000001).</p>
+      </div>
+      <% if (podeEditarEmenda) { %>
+      <button type="button" data-acao="novaEmenda" class="btn-primary flex items-center gap-1.5">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+        Nova emenda
+      </button>
+      <% } %>
+    </div>
+
+    <% if (emendas.length === 0) { %>
+    <div class="card text-center py-12 text-muted">Nenhuma emenda vinculada a este estabelecimento.</div>
+    <% } else { %>
+    <%# relative: contém o texto sr-only do cabeçalho, que é absoluto e alargaria a página no celular %>
+    <div class="panel relative overflow-x-auto">
+      <table class="w-full min-w-[720px] text-sm">
+        <thead>
+          <tr class="border-b border-line text-left text-xs font-medium text-muted">
+            <th class="px-4 py-2.5">Sequência</th>
+            <th class="px-4 py-2.5">Número da emenda</th>
+            <th class="px-4 py-2.5">Tipo</th>
+            <th class="px-4 py-2.5">Parlamentar</th>
+            <th class="px-4 py-2.5">Descrição</th>
+            <th class="px-4 py-2.5 text-right">Contratos</th>
+            <% if (podeEditarEmenda) { %><th class="px-4 py-2.5"><span class="sr-only">Ações</span></th><% } %>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-line">
+          <% emendas.forEach(function (em) { %>
+          <tr class="row-link align-top">
+            <td class="px-4 py-3 whitespace-nowrap font-medium text-ink num"><%= codigoEmenda(em.sequencial) %></td>
+            <td class="px-4 py-3 whitespace-nowrap text-ink num"><%= em.numero_emenda %></td>
+            <td class="px-4 py-3"><span class="pill <%= em.tipo === 'federal' ? 'pill-info' : (em.tipo === 'estadual' ? 'pill-ok' : 'pill-neutral') %>"><%= tiposEmenda[em.tipo] || em.tipo %></span></td>
+            <td class="px-4 py-3 text-ink"><%= em.parlamentar %></td>
+            <td class="px-4 py-3 text-muted max-w-[22rem]"><span class="line-clamp-2"><%= em.descricao || '—' %></span></td>
+            <td class="px-4 py-3 text-right num <%= em.total_contratos ? 'text-ink' : 'text-muted' %>"><%= em.total_contratos %></td>
+            <% if (podeEditarEmenda) { %>
+            <td class="px-4 py-3 whitespace-nowrap text-right">
+              <button type="button" data-acao="editarEmenda" data-id="<%= em.id %>"
+                data-numero="<%= em.numero_emenda %>" data-parlamentar="<%= em.parlamentar %>"
+                data-tipo="<%= em.tipo %>" data-descricao="<%= em.descricao || '' %>"
+                data-codigo="<%= codigoEmenda(em.sequencial) %>"
+                class="p-1.5 rounded text-muted hover:text-ink hover:bg-active" title="Editar" aria-label="Editar emenda <%= codigoEmenda(em.sequencial) %>">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+              </button>
+              <button type="button" data-acao="excluirEmenda" data-id="<%= em.id %>" data-codigo="<%= codigoEmenda(em.sequencial) %>" data-contratos="<%= em.total_contratos %>"
+                class="p-1.5 rounded text-muted hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20" title="Excluir" aria-label="Excluir emenda <%= codigoEmenda(em.sequencial) %>">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+              </button>
+            </td>
+            <% } %>
+          </tr>
+          <% }); %>
+        </tbody>
+      </table>
     </div>
     <% } %>
   </div>
@@ -615,6 +681,48 @@
   </div>
 </div>
 
+<!-- Modal: Emenda (nova ou edição — o JS ajusta título e destino) -->
+<div id="modal-emenda" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-emenda-titulo">
+  <div class="modal-box p-6">
+    <div class="flex items-center justify-between mb-4">
+      <h3 id="modal-emenda-titulo" class="font-semibold text-ink">Nova emenda</h3>
+      <button type="button" data-fechar-modal="modal-emenda" class="text-muted hover:text-ink" aria-label="Fechar">✕</button>
+    </div>
+    <form id="form-emenda" action="/unidades/<%= unidade.id %>/emendas" method="POST" class="space-y-3"
+          data-acao-nova="/unidades/<%= unidade.id %>/emendas">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <p id="emenda-sequencia" class="hidden text-sm text-muted"></p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label for="emenda-numero" class="form-label">Número da emenda <span class="text-red-500">*</span></label>
+          <input type="text" id="emenda-numero" name="numero_emenda" class="form-input" required maxlength="60" placeholder="Ex.: 202512340001">
+        </div>
+        <div>
+          <label for="emenda-tipo" class="form-label">Tipo de emenda <span class="text-red-500">*</span></label>
+          <select id="emenda-tipo" name="tipo" class="form-input" required>
+            <option value="">Selecione…</option>
+            <% Object.keys(tiposEmenda).forEach(function (t) { %>
+              <option value="<%= t %>"><%= tiposEmenda[t] %></option>
+            <% }); %>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label for="emenda-parlamentar" class="form-label">Parlamentar <span class="text-red-500">*</span></label>
+        <input type="text" id="emenda-parlamentar" name="parlamentar" class="form-input" required maxlength="255" placeholder="Nome do deputado, senador ou vereador">
+      </div>
+      <div>
+        <label for="emenda-descricao" class="form-label">Descrição</label>
+        <textarea id="emenda-descricao" name="descricao" rows="3" class="form-input" placeholder="Objeto da emenda, finalidade do recurso…"></textarea>
+      </div>
+      <div class="flex gap-2 pt-2">
+        <button type="submit" class="btn-primary flex-1">Salvar</button>
+        <button type="button" data-fechar-modal="modal-emenda" class="btn-secondary flex-1">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <!-- Modal: Obrigação -->
 <div id="modal-obrig" class="modal-overlay">
   <div class="modal-box p-6">
@@ -774,6 +882,38 @@ document.addEventListener('keydown', function (e) {
 document.querySelectorAll('.modal-overlay').forEach(function(m) {
   m.addEventListener('click', function(e) { if (e.target === m) m.classList.remove('open'); });
 });
+
+// ── Emendas ───────────────────────────────────────────────────────────────────
+function prepararModalEmenda(btn) {
+  var form = document.getElementById('form-emenda');
+  var editando = !!btn;
+  document.getElementById('modal-emenda-titulo').textContent = editando ? 'Editar emenda' : 'Nova emenda';
+  form.action = editando ? form.getAttribute('data-acao-nova') + '/' + btn.getAttribute('data-id') : form.getAttribute('data-acao-nova');
+  document.getElementById('emenda-numero').value = editando ? btn.getAttribute('data-numero') : '';
+  document.getElementById('emenda-tipo').value = editando ? btn.getAttribute('data-tipo') : '';
+  document.getElementById('emenda-parlamentar').value = editando ? btn.getAttribute('data-parlamentar') : '';
+  document.getElementById('emenda-descricao').value = editando ? btn.getAttribute('data-descricao') : '';
+  var seq = document.getElementById('emenda-sequencia');
+  seq.textContent = editando ? 'Sequência ' + btn.getAttribute('data-codigo') + ' (não muda)' : '';
+  seq.classList.toggle('hidden', !editando);
+  abrirModal('modal-emenda');
+  document.getElementById('emenda-numero').focus();
+}
+function novaEmenda() { prepararModalEmenda(null); }
+function editarEmenda(id) {
+  prepararModalEmenda(document.querySelector('[data-acao="editarEmenda"][data-id="' + id + '"]'));
+}
+function excluirEmenda(id) {
+  var btn = document.querySelector('[data-acao="excluirEmenda"][data-id="' + id + '"]');
+  var cod = btn ? btn.getAttribute('data-codigo') : '';
+  var contratos = btn ? parseInt(btn.getAttribute('data-contratos'), 10) || 0 : 0;
+  var aviso = 'Excluir a emenda ' + cod + '?';
+  if (contratos > 0) aviso += '\n\n' + contratos + (contratos === 1 ? ' contrato continua' : ' contratos continuam') + ' mostrando esta emenda como fonte do recurso.';
+  if (!confirm(aviso)) return;
+  fetch('/unidades/<%= unidade.id %>/emendas/' + id, { method: 'DELETE', headers: {'Content-Type':'application/json'} })
+    .then(function(r) { return r.json(); })
+    .then(function(d) { if (d.success) location.href = '/unidades/<%= unidade.id %>?aba=emendas'; else alert(d.message || 'Erro'); });
+}
 
 // ── Exclusões ─────────────────────────────────────────────────────────────────
 function excluirCC(id) {

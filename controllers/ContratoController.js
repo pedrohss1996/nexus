@@ -1,5 +1,23 @@
 const Contrato = require('../models/Contrato');
+const Emenda = require('../models/Emenda');
 const { query } = require('../config/database');
+
+// Listas que o formulário de contrato usa: fornecedores, usuários e as
+// emendas parlamentares do estabelecimento (fonte do recurso, opcional).
+async function opcoesFormulario(unidadeId, emendaAtualId = null) {
+  const [fornecedores, usuarios, emendas] = await Promise.all([
+    query('SELECT id, nome_fantasia, razao_social, cnpj FROM fornecedores WHERE ativo=true ORDER BY COALESCE(nome_fantasia,razao_social) ASC'),
+    query('SELECT id, nome FROM usuarios WHERE ativo=true ORDER BY nome ASC'),
+    unidadeId ? Emenda.opcoesParaContrato(unidadeId, emendaAtualId) : Promise.resolve([])
+  ]);
+  return {
+    fornecedores: fornecedores.rows,
+    usuarios: usuarios.rows,
+    emendas,
+    tiposEmenda: Emenda.TIPOS,
+    codigoEmenda: Emenda.codigo
+  };
+}
 const { auditLog } = require('../utils/logger');
 const { unidadeDaRequisicao, semUnidade } = require('../utils/unidadeScope');
 const { lerPaginacao, montarMeta, limitOffset } = require('../utils/paginacao');
@@ -54,15 +72,15 @@ class ContratoController {
   // ─── Formulário novo ──────────────────────────────────────────────
   static async formNovo(req, res) {
     try {
-      const [proximoCodigo, fornecedores, usuarios] = await Promise.all([
-        Contrato.proximoCodigo(unidadeDaRequisicao(req)),
-        query('SELECT id, nome_fantasia, razao_social, cnpj FROM fornecedores WHERE ativo=true ORDER BY COALESCE(nome_fantasia,razao_social) ASC'),
-        query('SELECT id, nome FROM usuarios WHERE ativo=true ORDER BY nome ASC')
+      const unidadeId = unidadeDaRequisicao(req);
+      const [proximoCodigo, opcoes] = await Promise.all([
+        Contrato.proximoCodigo(unidadeId),
+        opcoesFormulario(unidadeId)
       ]);
       res.render('contratos/form', {
         title: 'Novo Contrato - DataFlow', user: req.user,
         contrato: { codigo: proximoCodigo, status: 'ativo', moeda: 'BRL' },
-        fornecedores: fornecedores.rows, usuarios: usuarios.rows,
+        ...opcoes,
         editando: false, erro: null, TIPO_LABELS, STATUS_LABELS
       });
     } catch (error) {
@@ -75,20 +93,23 @@ class ContratoController {
   static async criar(req, res) {
     try {
       const dados = req.body;
-      // Código vazio é gerado automaticamente (Contrato.criar)
-      if (!dados.nome || !dados.tipo) {
-        const [fornecedores, usuarios] = await Promise.all([
-          query('SELECT id, nome_fantasia, razao_social, cnpj FROM fornecedores WHERE ativo=true ORDER BY COALESCE(nome_fantasia,razao_social) ASC'),
-          query('SELECT id, nome FROM usuarios WHERE ativo=true ORDER BY nome ASC')
-        ]);
-        return res.render('contratos/form', {
-          title: 'Novo Contrato - DataFlow', user: req.user,
-          contrato: dados, fornecedores: fornecedores.rows, usuarios: usuarios.rows,
-          editando: false, erro: 'Nome e tipo são obrigatórios.', TIPO_LABELS, STATUS_LABELS
-        });
-      }
       if (semUnidade(req, res)) return;
-      dados.unidade_id = unidadeDaRequisicao(req);
+      const unidadeId = unidadeDaRequisicao(req);
+      const reRender = async (erro) => res.render('contratos/form', {
+        title: 'Novo Contrato - DataFlow', user: req.user,
+        contrato: dados, ...(await opcoesFormulario(unidadeId)),
+        editando: false, erro, TIPO_LABELS, STATUS_LABELS
+      });
+      // Código vazio é gerado automaticamente (Contrato.criar)
+      if (!dados.nome || !dados.tipo) return reRender('Nome e tipo são obrigatórios.');
+      // A emenda (fonte do recurso) precisa ser deste estabelecimento
+      try {
+        dados.emenda_id = await Emenda.validarParaContrato(dados.emenda_id, unidadeId);
+      } catch (e) {
+        if (e instanceof Emenda.ErroEmenda) return reRender(e.message);
+        throw e;
+      }
+      dados.unidade_id = unidadeId;
       const contrato = await Contrato.criar(dados);
       auditLog('CONTRATO_CRIADO', req.user.id, { contrato_id: contrato.id, codigo: contrato.codigo, ip: req.ip });
       await Contrato.registrarAuditoria(contrato.id, req.user.id, 'criacao', null, `Contrato ${contrato.codigo} criado`);
@@ -140,15 +161,12 @@ class ContratoController {
   // ─── Formulário edição ────────────────────────────────────────────
   static async formEditar(req, res) {
     try {
-      const contrato = await Contrato.buscarPorId(req.params.id, unidadeDaRequisicao(req));
+      const unidadeId = unidadeDaRequisicao(req);
+      const contrato = await Contrato.buscarPorId(req.params.id, unidadeId);
       if (!contrato) return res.status(404).render('error', { title: 'Erro', message: 'Contrato não encontrado' });
-      const [fornecedores, usuarios] = await Promise.all([
-        query('SELECT id, nome_fantasia, razao_social, cnpj FROM fornecedores WHERE ativo=true ORDER BY COALESCE(nome_fantasia,razao_social) ASC'),
-        query('SELECT id, nome FROM usuarios WHERE ativo=true ORDER BY nome ASC')
-      ]);
       res.render('contratos/form', {
         title: `Editar ${contrato.codigo} - DataFlow`, user: req.user,
-        contrato, fornecedores: fornecedores.rows, usuarios: usuarios.rows,
+        contrato, ...(await opcoesFormulario(unidadeId, contrato.emenda_id)),
         editando: true, erro: null, TIPO_LABELS, STATUS_LABELS
       });
     } catch (error) {
@@ -166,9 +184,20 @@ class ContratoController {
       if (!antigo) return res.status(404).render('error', { title: 'Erro', message: 'Contrato não encontrado' });
 
       const dados = req.body;
+      try {
+        dados.emenda_id = await Emenda.validarParaContrato(dados.emenda_id, unidadeId, antigo.emenda_id);
+      } catch (e) {
+        if (!(e instanceof Emenda.ErroEmenda)) throw e;
+        return res.render('contratos/form', {
+          title: `Editar ${antigo.codigo} - DataFlow`, user: req.user,
+          contrato: { ...antigo, ...dados, id: antigo.id, codigo: antigo.codigo },
+          ...(await opcoesFormulario(unidadeId, antigo.emenda_id)),
+          editando: true, erro: e.message, TIPO_LABELS, STATUS_LABELS
+        });
+      }
       const contrato = await Contrato.atualizar(id, dados, unidadeId);
 
-      const campos = ['nome','tipo','descricao','empresa_contratada','departamento_responsavel','valor_total','valor_mensal','moeda','forma_pagamento','indice_reajuste','data_inicio','data_termino','prazo_meses','data_proximo_reajuste','status'];
+      const campos = ['nome','tipo','descricao','empresa_contratada','departamento_responsavel','valor_total','valor_mensal','moeda','forma_pagamento','indice_reajuste','data_inicio','data_termino','prazo_meses','data_proximo_reajuste','status','emenda_id'];
       for (const campo of campos) {
         const va = antigo[campo] != null ? String(antigo[campo]) : '';
         const vn = dados[campo] != null ? String(dados[campo]) : '';

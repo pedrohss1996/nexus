@@ -38,9 +38,9 @@ class Contrato {
         valor_total, valor_mensal, moeda, forma_pagamento,
         indice_reajuste, indice_reajuste_outro,
         data_inicio, data_termino, prazo_meses, data_proximo_reajuste,
-        status, unidade_id
+        status, unidade_id, emenda_id
       ) VALUES (
-        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20
+        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21
       ) RETURNING *`;
     const v = [
       dados.codigo, dados.nome, dados.tipo, dados.descricao || null,
@@ -51,7 +51,8 @@ class Contrato {
       dados.indice_reajuste || null, dados.indice_reajuste_outro || null,
       dados.data_inicio || null, dados.data_termino || null,
       dados.prazo_meses || null, dados.data_proximo_reajuste || null,
-      dados.status || 'ativo', dados.unidade_id || null
+      dados.status || 'ativo', dados.unidade_id || null,
+      dados.emenda_id || null
     ];
     const r = await cliente.query(sql, v);
     return r.rows[0];
@@ -65,7 +66,7 @@ class Contrato {
         valor_total=$8, valor_mensal=$9, moeda=$10, forma_pagamento=$11,
         indice_reajuste=$12, indice_reajuste_outro=$13,
         data_inicio=$14, data_termino=$15, prazo_meses=$16, data_proximo_reajuste=$17,
-        status=$18, unidade_id=$19, atualizado_em=NOW()
+        status=$18, unidade_id=$19, emenda_id=$22, atualizado_em=NOW()
       WHERE id=$20 AND unidade_id=$21
       RETURNING *`;
     const v = [
@@ -79,7 +80,8 @@ class Contrato {
       dados.prazo_meses || null, dados.data_proximo_reajuste || null,
       // A unidade não pode ser trocada por um payload do cliente: mantém-se a
       // unidade ativa, que é a mesma exigida no WHERE.
-      dados.status || 'ativo', unidadeId, id, unidadeId
+      dados.status || 'ativo', unidadeId, id, unidadeId,
+      dados.emenda_id || null
     ];
     const r = await query(sql, v);
     return r.rows[0];
@@ -91,10 +93,13 @@ class Contrato {
     const sql = `
       SELECT c.*,
         f.razao_social AS fornecedor_nome, f.nome_fantasia AS fornecedor_fantasia, f.cnpj AS fornecedor_cnpj,
-        u.nome AS responsavel_nome
+        u.nome AS responsavel_nome,
+        e.sequencial AS emenda_sequencial, e.numero_emenda AS emenda_numero,
+        e.parlamentar AS emenda_parlamentar, e.tipo AS emenda_tipo, e.ativo AS emenda_ativa
       FROM contratos c
       LEFT JOIN fornecedores f ON f.id = c.fornecedor_id
       LEFT JOIN usuarios u ON u.id = c.responsavel_interno_id
+      LEFT JOIN emendas_parlamentares e ON e.id = c.emenda_id
       WHERE c.id = $1 AND c.unidade_id = $2`;
     const r = await query(sql, [id, unidadeId]);
     return r.rows[0];
