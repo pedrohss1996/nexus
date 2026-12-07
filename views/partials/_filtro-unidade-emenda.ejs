@@ -1,0 +1,51 @@
+<%#
+  Filtro "Unidade / Emenda" das listagens (dentro de um <form method="GET">).
+  Variáveis: escopoOpcoes (services/escopoUnidades.unidadesComEmendas),
+             filtroEscopo ({ unidadeId, emenda }),
+             rotuloTodas (texto da opção "todas as unidades"; vazio = sem a opção),
+             classeCampo (classes dos selects).
+  A lista de emendas acompanha a unidade escolhida.
+%>
+<%
+  var _fe = filtroEscopo || {};
+  var _cls = (typeof classeCampo !== 'undefined' && classeCampo) ? classeCampo : 'input-field sm:w-auto';
+  var _todas = (typeof rotuloTodas !== 'undefined') ? rotuloTodas : 'Todas as unidades';
+  var _temEmendas = escopoOpcoes.some(function (u) { return u.emendas.length > 0; });
+%>
+<select name="unidade_id" aria-label="Unidade" class="<%= _cls %>" data-filtro-unidade>
+  <% if (_todas) { %><option value=""><%= _todas %></option><% } %>
+  <% escopoOpcoes.forEach(function (u) { %>
+    <option value="<%= u.id %>" <%= _fe.unidadeId == u.id ? 'selected' : '' %>><%= u.nome %></option>
+  <% }); %>
+</select>
+<% if (_temEmendas) { %>
+<select name="emenda" aria-label="Emenda (sub-unidade)" class="<%= _cls %>" data-filtro-emenda>
+  <option value="">Unidade e emendas</option>
+  <option value="nenhuma" <%= _fe.emenda === 'nenhuma' ? 'selected' : '' %>>Só a unidade (sem emenda)</option>
+  <% escopoOpcoes.forEach(function (u) { if (!u.emendas.length) return; %>
+    <optgroup label="<%= u.nome %>" data-unidade="<%= u.id %>">
+      <% u.emendas.forEach(function (e) { %>
+        <option value="<%= e.id %>" data-unidade="<%= u.id %>" <%= _fe.emenda == e.id ? 'selected' : '' %>><%= e.codigo %> · <%= e.parlamentar %></option>
+      <% }); %>
+    </optgroup>
+  <% }); %>
+</select>
+<script>
+  (function () {
+    var form = document.currentScript.closest('form');
+    var un = form.querySelector('[data-filtro-unidade]');
+    var em = form.querySelector('[data-filtro-emenda]');
+    function ajustar() {
+      var u = un.value;
+      em.querySelectorAll('optgroup').forEach(function (g) {
+        var esconde = !!u && g.getAttribute('data-unidade') !== u;
+        g.hidden = esconde; g.disabled = esconde;
+      });
+      var sel = em.options[em.selectedIndex];
+      if (sel && sel.parentNode.tagName === 'OPTGROUP' && sel.parentNode.disabled) em.value = '';
+    }
+    un.addEventListener('change', ajustar);
+    ajustar();
+  })();
+</script>
+<% } %>

@@ -1,7 +1,7 @@
 <%- include('../partials/header', { title: typeof title !== 'undefined' ? title : 'Fornecedor - DataFlow', user: typeof user !== 'undefined' ? user : null }) %>
 <% const f = fornecedor || {}; const isEdit = !!fornecedor; %>
 
-<div class="dash"><div class="mx-auto max-w-6xl">
+<div class="dash"><div class="w-full">
   <nav class="flex text-sm text-gray-600 dark:text-gray-400 mb-6">
     <a href="/fornecedores" class="hover:text-cyan-600 dark:hover:text-cyan-400">Fornecedores</a>
     <span class="mx-2">/</span>

@@ -1,0 +1,66 @@
+<%#
+  Campo "Unidades e sub-unidades vinculadas" do formulário de processo.
+  Variáveis: escopoOpcoes (unidades com emendas), vinculosMarcados (["u:1","e:5"]),
+             unidadeOrigemId (unidade do processo).
+  Envia vinculos[] = "u:<unidade>" | "e:<emenda>".
+%>
+<%
+  var _marc = (typeof vinculosMarcados !== 'undefined' && vinculosMarcados) ? vinculosMarcados : [];
+  var _origem = (typeof unidadeOrigemId !== 'undefined') ? unidadeOrigemId : null;
+  var _n = _marc.length;
+%>
+<fieldset class="rounded-lg border border-line" data-vinculos>
+  <legend class="px-1 ml-3 text-sm font-medium text-ink">Unidades e sub-unidades vinculadas</legend>
+  <div class="px-4 pb-4 pt-1">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <p class="text-xs text-muted">O processo pertence à unidade em que é criado. Marque outras unidades e/ou emendas (sub-unidades) a que ele também se refere: elas passam a vê-lo na lista de processos.</p>
+      <span class="text-xs text-muted" data-vinculos-contador><%= _n %> selecionado(s)</span>
+    </div>
+    <% if (escopoOpcoes.length > 6) { %>
+      <input type="search" class="input-field mb-3 sm:max-w-xs" placeholder="Filtrar unidades e emendas…" aria-label="Filtrar unidades e emendas" data-vinculos-busca>
+    <% } %>
+    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3 max-h-80 overflow-y-auto pr-1">
+      <% escopoOpcoes.forEach(function (u) {
+           var ehOrigem = _origem == u.id; %>
+        <div class="rounded-md border border-line p-2.5" data-vinculo-unidade data-texto="<%= (u.nome + ' ' + u.emendas.map(function (e) { return e.codigo + ' ' + e.parlamentar + ' ' + e.numero_emenda; }).join(' ')).toLowerCase() %>">
+          <% if (ehOrigem) { %>
+            <div class="flex items-center gap-2 text-sm">
+              <span class="font-medium text-ink"><%= u.nome %></span>
+              <span class="pill pill-info">Unidade do processo</span>
+            </div>
+          <% } else { %>
+            <label class="flex cursor-pointer items-center gap-2 text-sm">
+              <input type="checkbox" name="vinculos" value="u:<%= u.id %>" <%= _marc.indexOf('u:' + u.id) >= 0 ? 'checked' : '' %> class="rounded border-gray-300 text-primary-600 focus:ring-primary-500">
+              <span class="font-medium text-ink"><%= u.nome %></span>
+            </label>
+          <% } %>
+          <% if (u.emendas.length) { %>
+            <div class="mt-1.5 space-y-1 border-l border-line pl-3 ml-1.5">
+              <% u.emendas.forEach(function (e) { %>
+                <label class="flex cursor-pointer items-start gap-2 text-sm" title="Nº <%= e.numero_emenda %>">
+                  <input type="checkbox" name="vinculos" value="e:<%= e.id %>" <%= _marc.indexOf('e:' + e.id) >= 0 ? 'checked' : '' %> class="mt-0.5 rounded border-gray-300 text-primary-600 focus:ring-primary-500">
+                  <span class="min-w-0"><span class="font-medium text-ink"><%= e.codigo %></span> <span class="text-muted">· <%= e.parlamentar %></span></span>
+                </label>
+              <% }); %>
+            </div>
+          <% } %>
+        </div>
+      <% }); %>
+    </div>
+  </div>
+</fieldset>
+<script>
+  (function () {
+    var box = document.currentScript.previousElementSibling;
+    var contador = box.querySelector('[data-vinculos-contador]');
+    function contar() { contador.textContent = box.querySelectorAll('input[name="vinculos"]:checked').length + ' selecionado(s)'; }
+    box.addEventListener('change', contar);
+    var busca = box.querySelector('[data-vinculos-busca]');
+    if (busca) busca.addEventListener('input', function () {
+      var t = busca.value.trim().toLowerCase();
+      box.querySelectorAll('[data-vinculo-unidade]').forEach(function (el) {
+        el.hidden = !!t && el.getAttribute('data-texto').indexOf(t) < 0;
+      });
+    });
+  })();
+</script>

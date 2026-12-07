@@ -146,6 +146,29 @@
           </ul>
         <% } %>
       </section>
+
+      <section class="panel" aria-labelledby="t-processos">
+        <header class="panel-head">
+          <h2 id="t-processos" class="panel-title">Processos vinculados</h2>
+          <% if (processos.length) { %><span class="text-sm text-muted"><%= processos.length %></span><% } %>
+        </header>
+        <% if (processos.length === 0) { %>
+          <p class="panel-empty">Nenhum processo vinculado a esta emenda. Marque a emenda em "Unidades e sub-unidades vinculadas" ao criar ou editar o processo.</p>
+        <% } else { %>
+          <ul class="divide-y divide-line">
+            <% processos.forEach(function (p) { %>
+            <li>
+              <a href="/processos/<%= p.id %>" class="row-link flex items-center justify-between gap-3 px-5 py-3">
+                <span class="min-w-0">
+                  <span class="block truncate text-sm font-medium text-ink"><span class="num"><%= p.numero_processo || '—' %></span> · <%= p.titulo %></span>
+                  <span class="block text-[13px] text-muted"><%= p.status || 'pendente' %> · <%= p.unidade_origem %> · <%= dataBR(p.criado_em) %></span>
+                </span>
+              </a>
+            </li>
+            <% }); %>
+          </ul>
+        <% } %>
+      </section>
     </div>
   </div>
 

@@ -13,7 +13,7 @@
   var campo = 'w-full border border-gray-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500';
 %>
 
-<div class="dash max-w-4xl">
+<div class="dash">
   <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
     <div class="min-w-0">
       <a href="/processos/<%= p.id %>" class="text-sm text-primary-600 dark:text-primary-300 hover:underline">← Voltar ao processo</a>
@@ -85,6 +85,8 @@
           <input type="date" id="data_vencimento" name="data_vencimento" value="<%= venc %>" class="<%= campo %>">
         </div>
       </div>
+
+      <%- include('_vinculos') %>
 
       <p class="text-xs text-muted">O fluxo do processo não pode ser trocado depois da criação.</p>
 

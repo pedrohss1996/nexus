@@ -18,7 +18,22 @@ const contratoDaUnidade = async (req, res, next) => {
       return responder(req, res);
     }
 
-    const ok = await Contrato.pertenceAUnidade(contratoId, unidadeId);
+    let ok = await Contrato.pertenceAUnidade(contratoId, unidadeId);
+
+    // A listagem pode mostrar contratos de outras unidades do usuário (filtro
+    // de unidade). Ao ABRIR um deles (GET), a unidade ativa passa a ser a do
+    // contrato — como no seletor do topo. Escrita continua exigindo que o
+    // contrato seja da unidade ativa.
+    if (!ok && req.method === 'GET') {
+      const dona = await Contrato.unidadeDe(contratoId);
+      const permitidas = (req.unidadesPermitidas || []).map(n => parseInt(n, 10));
+      if (dona && permitidas.includes(dona)) {
+        req.session.unidadeSelecionada = dona;
+        req.unidadeSelecionada = dona;
+        res.locals.unidadeSelecionada = dona;
+        ok = true;
+      }
+    }
     if (!ok) {
       console.warn(
         `⚠️  Acesso negado ao contrato ${contratoId} por ${req.user?.email} (unidade ${unidadeId})`

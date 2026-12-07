@@ -25,7 +25,7 @@
   var docsPendentes = docsGerados.filter(function(d) { return d.total_assinaturas > 0 && !d.totalmenteAssinado; }).length;
 %>
 
-<div class="dash max-w-6xl">
+<div class="dash">
 
   <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-6">
     <div class="min-w-0">
@@ -43,7 +43,7 @@
       <% if (typeof podeEditar !== 'undefined' && podeEditar) { %>
         <a href="/processos/<%= processo.id %>/editar" class="btn-secondary">Editar</a>
       <% } %>
-      <% if (user && (user.perfil === 'admin' || user.perfil === 'gestor')) { %>
+      <% if (daUnidade && user && (user.perfil === 'admin' || user.perfil === 'gestor')) { %>
         <form method="POST" action="/processos/<%= processo.id %>/excluir" data-confirmar="Excluir este processo? As tarefas pendentes serão canceladas.">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <button type="submit" class="btn-secondary text-red-700 dark:text-red-300">Excluir</button>
@@ -70,7 +70,33 @@
             <div><dt class="text-muted">Criado por</dt><dd class="text-ink mt-0.5"><%= processo.criado_por_nome || '—' %></dd></div>
             <div><dt class="text-muted">Criado em</dt><dd class="text-ink mt-0.5"><%= dataBR(processo.criado_em) %></dd></div>
             <div><dt class="text-muted">Vencimento</dt><dd class="text-ink mt-0.5"><%= processo.data_vencimento ? new Date(processo.data_vencimento).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) : '—' %></dd></div>
+            <div><dt class="text-muted">Unidade do processo</dt><dd class="text-ink mt-0.5"><%= unidadeOrigemNome %></dd></div>
           </dl>
+          <div class="mt-5 pt-5 border-t border-line">
+            <p class="text-muted text-sm">Unidades e sub-unidades vinculadas</p>
+            <div class="mt-1.5">
+              <% if (!vinculos.length) { %>
+                <span class="text-sm text-muted">Nenhum vínculo.<% if (podeEditar) { %> <a href="/processos/<%= processo.id %>/editar" class="panel-link">Vincular</a><% } %></span>
+              <% } else { %>
+                <ul class="flex flex-wrap gap-1.5">
+                  <% vinculos.forEach(function (v) {
+                       var link = v.emenda_id && v.emenda_ativa && unidadesPermitidas.indexOf(v.unidade_id) >= 0
+                         ? '/unidades/' + v.unidade_id + '/emendas/' + v.emenda_id : null; %>
+                    <li class="inline-flex items-center gap-1 rounded-md border border-line bg-raised px-2 py-1 text-xs text-ink">
+                      <%= v.unidade_nome %>
+                      <% if (v.emenda_id) { %>
+                        <span class="text-muted">↳</span>
+                        <% if (link) { %><a href="<%= link %>" class="font-medium text-primary-600 hover:underline dark:text-primary-300" title="<%= v.emenda_parlamentar %>"><%= v.emenda_codigo %></a><% } else { %><span class="font-medium" title="<%= v.emenda_parlamentar %>"><%= v.emenda_codigo %><%= v.emenda_ativa ? '' : ' (excluída)' %></span><% } %>
+                      <% } %>
+                    </li>
+                  <% }); %>
+                </ul>
+              <% } %>
+            </div>
+          </div>
+          <% if (!daUnidade) { %>
+            <p class="alerta alerta-aviso mt-4">Processo de outra unidade (<%= unidadeOrigemNome %>), vinculado a uma das suas unidades. Aqui ele é só para consulta.</p>
+          <% } %>
           <% if (processo.descricao_detalhada) { %>
             <div class="mt-5 pt-5 border-t border-line">
               <dt class="text-muted text-sm">Descrição</dt>

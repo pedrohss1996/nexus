@@ -3,6 +3,8 @@ const { auditLog } = require('../utils/logger');
 const acesso = require('../services/acesso');
 const { unidadeDaRequisicao } = require('../utils/unidadeScope');
 const { esperaJson } = require('../utils/requestType');
+const escopo = require('../services/escopoUnidades');
+const Emenda = require('../models/Emenda');
 
 // Isolamento: quem não é admin só lê e altera centros de custo das unidades a
 // que tem acesso. Centro de outra unidade (ou sem unidade) se comporta como
@@ -51,35 +53,43 @@ class CentroCustoController {
   // GET /centros-custo
   static async listar(req, res) {
     try {
-      const { unidade_id, busca } = req.query;
+      const { busca } = req.query;
       const permitidas = await acesso.unidadesPermitidasDe(req);
+      // Unidade e sub-unidade (emenda): ?unidade_id= e ?emenda= (id ou "nenhuma")
+      const filtro = await escopo.lerFiltro(req.query, permitidas);
 
       let sql = `
-        SELECT cc.*, u.nome as unidade_nome
+        SELECT cc.*, u.nome as unidade_nome,
+               e.sequencial AS emenda_sequencial, e.parlamentar AS emenda_parlamentar
         FROM centros_custo cc
         LEFT JOIN unidades u ON u.id = cc.unidade_id
+        LEFT JOIN emendas_parlamentares e ON e.id = cc.emenda_id
         WHERE cc.ativo = true
       `;
       const params = [];
       let n = 1;
 
       if (permitidas) { sql += ` AND cc.unidade_id = ANY($${n++}::int[])`; params.push(permitidas); }
-      if (unidade_id) { sql += ` AND cc.unidade_id = $${n++}`; params.push(unidade_id); }
+      if (filtro.unidadeId) { sql += ` AND cc.unidade_id = $${n++}`; params.push(filtro.unidadeId); }
+      const fe = escopo.sqlEmenda('cc.emenda_id', filtro.emenda, n);
+      sql += fe.sql; params.push(...fe.valores); n += fe.valores.length;
       if (busca)      { sql += ` AND (cc.nome ILIKE $${n} OR cc.codigo ILIKE $${n})`; params.push('%'+busca+'%'); n++; }
 
-      sql += ' ORDER BY u.nome NULLS LAST, cc.codigo ASC, cc.nome ASC';
+      sql += ' ORDER BY u.nome NULLS LAST, e.sequencial NULLS FIRST, cc.codigo ASC, cc.nome ASC';
 
-      const [ccRes, unidades] = await Promise.all([
+      const [ccRes, escopoOpcoes] = await Promise.all([
         query(sql, params),
-        CentroCustoController._unidades(permitidas)
+        escopo.unidadesComEmendas(permitidas)
       ]);
 
       res.render('centros-custo/listar', {
         title: 'Centros de Custo - DataFlow',
         user: req.user,
         centros: ccRes.rows,
-        unidades,
-        filtros: { unidade_id, busca }
+        escopoOpcoes,
+        filtroEscopo: filtro,
+        codigoEmenda: Emenda.codigo,
+        filtros: { unidade_id: filtro.unidadeId, emenda: filtro.emenda, busca }
       });
     } catch (err) {
       console.error('Erro listar centros custo:', err);

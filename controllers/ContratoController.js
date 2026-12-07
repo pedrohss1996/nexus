@@ -1,4 +1,5 @@
 const Contrato = require('../models/Contrato');
+const escopoUnidades = require('../services/escopoUnidades');
 const Emenda = require('../models/Emenda');
 const { query } = require('../config/database');
 
@@ -34,12 +35,28 @@ class ContratoController {
       if (semUnidade(req, res)) return;
       const unidadeId = unidadeDaRequisicao(req);
 
+      // Filtro de unidade e sub-unidade (emenda). Sem ?unidade_id na URL vale
+      // a unidade ativa, como antes; ?unidade_id= (vazio) = todas as unidades
+      // do usuário. Só entram unidades a que ele tem acesso.
+      const permitidas = (req.unidadesPermitidas || []).map(n => parseInt(n, 10));
+      const escolheuUnidade = Object.prototype.hasOwnProperty.call(req.query, 'unidade_id');
+      const filtroEscopo = await escopoUnidades.lerFiltro(req.query, permitidas);
+      if (!escolheuUnidade && !filtroEscopo.unidadeId) filtroEscopo.unidadeId = unidadeId;
+      const escopo = {
+        unidades: filtroEscopo.unidadeId ? [filtroEscopo.unidadeId] : permitidas,
+        emenda: filtroEscopo.emenda
+      };
+
       const pag = lerPaginacao(req);
       const filtros = {
         status: req.query.status, tipo: req.query.tipo,
         busca: req.query.busca, departamento: req.query.departamento,
         mes: req.query.mes || null,
-        unidade_id: unidadeId,
+        escopo,
+        unidade_id: filtroEscopo.unidadeId || '',
+        emenda: filtroEscopo.emenda,
+        // o filtro saiu do padrão (unidade ativa, todas as emendas)?
+        escopoAlterado: (filtroEscopo.unidadeId || null) !== unidadeId || !!filtroEscopo.emenda,
         pag
       };
 
@@ -49,11 +66,12 @@ class ContratoController {
 
       const [contratos, dash, alertas, departamentos, custoMensal] = await Promise.all([
         Contrato.listar(filtros),
-        Contrato.dashboard(unidadeId),
-        Contrato.alertas(unidadeId),
-        Contrato.listarDepartamentos(unidadeId),
-        Contrato.custoMensalPorPeriodo(grafInicio, grafFim, unidadeId)
+        Contrato.dashboard(escopo),
+        Contrato.alertas(escopo),
+        Contrato.listarDepartamentos(escopo),
+        Contrato.custoMensalPorPeriodo(grafInicio, grafFim, escopo),
       ]);
+      const escopoOpcoes = await escopoUnidades.unidadesComEmendas(permitidas);
       const totalAlertas = (alertas.vencendo?.length || 0) + (alertas.obrigacoesAtrasadas?.length || 0) + (alertas.slaFora?.length || 0) + (alertas.reajustes?.length || 0);
       const { itens, meta } = montarMeta(pag, contratos, '/contratos', req.query);
 
@@ -61,6 +79,8 @@ class ContratoController {
         title: 'Contratos - DataFlow', user: req.user,
         contratos: itens, meta, dash, alertas, totalAlertas, filtros, departamentos,
         custoMensal, grafInicio, grafFim,
+        escopoOpcoes, filtroEscopo, variasUnidades: escopo.unidades.length > 1,
+        codigoEmenda: Emenda.codigo,
         TIPO_LABELS, STATUS_LABELS
       });
     } catch (error) {

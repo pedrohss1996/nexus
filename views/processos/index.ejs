@@ -1,6 +1,6 @@
 <%- include('../partials/header', { title: typeof title !== 'undefined' ? title : 'Processos - DataFlow', user: typeof user !== 'undefined' ? user : null }) %>
 
-<div class="w-full max-w-6xl mx-auto px-4 sm:px-6 py-6">
+<div class="dash">
   <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
     <div>
       <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Processos</h1>
@@ -40,7 +40,14 @@
             <% processos.forEach(function(p) { %>
               <tr class="hover:bg-gray-50 dark:hover:bg-slate-700/30 transition-colors">
                 <td class="px-4 py-3 text-sm font-mono text-gray-900 dark:text-white"><%= p.numero_processo || '—' %></td>
-                <td class="px-4 py-3 text-sm text-gray-900 dark:text-white"><%= (p.titulo || '—').slice(0, 50) %><%= (p.titulo || '').length > 50 ? '…' : '' %></td>
+                <td class="px-4 py-3 text-sm text-gray-900 dark:text-white">
+                  <a href="/processos/<%= p.id %>" class="hover:underline"><%= (p.titulo || '—').slice(0, 80) %><%= (p.titulo || '').length > 80 ? '…' : '' %></a>
+                  <% if (p.unidade_id !== unidadeAtualId) { %>
+                    <span class="mt-0.5 block text-xs text-gray-500 dark:text-gray-400"><span class="pill pill-info">Vinculado</span> de <%= p.unidade_origem_nome %></span>
+                  <% } else if (p.total_vinculos > 0) { %>
+                    <span class="mt-0.5 block text-xs text-gray-500 dark:text-gray-400">+ <%= p.total_vinculos %> vínculo(s) com unidades/emendas</span>
+                  <% } %>
+                </td>
                 <td class="px-4 py-3 text-sm"><span class="px-2 py-0.5 rounded text-xs font-medium <%= p.status === 'aprovado' ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-200' : p.status === 'rejeitado' ? 'bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-200' : 'bg-gray-100 dark:bg-slate-600 text-gray-800 dark:text-gray-200' %>"><%= p.status || 'pendente' %></span></td>
                 <td class="px-4 py-3 text-sm text-gray-600 dark:text-gray-300"><%= p.centro_custo_nome || '—' %></td>
                 <td class="px-4 py-3 text-right">

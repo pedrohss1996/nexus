@@ -451,13 +451,14 @@ class UnidadeController {
         doItem(`SELECT h.*, u.nome AS usuario_nome FROM unidade_historico h LEFT JOIN usuarios u ON u.id = h.usuario_id
                  WHERE h.unidade_id = $1 AND h.emenda_id = $2 ORDER BY h.criado_em DESC LIMIT 100`)
       ]);
+      const processos = await require('../models/ProcessoVinculo').processosDaEmenda(emenda.id).catch(() => []);
 
       res.render('unidades/emenda', {
         title: `${Emenda.codigo(emenda.sequencial)} - ${unidade.nome} - Nexus`,
         user: req.user,
         unidade,
         emenda,
-        centrosCusto, metas, obrigacoes, anexos, aditivos, contratos, historico,
+        centrosCusto, metas, obrigacoes, anexos, aditivos, contratos, historico, processos,
         tiposEmenda: Emenda.TIPOS,
         situacoesEmenda: Emenda.SITUACOES,
         codigoEmenda: Emenda.codigo,

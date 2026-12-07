@@ -6,6 +6,9 @@ const { esperaJson } = require('../utils/requestType');
 const { lerPaginacao, montarMeta, limitOffset } = require('../utils/paginacao');
 const notificar = require('../sockets/notificar');
 const FluxoEngine = require('../services/FluxoEngine');
+const ProcessoVinculo = require('../models/ProcessoVinculo');
+const escopoUnidades = require('../services/escopoUnidades');
+const acesso = require('../services/acesso');
 
 // Status em que o processo já terminou: não aceita mais edição nem decisão
 const STATUS_FINAIS = ['aprovado', 'rejeitado'];
@@ -56,10 +59,14 @@ function descartarUploads(files) {
 // Além dos processos da própria unidade, o usuário enxerga o processo cuja
 // etapa atual é do grupo dele — necessário para fluxos compartilhados, em que
 // a etapa pode pertencer a um grupo de outra unidade.
-async function buscarProcessoAcessivel(req, id) {
+// Com { incluirVinculados: true } (só na tela do processo) também vale o
+// processo vinculado a uma unidade/emenda de qualquer unidade do usuário.
+// Decisões e edição continuam exigindo a unidade de origem ou a etapa.
+async function buscarProcessoAcessivel(req, id, { incluirVinculados = false } = {}) {
   const pid = lerInt(id);
   if (!pid) return null;
   const unidadeId = unidadeDaRequisicao(req);
+  const permitidas = incluirVinculados ? (req.unidadesPermitidas || []).map(n => parseInt(n, 10)) : [];
   const r = await query(
     `SELECT p.*,
             COALESCE(cta.nome, cc.nome) AS centro_custo_nome,
@@ -76,8 +83,12 @@ async function buscarProcessoAcessivel(req, id) {
               SELECT 1 FROM fluxo_etapas e
               JOIN usuarios_grupos ug ON ug.grupo_id = e.proprietario_id AND ug.usuario_id = $3
               WHERE e.id = p.etapa_atual_id
+            )
+            OR EXISTS (
+              SELECT 1 FROM processo_vinculos v
+              WHERE v.processo_id = p.id AND v.unidade_id = ANY($4::int[])
             ))`,
-    [pid, unidadeId, req.user.id]
+    [pid, unidadeId, req.user.id, permitidas]
   );
   return r.rows[0] || null;
 }
@@ -112,16 +123,23 @@ class ProcessoController {
       const pag = lerPaginacao(req);
       const { sql: limite, valores: valoresLimite } = limitOffset(2, pag);
 
+      // Processos da unidade e os de outras unidades vinculados a ela
+      // (diretamente ou por uma emenda dela)
       const processos = await query(
         `SELECT p.*,
          COALESCE(cta.nome, cc.nome) as centro_custo_nome,
          u.nome as criado_por_nome,
+         uo.nome AS unidade_origem_nome,
+         (SELECT COUNT(*)::int FROM processo_vinculos v WHERE v.processo_id = p.id) AS total_vinculos,
          COUNT(*) OVER() AS _total
          FROM processos p
          LEFT JOIN centros_custo cc ON p.centro_custo_id = cc.id
          LEFT JOIN contas_contabeis cta ON p.conta_contabil_id = cta.id
          LEFT JOIN usuarios u ON p.criado_por = u.id
-         WHERE p.ativo = true AND p.unidade_id = $1
+         LEFT JOIN unidades uo ON uo.id = p.unidade_id
+         WHERE p.ativo = true
+           AND (p.unidade_id = $1
+                OR EXISTS (SELECT 1 FROM processo_vinculos v WHERE v.processo_id = p.id AND v.unidade_id = $1))
          ORDER BY p.criado_em DESC` + limite,
         [unidadeId, ...valoresLimite]
       );
@@ -132,6 +150,7 @@ class ProcessoController {
         title: 'Processos - DataFlow',
         user: req.user,
         processos: itens,
+        unidadeAtualId: unidadeId,
         meta
       });
     } catch (error) {
@@ -172,10 +191,11 @@ class ProcessoController {
       if (semUnidade(req, res)) return;
       const unidadeId = unidadeDaRequisicao(req);
 
-      const [numeroProcesso, opcoes, fluxos] = await Promise.all([
+      const [numeroProcesso, opcoes, fluxos, escopoOpcoes] = await Promise.all([
         ProcessoController.previsaoNumeroProcesso(),
         ProcessoController._opcoesFormulario(unidadeId),
-        fluxosDisponiveis(unidadeId)
+        fluxosDisponiveis(unidadeId),
+        escopoUnidades.unidadesComEmendas(await acesso.unidadesPermitidasDe(req))
       ]);
 
       res.render('processos/create', {
@@ -186,7 +206,10 @@ class ProcessoController {
         fornecedores: opcoes.fornecedores,
         // Só fluxos executáveis são oferecidos
         fluxos: fluxos.filter(f => f.diagnostico.valido),
-        fluxosIndisponiveis: fluxos.filter(f => !f.diagnostico.valido).length
+        fluxosIndisponiveis: fluxos.filter(f => !f.diagnostico.valido).length,
+        escopoOpcoes,
+        unidadeOrigemId: unidadeId,
+        vinculosMarcados: []
       });
     } catch (error) {
       console.error('Erro ao carregar formulário:', error);
@@ -274,7 +297,11 @@ class ProcessoController {
         }
       }
 
-      // Processo, anexos e entrada no fluxo: tudo ou nada
+      // Unidades/emendas vinculadas: só as que o usuário enxerga
+      const permitidas = await acesso.unidadesPermitidasDe(req);
+      const vinculos = await escopoUnidades.lerVinculos(req.body.vinculos, permitidas);
+
+      // Processo, anexos, vínculos e entrada no fluxo: tudo ou nada
       const r = await transaction(async (c) => {
         const numeroProcesso = await ProcessoController.gerarNumeroProcesso(c);
         const ins = await c.query(
@@ -320,6 +347,8 @@ class ProcessoController {
           }
         }
 
+        await ProcessoVinculo.substituir(c, processo.id, vinculos, { unidadeOrigem: unidadeId, permitidas, usuarioId: userId });
+
         // Coloca o processo na etapa inicial do fluxo escolhido
         let inicio = null;
         if (fluxoId) {
@@ -360,13 +389,20 @@ class ProcessoController {
 
       // O filtro por unidade também fecha o IDOR: um id de outra unidade
       // devolve 404 em vez de expor o processo.
-      const processo = await buscarProcessoAcessivel(req, id);
+      const processo = await buscarProcessoAcessivel(req, id, { incluirVinculados: true });
       if (!processo) {
         return res.status(404).render('error', {
           title: 'Não Encontrado - DataFlow',
           message: 'Processo não encontrado'
         });
       }
+      // Aberto a partir de uma unidade vinculada: só leitura (edição e decisões
+      // sem fluxo continuam com a unidade de origem)
+      const daUnidade = processo.unidade_id === unidadeDaRequisicao(req);
+      const [vinculos, origem] = await Promise.all([
+        ProcessoVinculo.listar(processo.id),
+        query('SELECT nome FROM unidades WHERE id = $1', [processo.unidade_id])
+      ]);
 
       const [documentos, anexos, situacao, historico, documentosGerados, templates] = await Promise.all([
         query('SELECT * FROM documentos WHERE processo_id = $1 AND ativo = true ORDER BY criado_em DESC', [processo.id]),
@@ -394,10 +430,14 @@ class ProcessoController {
         podeAgirNaEtapa: podeAgir,
         etapaDecide: situacao ? FluxoEngine.etapaDecide(situacao) : false,
         etapaExigeAssinatura: situacao ? FluxoEngine.etapaExigeAssinatura(situacao) : false,
-        podeEditar: !encerrado && (ehGestor(req) || processo.criado_por === req.user.id),
-        podeDecidirSemFluxo: !processo.fluxo_id && !encerrado && ehGestor(req),
+        podeEditar: daUnidade && !encerrado && (ehGestor(req) || processo.criado_por === req.user.id),
+        podeDecidirSemFluxo: daUnidade && !processo.fluxo_id && !encerrado && ehGestor(req),
+        vinculos,
+        daUnidade,
+        unidadeOrigemNome: origem.rows[0] ? origem.rows[0].nome : '—',
+        unidadesPermitidas: (req.unidadesPermitidas || []).map(n => parseInt(n, 10)),
         podeReiniciarFluxo: ehAdmin(req) && !!processo.fluxo_id && !processo.etapa_atual_id && !processo.fluxo_concluido_em,
-        podeGerarDocumento: !encerrado
+        podeGerarDocumento: daUnidade && !encerrado
       });
     } catch (error) {
       console.error('Erro ao buscar processo:', error);
@@ -600,11 +640,18 @@ class ProcessoController {
         req.flash && req.flash('error', erro.mensagem);
         return res.redirect(`/processos/${processo.id}`);
       }
-      const opcoes = await ProcessoController._opcoesFormulario(unidadeDaRequisicao(req));
+      const [opcoes, escopoOpcoes, vinculos] = await Promise.all([
+        ProcessoController._opcoesFormulario(unidadeDaRequisicao(req)),
+        escopoUnidades.unidadesComEmendas(await acesso.unidadesPermitidasDe(req)),
+        ProcessoVinculo.listar(processo.id)
+      ]);
       res.render('processos/edit', {
         title: `Editar ${processo.numero_processo || 'processo'} - DataFlow`,
         user: req.user,
         processo,
+        escopoOpcoes,
+        unidadeOrigemId: processo.unidade_id,
+        vinculosMarcados: ProcessoVinculo.chaves(vinculos),
         contasContabeis: opcoes.contasContabeis,
         fornecedores: opcoes.fornecedores
       });
@@ -672,6 +719,14 @@ class ProcessoController {
       if (r.rows.length === 0) {
         req.flash && req.flash('error', 'O processo foi concluído enquanto você editava; nada foi alterado.');
         return res.redirect(`/processos/${processo.id}`);
+      }
+
+      // Vínculos: o formulário sempre envia a lista completa do que o usuário
+      // enxerga (ausente = desmarcou tudo); clientes JSON sem o campo não mexem
+      if (b.vinculos !== undefined || !esperaJson(req)) {
+        const permitidas = await acesso.unidadesPermitidasDe(req);
+        const vinculos = await escopoUnidades.lerVinculos(b.vinculos, permitidas);
+        await transaction(c => ProcessoVinculo.substituir(c, processo.id, vinculos, { unidadeOrigem: processo.unidade_id, permitidas, usuarioId: req.user.id }));
       }
 
       auditLog('PROCESSO_ATUALIZADO', req.user.id, {

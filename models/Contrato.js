@@ -6,6 +6,21 @@ const { query, transaction } = require('../config/database');
 const LOCK_CODIGO_CONTRATO = 27027;
 const PADRAO_CODIGO = /^CTR-\d+$/i;
 
+// Escopo das listagens e do painel: um conjunto de unidades e, opcional, o
+// filtro de emenda (sub-unidade): null = todas, 'nenhuma' = só contratos sem
+// emenda, ou o id da emenda. Sempre dois parâmetros: $a = int[], $b = text.
+function normalizarEscopo(e) {
+  if (e && typeof e === 'object' && Array.isArray(e.unidades)) return { unidades: e.unidades, emenda: e.emenda || null };
+  return { unidades: e ? [parseInt(e, 10)] : [], emenda: null };
+}
+function sqlEscopo(alias, a, b) {
+  const col = alias ? alias + '.' : '';
+  return `${col}unidade_id = ANY($${a}::int[]) AND ($${b}::text IS NULL OR ($${b}::text = 'nenhuma' AND ${col}emenda_id IS NULL) OR ${col}emenda_id::text = $${b}::text)`;
+}
+function valoresEscopo(e) {
+  return [e.unidades, e.emenda == null ? null : String(e.emenda)];
+}
+
 class Contrato {
   // ─── CRUD principal ───────────────────────────────────────────────
   // Cria o contrato numa transação com advisory lock por unidade: o código
@@ -105,17 +120,23 @@ class Contrato {
     return r.rows[0];
   }
 
+  // filtros.escopo: { unidades: int[], emenda } (ou filtros.unidade_id, legado)
   static async listar(filtros = {}) {
+    const esc = normalizarEscopo(filtros.escopo || filtros.unidade_id);
     let sql = `
       SELECT c.*,
         f.nome_fantasia AS fornecedor_fantasia, f.razao_social AS fornecedor_razao,
-        u.nome AS responsavel_nome
+        u.nome AS responsavel_nome,
+        un.nome AS unidade_nome,
+        e.sequencial AS emenda_sequencial, e.parlamentar AS emenda_parlamentar
       FROM contratos c
       LEFT JOIN fornecedores f ON f.id = c.fornecedor_id
       LEFT JOIN usuarios u ON u.id = c.responsavel_interno_id
-      WHERE c.unidade_id = $1`;
-    const v = [filtros.unidade_id ?? null];
-    let n = 2;
+      LEFT JOIN unidades un ON un.id = c.unidade_id
+      LEFT JOIN emendas_parlamentares e ON e.id = c.emenda_id
+      WHERE ${sqlEscopo('c', 1, 2)}`;
+    const v = valoresEscopo(esc);
+    let n = 3;
 
     if (filtros.status) { sql += ` AND c.status = $${n}`; v.push(filtros.status); n++; }
     if (filtros.tipo) { sql += ` AND c.tipo = $${n}`; v.push(filtros.tipo); n++; }
@@ -162,7 +183,8 @@ class Contrato {
   }
 
   // ─── Dashboard / Estatísticas ─────────────────────────────────────
-  static async dashboard(unidadeId) {
+  static async dashboard(escopo) {
+    const ev = valoresEscopo(normalizarEscopo(escopo));
     const [stats, porTipo, porStatus, porDepto] = await Promise.all([
       query(`
         SELECT
@@ -177,44 +199,45 @@ class Contrato {
           COUNT(*) FILTER (WHERE data_termino BETWEEN NOW() AND NOW() + INTERVAL '90 days' AND status='ativo') AS vencendo_90,
           COUNT(*) AS total
         FROM contratos
-        WHERE unidade_id = $1
-      `, [unidadeId]),
-      query(`SELECT tipo, COUNT(*) AS qtd FROM contratos WHERE status IN ('ativo','em_renovacao') AND unidade_id = $1 GROUP BY tipo ORDER BY qtd DESC`, [unidadeId]),
-      query(`SELECT status, COUNT(*) AS qtd FROM contratos WHERE unidade_id = $1 GROUP BY status`, [unidadeId]),
-      query(`SELECT departamento_responsavel AS depto, COUNT(*) AS qtd FROM contratos WHERE departamento_responsavel IS NOT NULL AND unidade_id = $1 GROUP BY departamento_responsavel ORDER BY qtd DESC LIMIT 10`, [unidadeId])
+        WHERE ${sqlEscopo(null, 1, 2)}
+      `, ev),
+      query(`SELECT tipo, COUNT(*) AS qtd FROM contratos WHERE status IN ('ativo','em_renovacao') AND ${sqlEscopo(null, 1, 2)} GROUP BY tipo ORDER BY qtd DESC`, ev),
+      query(`SELECT status, COUNT(*) AS qtd FROM contratos WHERE ${sqlEscopo(null, 1, 2)} GROUP BY status`, ev),
+      query(`SELECT departamento_responsavel AS depto, COUNT(*) AS qtd FROM contratos WHERE departamento_responsavel IS NOT NULL AND ${sqlEscopo(null, 1, 2)} GROUP BY departamento_responsavel ORDER BY qtd DESC LIMIT 10`, ev)
     ]);
     return { stats: stats.rows[0], porTipo: porTipo.rows, porStatus: porStatus.rows, porDepto: porDepto.rows };
   }
 
   // ─── Alertas ──────────────────────────────────────────────────────
-  static async alertas(unidadeId) {
+  static async alertas(escopo) {
+    const ev = valoresEscopo(normalizarEscopo(escopo));
     const [vencendo, reajustes, obrigacoesAtrasadas, slaFora] = await Promise.all([
       query(`
         SELECT id, codigo, nome, data_termino, status,
           EXTRACT(DAY FROM data_termino - NOW())::int AS dias_restantes
         FROM contratos
         WHERE status = 'ativo' AND data_termino BETWEEN NOW() AND NOW() + INTERVAL '90 days'
-          AND unidade_id = $1
-        ORDER BY data_termino ASC`, [unidadeId]),
+          AND ${sqlEscopo(null, 1, 2)}
+        ORDER BY data_termino ASC`, ev),
       query(`
         SELECT id, codigo, nome, data_proximo_reajuste, indice_reajuste
         FROM contratos
         WHERE status = 'ativo' AND data_proximo_reajuste BETWEEN NOW() AND NOW() + INTERVAL '60 days'
-          AND unidade_id = $1
-        ORDER BY data_proximo_reajuste ASC`, [unidadeId]),
+          AND ${sqlEscopo(null, 1, 2)}
+        ORDER BY data_proximo_reajuste ASC`, ev),
       query(`
         SELECT o.*, c.codigo AS contrato_codigo, c.nome AS contrato_nome
         FROM contrato_obrigacoes o
         JOIN contratos c ON c.id = o.contrato_id
         WHERE (o.status = 'atrasado' OR (o.status = 'pendente' AND o.prazo < NOW()))
-          AND c.unidade_id = $1
-        ORDER BY o.prazo ASC`, [unidadeId]),
+          AND ${sqlEscopo('c', 1, 2)}
+        ORDER BY o.prazo ASC`, ev),
       query(`
         SELECT s.*, c.codigo AS contrato_codigo, c.nome AS contrato_nome
         FROM contrato_slas s
         JOIN contratos c ON c.id = s.contrato_id
-        WHERE s.status = 'fora' AND c.unidade_id = $1
-        ORDER BY s.data_medicao DESC LIMIT 20`, [unidadeId])
+        WHERE s.status = 'fora' AND ${sqlEscopo('c', 1, 2)}
+        ORDER BY s.data_medicao DESC LIMIT 20`, ev)
     ]);
     return { vencendo: vencendo.rows, reajustes: reajustes.rows, obrigacoesAtrasadas: obrigacoesAtrasadas.rows, slaFora: slaFora.rows };
   }
@@ -469,7 +492,8 @@ class Contrato {
   }
 
   // ─── Gráfico: custo mensal por período ─────────────────────────────
-  static async custoMensalPorPeriodo(dataInicio, dataFim, unidadeId) {
+  static async custoMensalPorPeriodo(dataInicio, dataFim, escopo) {
+    const ev = valoresEscopo(normalizarEscopo(escopo));
     const sql = `
       SELECT
         TO_CHAR(mes, 'YYYY-MM') AS ano_mes,
@@ -479,7 +503,7 @@ class Contrato {
       FROM generate_series($1::date, $2::date, '1 month'::interval) AS mes
       LEFT JOIN contratos c ON
         c.status IN ('ativo', 'em_renovacao')
-        AND c.unidade_id = $3
+        AND ${sqlEscopo('c', 3, 4)}
         AND c.data_inicio IS NOT NULL
         AND c.data_termino IS NOT NULL
         AND c.valor_mensal IS NOT NULL
@@ -488,7 +512,7 @@ class Contrato {
         AND c.data_termino >= mes::date
       GROUP BY mes
       ORDER BY mes`;
-    const r = await query(sql, [dataInicio, dataFim, unidadeId]);
+    const r = await query(sql, [dataInicio, dataFim, ...ev]);
     return r.rows;
   }
 
@@ -506,11 +530,11 @@ class Contrato {
     return 'CTR-' + String(r.rows[0].n).padStart(4, '0');
   }
 
-  static async listarDepartamentos(unidadeId) {
+  static async listarDepartamentos(escopo) {
     const r = await query(
       `SELECT DISTINCT departamento_responsavel AS d FROM contratos
-       WHERE departamento_responsavel IS NOT NULL AND unidade_id = $1 ORDER BY 1`,
-      [unidadeId]
+       WHERE departamento_responsavel IS NOT NULL AND ${sqlEscopo(null, 1, 2)} ORDER BY 1`,
+      valoresEscopo(normalizarEscopo(escopo))
     );
     return r.rows.map(row => row.d);
   }
@@ -518,6 +542,14 @@ class Contrato {
   // Confirma que um contrato pertence à unidade ativa — usado antes de operar
   // sobre sub-recursos (obrigações, pagamentos, SLAs, aditivos, anexos), cujo
   // contrato_id chega pelo corpo da requisição.
+  // Unidade dona do contrato (ou null se não existir)
+  static async unidadeDe(contratoId) {
+    const id = parseInt(contratoId, 10);
+    if (!id || Number.isNaN(id)) return null;
+    const r = await query('SELECT unidade_id FROM contratos WHERE id = $1', [id]);
+    return r.rows[0] ? r.rows[0].unidade_id : null;
+  }
+
   static async pertenceAUnidade(contratoId, unidadeId) {
     const id = parseInt(contratoId, 10);
     if (!id || Number.isNaN(id) || !unidadeId) return false;

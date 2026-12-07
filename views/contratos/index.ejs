@@ -44,7 +44,7 @@
           <span class="pill pill-info">
             Filtrando: <%= mesesNomes[parseInt(mesSelecionado.split('-')[1]) - 1] %>/<%= mesSelecionado.split('-')[0] %>
           </span>
-          <a href="/contratos?<%= filtros.status ? 'status=' + filtros.status + '&' : '' %><%= filtros.tipo ? 'tipo=' + filtros.tipo + '&' : '' %><%= filtros.busca ? 'busca=' + encodeURIComponent(filtros.busca) + '&' : '' %>graf_inicio=<%= gi %>&graf_fim=<%= gf %>" class="panel-link text-xs">Limpar filtro</a>
+          <a href="/contratos?<%= filtros.status ? 'status=' + filtros.status + '&' : '' %><%= filtros.tipo ? 'tipo=' + filtros.tipo + '&' : '' %><%= filtros.busca ? 'busca=' + encodeURIComponent(filtros.busca) + '&' : '' %><%= filtros.escopoAlterado ? 'unidade_id=' + filtros.unidade_id + '&' : '' %><%= filtros.emenda ? 'emenda=' + filtros.emenda + '&' : '' %>graf_inicio=<%= gi %>&graf_fim=<%= gf %>" class="panel-link text-xs">Limpar filtro</a>
         <% } %>
       </div>
       <!-- Período: os campos quebram de linha no celular em vez de vazar do cartão -->
@@ -53,6 +53,8 @@
         <% if (filtros.status) { %><input type="hidden" name="status" value="<%= filtros.status %>"><% } %>
         <% if (filtros.tipo) { %><input type="hidden" name="tipo" value="<%= filtros.tipo %>"><% } %>
         <% if (filtros.departamento) { %><input type="hidden" name="departamento" value="<%= filtros.departamento %>"><% } %>
+        <% if (filtros.escopoAlterado) { %><input type="hidden" name="unidade_id" value="<%= filtros.unidade_id %>"><% } %>
+        <% if (filtros.emenda) { %><input type="hidden" name="emenda" value="<%= filtros.emenda %>"><% } %>
         <label class="flex w-full min-w-0 flex-col gap-1 text-xs text-muted sm:w-auto">De
           <input type="month" name="graf_inicio" value="<%= gi.slice(0,7) %>" class="input-field h-9 min-w-0 py-1.5 sm:w-44">
         </label>
@@ -138,6 +140,7 @@
         <input type="text" name="busca" value="<%= filtros.busca || '' %>" placeholder="Buscar por nome, código, empresa ou fornecedor..."
           class="input-field" aria-label="Buscar contratos">
       </div>
+      <%- include('../partials/_filtro-unidade-emenda', { escopoOpcoes: escopoOpcoes, filtroEscopo: filtroEscopo, rotuloTodas: 'Todas as minhas unidades', classeCampo: 'input-field w-full sm:w-auto' }) %>
       <select name="status" aria-label="Status" class="input-field w-full sm:w-auto">
         <option value="">Todos os status</option>
         <% Object.entries(statusLabels).forEach(function([k,v]) { %>
@@ -159,7 +162,7 @@
       </select>
       <% } %>
       <button type="submit" class="btn-primary">Filtrar</button>
-      <% if (filtros.busca || filtros.status || filtros.tipo || filtros.departamento) { %>
+      <% if (filtros.busca || filtros.status || filtros.tipo || filtros.departamento || filtros.escopoAlterado) { %>
         <a href="/contratos" class="btn-secondary">Limpar</a>
       <% } %>
     </div>
@@ -202,6 +205,12 @@
                   <% if (c.responsavel_nome) { %>
                     <p class="text-xs text-muted mt-0.5"><%= c.responsavel_nome %></p>
                   <% } %>
+                  <% if (variasUnidades || c.emenda_sequencial) { %>
+                    <p class="text-xs text-muted mt-0.5">
+                      <% if (variasUnidades) { %><%= c.unidade_nome %><% } %>
+                      <% if (c.emenda_sequencial) { %><span class="font-medium text-primary-600 dark:text-primary-300" title="<%= c.emenda_parlamentar %>">↳ <%= codigoEmenda(c.emenda_sequencial) %></span><% } %>
+                    </p>
+                  <% } %>
                 </td>
                 <td class="px-4 py-3 text-sm text-muted hidden md:table-cell"><%= fornNome.length > 30 ? fornNome.slice(0,30) + '…' : fornNome %></td>
                 <td class="px-4 py-3 text-sm text-muted hidden lg:table-cell"><%= tipoLabels[c.tipo] || c.tipo %></td>
@@ -226,8 +235,8 @@
           </tbody>
         </table>
       </div>
-      <div class="px-4 py-3 border-t border-line text-sm text-muted">
-        <%= contratos.length %> contrato<%= contratos.length !== 1 ? 's' : '' %> encontrado<%= contratos.length !== 1 ? 's' : '' %>
+      <div class="px-4 border-t border-line">
+        <%- include('../partials/paginacao', { meta: meta }) %>
       </div>
     <% } %>
   </div>
@@ -360,7 +369,5 @@
   }
 })();
 </script>
-
-<%- include('../partials/paginacao', { meta: meta }) %>
 
 <%- include('../partials/footer') %>

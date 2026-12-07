@@ -17,17 +17,12 @@
   <form method="GET" action="/centros-custo" class="rounded-lg border border-line bg-surface p-4 mb-6 flex flex-col sm:flex-row gap-3">
     <input type="text" name="busca" value="<%= filtros.busca || '' %>" placeholder="Buscar por nome ou código..." aria-label="Buscar centro de custo"
       class="input-field flex-1">
-    <select name="unidade_id" aria-label="Unidade" class="input-field sm:w-auto">
-      <option value="">Todas as unidades</option>
-      <% unidades.forEach(function(u) { %>
-        <option value="<%= u.id %>" <%= filtros.unidade_id == u.id ? 'selected' : '' %>><%= u.nome %></option>
-      <% }) %>
-    </select>
+    <%- include('../partials/_filtro-unidade-emenda', { escopoOpcoes: escopoOpcoes, filtroEscopo: filtroEscopo, rotuloTodas: 'Todas as unidades' }) %>
     <button type="submit" class="btn-secondary">
       <svg class="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
       Filtrar
     </button>
-    <% if (filtros.busca || filtros.unidade_id) { %>
+    <% if (filtros.busca || filtros.unidade_id || filtros.emenda) { %>
       <a href="/centros-custo" class="inline-flex items-center justify-center text-sm text-muted hover:text-ink px-3 py-2 transition-colors">
         Limpar
       </a>
@@ -71,14 +66,19 @@
               <p class="text-xs text-muted">
                 <span class="tabular-nums text-ink">R$ <%= parseFloat(c.valor_utilizado || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2}) %></span>
                 de R$ <%= parseFloat(c.valor_total || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2}) %>
-                (<%= pct %>%)<% if (c.unidade_nome) { %><span class="sm:hidden"> · <%= c.unidade_nome %></span><% } %>
+                (<%= pct %>%)<% if (c.unidade_nome) { %><span class="sm:hidden"> · <%= c.unidade_nome %><% if (c.emenda_sequencial) { %> ↳ <%= codigoEmenda(c.emenda_sequencial) %><% } %></span><% } %>
               </p>
               <div class="mt-1 h-1.5 w-full max-w-[12rem] overflow-hidden rounded-full bg-active">
                 <div class="h-full <%= corBar %> rounded-full" style="width:<%= pct %>%"></div>
               </div>
             </div>
           </td>
-          <td class="px-4 py-3 hidden sm:table-cell text-muted"><%= c.unidade_nome || '—' %></td>
+          <td class="px-4 py-3 hidden sm:table-cell text-muted">
+            <%= c.unidade_nome || '—' %>
+            <% if (c.emenda_id && c.emenda_sequencial) { %>
+              <a href="/unidades/<%= c.unidade_id %>/emendas/<%= c.emenda_id %>" class="mt-0.5 block text-xs font-medium text-primary-600 hover:underline dark:text-primary-300" title="<%= c.emenda_parlamentar %>">↳ <%= codigoEmenda(c.emenda_sequencial) %></a>
+            <% } %>
+          </td>
           <td class="px-4 py-3 hidden md:table-cell">
             <span class="pill pill-neutral capitalize">
               <%= c.tipo || 'operacional' %>
