@@ -142,11 +142,11 @@ async function autorizar(partes, user) {
   }
 
   if (categoria === 'notificacoes' && partes.length === 2) {
-    // Imagem de notificação: admin, quem criou ou quem recebeu
+    // Imagem ou PDF de notificação: admin, quem criou ou quem recebeu
     const r = await query(
       `SELECT 1
          FROM notificacoes n
-        WHERE n.imagem_url = $1
+        WHERE (n.imagem_url = $1 OR n.anexo_url = $1)
           AND ($3 = 'admin'
                OR n.criado_por = $2
                OR EXISTS (SELECT 1 FROM notificacoes_destinatarios d

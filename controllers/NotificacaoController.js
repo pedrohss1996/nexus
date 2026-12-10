@@ -1,21 +1,28 @@
 const { query } = require('../config/database');
 const path = require('path');
 const fs = require('fs');
-const { criarUpload, IMAGENS } = require('../utils/upload');
+const { criarUpload, IMAGENS, extensaoDe } = require('../utils/upload');
 
-// ── Upload de imagens para notificações ───────────────────────────────────────
-// Antes aceitava qualquer image/* (inclusive SVG, que executa script) e gravava
-// a extensão original. Agora só imagens rasterizadas, extensão + mimetype juntos.
+// ── Upload da imagem e do PDF das notificações ───────────────────────────────
+// Só imagens rasterizadas (SVG executa script) e PDF, extensão + mimetype
+// juntos. O campo "imagem" aceita só imagem (até 5 MB) e o campo "anexo" só
+// PDF (até 10 MB) — conferido em adminCriar, já que o multer valida por upload.
 const uploadDir = path.join(__dirname, '..', 'uploads', 'notificacoes');
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
 
+const MAX_IMAGEM_MB = 5;
 const upload = criarUpload({
   destino: uploadDir,
-  maxMB: 5,
-  tipos: IMAGENS,
+  maxMB: 10,
+  tipos: [...IMAGENS, 'pdf'],
   prefixo: 'notif_',
-  mensagem: 'Apenas imagens são permitidas (jpeg, jpg, png, gif, webp)',
+  mensagem: 'Envie uma imagem (JPG, PNG, GIF, WebP) ou um PDF.',
 });
+
+// Apaga os arquivos recebidos quando o comunicado é recusado
+function descartar(arquivos) {
+  for (const f of arquivos) { try { fs.unlinkSync(f.path); } catch (_) {} }
+}
 
 // ── Helpers internos ─────────────────────────────────────────────────────────
 
@@ -194,17 +201,26 @@ class NotificacaoController {
         return res.status(403).json({ success: false, message: 'Apenas administradores.' });
       }
 
-      const { titulo, mensagem, unidades = [], grupos = [], todos } = req.body;
-      if (!titulo || !titulo.trim()) {
-        return res.status(400).json({ success: false, message: 'Título é obrigatório.' });
-      }
+      const imagem = req.files && req.files.imagem ? req.files.imagem[0] : null;
+      const anexo  = req.files && req.files.anexo  ? req.files.anexo[0]  : null;
+      const recebidos = [imagem, anexo].filter(Boolean);
+      const recusar = (msg) => { descartar(recebidos); return res.status(400).json({ success: false, message: msg }); };
 
-      const imagemUrl = req.file ? `/uploads/notificacoes/${req.file.filename}` : (req.body.imagem_url || null);
+      const { titulo, mensagem, unidades = [], grupos = [], todos } = req.body;
+      if (!titulo || !titulo.trim()) return recusar('Título é obrigatório.');
+      if (imagem && (extensaoDe(imagem.originalname) === 'pdf' || imagem.size > MAX_IMAGEM_MB * 1024 * 1024)) {
+        return recusar(`A imagem deve ser JPG, PNG, GIF ou WebP de até ${MAX_IMAGEM_MB} MB.`);
+      }
+      if (anexo && extensaoDe(anexo.originalname) !== 'pdf') return recusar('O anexo deve ser um arquivo PDF.');
+
+      const imagemUrl = imagem ? `/uploads/notificacoes/${imagem.filename}` : null;
+      const anexoUrl  = anexo  ? `/uploads/notificacoes/${anexo.filename}`  : null;
+      const anexoNome = anexo  ? String(anexo.originalname || 'anexo.pdf').slice(0, 255) : null;
 
       const ins = await query(
-        `INSERT INTO notificacoes (titulo, mensagem, imagem_url, tipo, criado_por)
-         VALUES ($1, $2, $3, 'manual', $4) RETURNING id`,
-        [titulo.trim(), mensagem || null, imagemUrl, req.user.id]
+        `INSERT INTO notificacoes (titulo, mensagem, imagem_url, anexo_url, anexo_nome, tipo, criado_por)
+         VALUES ($1, $2, $3, $4, $5, 'manual', $6) RETURNING id`,
+        [titulo.trim(), mensagem || null, imagemUrl, anexoUrl, anexoNome, req.user.id]
       );
       const notifId = ins.rows[0].id;
 

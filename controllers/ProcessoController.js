@@ -7,6 +7,7 @@ const { lerPaginacao, montarMeta, limitOffset } = require('../utils/paginacao');
 const notificar = require('../sockets/notificar');
 const FluxoEngine = require('../services/FluxoEngine');
 const ProcessoVinculo = require('../models/ProcessoVinculo');
+const Emenda = require('../models/Emenda');
 const escopoUnidades = require('../services/escopoUnidades');
 const acesso = require('../services/acesso');
 
@@ -69,7 +70,7 @@ async function buscarProcessoAcessivel(req, id, { incluirVinculados = false } = 
   const permitidas = incluirVinculados ? (req.unidadesPermitidas || []).map(n => parseInt(n, 10)) : [];
   const r = await query(
     `SELECT p.*,
-            COALESCE(cta.nome, cc.nome) AS centro_custo_nome,
+            COALESCE(cc.nome, cta.nome) AS centro_custo_nome,
             u.nome  AS criado_por_nome,
             fo.nome_fantasia AS fornecedor_fantasia, fo.razao_social AS fornecedor_razao, fo.nome AS fornecedor_nome
      FROM processos p
@@ -120,14 +121,27 @@ class ProcessoController {
       if (semUnidade(req, res)) return;
       const unidadeId = unidadeDaRequisicao(req);
 
+      // Sub-unidade escolhida no seletor do topo: só os processos ligados a
+      // ela (vinculados à emenda ou com centro de custo da emenda).
+      // ?emenda=todas mostra a unidade inteira sem trocar o seletor.
+      const emendaCtx = req.emendaSelecionada && req.query.emenda !== 'todas' ? req.emendaSelecionada : null;
+      const params = [unidadeId];
+      let filtroEmenda = '';
+      if (emendaCtx) {
+        params.push(emendaCtx.id);
+        filtroEmenda = `
+           AND (EXISTS (SELECT 1 FROM processo_vinculos v WHERE v.processo_id = p.id AND v.emenda_id = $2)
+                OR cc.emenda_id = $2)`;
+      }
+
       const pag = lerPaginacao(req);
-      const { sql: limite, valores: valoresLimite } = limitOffset(2, pag);
+      const { sql: limite, valores: valoresLimite } = limitOffset(params.length + 1, pag);
 
       // Processos da unidade e os de outras unidades vinculados a ela
       // (diretamente ou por uma emenda dela)
       const processos = await query(
         `SELECT p.*,
-         COALESCE(cta.nome, cc.nome) as centro_custo_nome,
+         COALESCE(cc.nome, cta.nome) as centro_custo_nome,
          u.nome as criado_por_nome,
          uo.nome AS unidade_origem_nome,
          (SELECT COUNT(*)::int FROM processo_vinculos v WHERE v.processo_id = p.id) AS total_vinculos,
@@ -139,9 +153,10 @@ class ProcessoController {
          LEFT JOIN unidades uo ON uo.id = p.unidade_id
          WHERE p.ativo = true
            AND (p.unidade_id = $1
-                OR EXISTS (SELECT 1 FROM processo_vinculos v WHERE v.processo_id = p.id AND v.unidade_id = $1))
+                OR EXISTS (SELECT 1 FROM processo_vinculos v WHERE v.processo_id = p.id AND v.unidade_id = $1))` +
+         filtroEmenda + `
          ORDER BY p.criado_em DESC` + limite,
-        [unidadeId, ...valoresLimite]
+        [...params, ...valoresLimite]
       );
 
       const { itens, meta } = montarMeta(pag, processos.rows, '/processos', req.query);
@@ -151,6 +166,7 @@ class ProcessoController {
         user: req.user,
         processos: itens,
         unidadeAtualId: unidadeId,
+        emendaFiltro: emendaCtx,
         meta
       });
     } catch (error) {
@@ -159,30 +175,54 @@ class ProcessoController {
     }
   }
 
+  // Centros de custo ativos da unidade (Gestão > Centros de custo), em grupos:
+  // primeiro os da própria unidade, depois um grupo por emenda (sub-unidade).
+  static async _centrosCusto(unidadeId) {
+    if (!unidadeId) return [];
+    const r = await query(
+      `SELECT cc.id, cc.nome, cc.codigo, cc.emenda_id,
+              e.sequencial, e.numero_emenda, e.parlamentar
+         FROM centros_custo cc
+         LEFT JOIN emendas_parlamentares e ON e.id = cc.emenda_id
+        WHERE cc.unidade_id = $1 AND cc.ativo = true
+          AND (cc.emenda_id IS NULL OR e.ativo = true)
+        ORDER BY (cc.emenda_id IS NOT NULL), e.sequencial, cc.nome`,
+      [unidadeId]
+    );
+    const grupos = new Map();
+    for (const cc of r.rows) {
+      const chave = cc.emenda_id || 0;
+      if (!grupos.has(chave)) {
+        grupos.set(chave, {
+          emenda_id: cc.emenda_id || null,
+          rotulo: cc.emenda_id
+            ? [Emenda.codigo(cc.sequencial), cc.numero_emenda, cc.parlamentar].filter(Boolean).join(' · ')
+            : 'Unidade',
+          itens: []
+        });
+      }
+      grupos.get(chave).itens.push({ id: cc.id, nome: cc.nome, codigo: cc.codigo });
+    }
+    return [...grupos.values()];
+  }
+
+  // O centro de custo precisa ser ativo e da unidade do processo
+  static async _centroCustoValido(id, unidadeId) {
+    if (!id) return true;
+    const r = await query('SELECT 1 FROM centros_custo WHERE id = $1 AND unidade_id = $2 AND ativo = true', [id, unidadeId]);
+    return r.rows.length > 0;
+  }
+
   // Opções dos selects do formulário (criação e edição)
   static async _opcoesFormulario(unidadeId) {
-    let contasContabeis = [];
-    if (unidadeId) {
-      const PlanoContas = require('../models/PlanoContas');
-      const tree = await PlanoContas.buildTree(unidadeId);
-      // Achatamento em ordem de cadastro: 1.0, depois todas 1.x, depois 2.0, depois todas 2.x, etc.
-      const flattenDepthFirst = (nodes, depth = 0) => {
-        const out = [];
-        for (const node of nodes) {
-          out.push({ id: node.id, codigo: node.codigo, nome: node.nome, depth });
-          if (node.children && node.children.length) {
-            out.push(...flattenDepthFirst(node.children, depth + 1));
-          }
-        }
-        return out;
-      };
-      contasContabeis = flattenDepthFirst(tree);
-    }
-    const fornecedores = await query(
-      `SELECT id, nome_fantasia, razao_social, nome FROM fornecedores WHERE ativo = true
-       ORDER BY COALESCE(nome_fantasia, razao_social, nome)`
-    );
-    return { contasContabeis, fornecedores: fornecedores.rows };
+    const [centrosCusto, fornecedores] = await Promise.all([
+      ProcessoController._centrosCusto(unidadeId),
+      query(
+        `SELECT id, nome_fantasia, razao_social, nome FROM fornecedores WHERE ativo = true
+         ORDER BY COALESCE(nome_fantasia, razao_social, nome)`
+      )
+    ]);
+    return { centrosCusto, fornecedores: fornecedores.rows };
   }
 
   // Mostrar formulário de criação
@@ -202,14 +242,18 @@ class ProcessoController {
         title: 'Novo Processo - DataFlow',
         user: req.user,
         numeroProcesso,
-        contasContabeis: opcoes.contasContabeis,
+        centrosCusto: opcoes.centrosCusto,
         fornecedores: opcoes.fornecedores,
         // Só fluxos executáveis são oferecidos
         fluxos: fluxos.filter(f => f.diagnostico.valido),
         fluxosIndisponiveis: fluxos.filter(f => !f.diagnostico.valido).length,
         escopoOpcoes,
         unidadeOrigemId: unidadeId,
-        vinculosMarcados: []
+        vinculosMarcados: req.emendaSelecionada ? [`e:${req.emendaSelecionada.id}`] : [],
+        centroCustoSugerido: (() => {
+          const g = req.emendaSelecionada && opcoes.centrosCusto.find(x => x.emenda_id === req.emendaSelecionada.id);
+          return g && g.itens.length === 1 ? g.itens[0].id : null;
+        })()
       });
     } catch (error) {
       console.error('Erro ao carregar formulário:', error);
@@ -260,7 +304,6 @@ class ProcessoController {
         fornecedor_id,
         data_vencimento,
         centro_custo_id,
-        conta_contabil_id,
         fluxo_id
       } = req.body;
       const userId = req.user.id;
@@ -297,6 +340,13 @@ class ProcessoController {
         }
       }
 
+      const centroCustoId = lerInt(centro_custo_id);
+      if (!(await ProcessoController._centroCustoValido(centroCustoId, unidadeId))) {
+        descartarUploads(files);
+        req.flash && req.flash('error', 'Centro de custo inválido para esta unidade.');
+        return res.redirect('/processos/novo');
+      }
+
       // Unidades/emendas vinculadas: só as que o usuário enxerga
       const permitidas = await acesso.unidadesPermitidasDe(req);
       const vinculos = await escopoUnidades.lerVinculos(req.body.vinculos, permitidas);
@@ -320,8 +370,8 @@ class ProcessoController {
             emergencial === '1' || emergencial === 'on' || emergencial === 'sim',
             lerInt(fornecedor_id),
             data_vencimento || null,
-            lerInt(centro_custo_id),
-            lerInt(conta_contabil_id),
+            centroCustoId,
+            null,
             fluxoId,
             userId,
             unidadeId
@@ -652,7 +702,7 @@ class ProcessoController {
         escopoOpcoes,
         unidadeOrigemId: processo.unidade_id,
         vinculosMarcados: ProcessoVinculo.chaves(vinculos),
-        contasContabeis: opcoes.contasContabeis,
+        centrosCusto: opcoes.centrosCusto,
         fornecedores: opcoes.fornecedores
       });
     } catch (error) {
@@ -684,21 +734,19 @@ class ProcessoController {
         return res.redirect(`/processos/${processo.id}/editar`);
       }
 
-      // Centro de custo (conta contábil) precisa ser da unidade do processo
-      const contaId = lerInt(b.conta_contabil_id);
-      if (contaId) {
-        const c = await query('SELECT 1 FROM contas_contabeis WHERE id = $1 AND unidade_id = $2', [contaId, unidadeId]);
-        if (c.rows.length === 0) {
-          req.flash && req.flash('error', 'Centro de custo inválido para esta unidade.');
-          return res.redirect(`/processos/${processo.id}/editar`);
-        }
+      // Centro de custo: só os de Gestão > Centros de custo da unidade do processo
+      const centroCustoId = lerInt(b.centro_custo_id);
+      if (!(await ProcessoController._centroCustoValido(centroCustoId, unidadeId))) {
+        if (esperaJson(req)) return res.status(400).json({ success: false, message: 'Centro de custo inválido para esta unidade.' });
+        req.flash && req.flash('error', 'Centro de custo inválido para esta unidade.');
+        return res.redirect(`/processos/${processo.id}/editar`);
       }
 
       const descricao = texto(b.descricao_detalhada);
       const r = await query(
         `UPDATE processos SET
            titulo = $1, descricao = $2, descricao_detalhada = $2, observacao = $3,
-           data_vencimento = $4, emergencial = $5, conta_contabil_id = $6, fornecedor_id = $7,
+           data_vencimento = $4, emergencial = $5, centro_custo_id = $6, fornecedor_id = $7,
            atualizado_em = NOW()
          WHERE id = $8 AND ativo = true AND unidade_id = $9
            AND COALESCE(status, 'pendente') NOT IN ('aprovado', 'rejeitado')
@@ -710,7 +758,7 @@ class ProcessoController {
           texto(b.observacao),
           b.data_vencimento || null,
           b.emergencial === '1' || b.emergencial === 'on' || b.emergencial === 'sim',
-          contaId,
+          centroCustoId,
           lerInt(b.fornecedor_id),
           processo.id,
           unidadeId

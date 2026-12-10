@@ -18,6 +18,15 @@
     </div>
   <% } %>
 
+  <% if (typeof emendaFiltro !== 'undefined' && emendaFiltro) { %>
+    <div class="alerta alerta-aviso mb-4 flex flex-wrap items-center justify-between gap-2">
+      <span>Mostrando só os processos da sub-unidade <strong><%= emendaFiltro.codigo %></strong> · <%= emendaFiltro.parlamentar %> (vinculados à emenda ou com centro de custo dela).</span>
+      <a href="/processos?emenda=todas" class="font-medium underline">Ver todos da unidade</a>
+    </div>
+  <% } else if (typeof emendaSelecionada !== 'undefined' && emendaSelecionada) { %>
+    <div class="mb-4 text-sm text-muted">Mostrando a unidade inteira. <a href="/processos" class="font-medium text-primary-600 hover:underline dark:text-primary-400">Voltar para a sub-unidade <%= emendaSelecionada.codigo %></a></div>
+  <% } %>
+
   <div class="bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm overflow-hidden">
     <% if (!processos || processos.length === 0) { %>
       <div class="p-12 text-center text-gray-500 dark:text-gray-400">

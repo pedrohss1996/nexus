@@ -89,4 +89,15 @@ async function lerVinculos(bruto, permitidas) {
   return vinculos;
 }
 
-module.exports = { SEM_EMENDA, unidadesComEmendas, lerFiltro, sqlEmenda, lerVinculos };
+// Filtros de uma listagem com a sub-unidade do seletor do topo como padrão:
+// sem ?unidade_id nem ?emenda na URL, valem a unidade e a emenda escolhidas.
+// Qualquer um dos dois na URL (mesmo vazio) é escolha explícita e prevalece.
+function consultaComContexto(req) {
+  const q = req.query || {};
+  const temFiltro = Object.prototype.hasOwnProperty.call(q, 'unidade_id') ||
+                    Object.prototype.hasOwnProperty.call(q, 'emenda');
+  if (temFiltro || !req.emendaSelecionada) return q;
+  return { ...q, unidade_id: String(req.emendaSelecionada.unidade_id), emenda: String(req.emendaSelecionada.id) };
+}
+
+module.exports = { SEM_EMENDA, unidadesComEmendas, lerFiltro, sqlEmenda, lerVinculos, consultaComContexto };

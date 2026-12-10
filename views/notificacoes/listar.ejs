@@ -77,15 +77,27 @@
             </span>
           </div>
           <% if (n.mensagem) { %>
-            <p class="text-sm text-gray-600 dark:text-gray-400 mt-1 whitespace-pre-line line-clamp-3"><%= n.mensagem %></p>
+            <p class="text-sm text-gray-700 dark:text-gray-300 mt-1 whitespace-pre-line break-words"><%= n.mensagem %></p>
           <% } %>
         </div>
       </div>
 
       <% if (n.imagem_url) { %>
       <div class="px-4 pb-3">
-        <img src="<%= n.imagem_url %>" alt="Imagem da notificação"
-          class="rounded-lg max-h-48 object-cover w-full border border-gray-100 dark:border-slate-700">
+        <a href="<%= n.imagem_url %>" target="_blank" rel="noopener" title="Abrir imagem em tamanho real">
+          <img src="<%= n.imagem_url %>" alt="Imagem da notificação"
+            class="rounded-lg max-w-full h-auto max-h-[80vh] object-contain border border-gray-100 dark:border-slate-700">
+        </a>
+      </div>
+      <% } %>
+      <% if (n.anexo_url) { %>
+      <div class="px-4 pb-3">
+        <a href="<%= n.anexo_url %>" target="_blank" rel="noopener"
+          class="inline-flex max-w-full items-center gap-2 rounded-lg border border-line bg-raised px-3 py-2 text-sm font-medium text-ink hover:border-primary-400">
+          <svg class="h-5 w-5 shrink-0 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+          <span class="truncate"><%= n.anexo_nome || 'Anexo.pdf' %></span>
+          <span class="shrink-0 text-xs text-muted">PDF</span>
+        </a>
       </div>
       <% } %>
 

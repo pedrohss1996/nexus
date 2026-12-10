@@ -16,7 +16,7 @@ const somenteAdmin = requireRole(['admin']);
 router.get('/admin', somenteAdmin, NotificacaoController.adminIndex);
 router.post('/admin',
   somenteAdmin,
-  NotificacaoController.upload.single('imagem'),
+  NotificacaoController.upload.fields([{ name: 'imagem', maxCount: 1 }, { name: 'anexo', maxCount: 1 }]),
   NotificacaoController.adminCriar
 );
 router.delete('/admin/:id', somenteAdmin, NotificacaoController.adminArquivar);

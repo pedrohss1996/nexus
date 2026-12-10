@@ -1,5 +1,5 @@
 <%- include('../partials/header', { title: typeof title !== 'undefined' ? title : 'Novo Processo - DataFlow', user: typeof user !== 'undefined' ? user : null }) %>
-<% const numeroProcessoVal = typeof numeroProcesso !== 'undefined' ? numeroProcesso : ''; const contasContabeisList = typeof contasContabeis !== 'undefined' ? contasContabeis : []; const fornecedoresList = typeof fornecedores !== 'undefined' ? fornecedores : []; const fluxosList = typeof fluxos !== 'undefined' ? fluxos : []; %>
+<% const numeroProcessoVal = typeof numeroProcesso !== 'undefined' ? numeroProcesso : ''; const fornecedoresList = typeof fornecedores !== 'undefined' ? fornecedores : []; const fluxosList = typeof fluxos !== 'undefined' ? fluxos : []; %>
 
 <div class="dash">
   <nav class="flex text-sm text-gray-600 dark:text-gray-400 mb-4">
@@ -51,14 +51,7 @@
           </select>
         </div>
         <div>
-          <label for="conta_contabil_id" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Centro de custo</label>
-          <select id="conta_contabil_id" name="conta_contabil_id" class="w-full border border-gray-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-cyan-500">
-            <option value="">— Selecionar centro de custo —</option>
-            <% contasContabeisList.forEach(function(cc) { const indent = (cc.depth || 0) > 0 ? '— '.repeat(cc.depth) : ''; %>
-              <option value="<%= cc.id %>"><%= indent %><%= cc.nome %><% if (cc.codigo) { %> (<%= cc.codigo %>)<% } %></option>
-            <% }); %>
-          </select>
-          <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Contas e subcontas na ordem do plano de contas.</p>
+          <%- include('_centro-custo', { centrosCusto: typeof centrosCusto !== 'undefined' ? centrosCusto : [], selecionado: typeof centroCustoSugerido !== 'undefined' ? centroCustoSugerido : null, classeCampo: 'w-full border border-gray-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-cyan-500' }) %>
         </div>
         <div>
           <label for="fluxo_id" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Fluxo</label>

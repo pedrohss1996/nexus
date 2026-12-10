@@ -56,7 +56,7 @@ class CentroCustoController {
       const { busca } = req.query;
       const permitidas = await acesso.unidadesPermitidasDe(req);
       // Unidade e sub-unidade (emenda): ?unidade_id= e ?emenda= (id ou "nenhuma")
-      const filtro = await escopo.lerFiltro(req.query, permitidas);
+      const filtro = await escopo.lerFiltro(escopo.consultaComContexto(req), permitidas);
 
       let sql = `
         SELECT cc.*, u.nome as unidade_nome,

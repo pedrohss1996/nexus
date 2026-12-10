@@ -1,0 +1,24 @@
+<%#
+  Select "Centro de custo" do processo: só os centros de custo cadastrados em
+  Gestão > Centros de custo para a unidade do processo — os da própria unidade
+  e os de cada emenda (sub-unidade), em grupos.
+  Locais: centrosCusto ([{ rotulo, itens: [{ id, nome, codigo }] }]),
+          selecionado (id ou null), classeCampo.
+%>
+<% var _grupos = typeof centrosCusto !== 'undefined' && centrosCusto ? centrosCusto : [];
+   var _sel = typeof selecionado !== 'undefined' && selecionado ? Number(selecionado) : null;
+   var _total = _grupos.reduce(function (s, g) { return s + g.itens.length; }, 0); %>
+<label for="centro_custo_id" class="block text-sm font-medium text-ink mb-1">Centro de custo</label>
+<select id="centro_custo_id" name="centro_custo_id" class="<%= classeCampo %>">
+  <option value="">— Sem centro de custo —</option>
+  <% _grupos.forEach(function (g) { if (!g.itens.length) return; %>
+    <optgroup label="<%= g.rotulo %>">
+      <% g.itens.forEach(function (cc) { %>
+        <option value="<%= cc.id %>" <%= _sel === Number(cc.id) ? 'selected' : '' %>><%= cc.nome %><% if (cc.codigo) { %> (<%= cc.codigo %>)<% } %></option>
+      <% }); %>
+    </optgroup>
+  <% }); %>
+</select>
+<p class="text-xs text-muted mt-1">
+  <% if (_total) { %>Centros de custo de Gestão &gt; Centros de custo desta unidade e das suas emendas.<% } else { %>Nenhum centro de custo ativo nesta unidade. Cadastre em <a href="/centros-custo" class="text-primary-600 hover:underline dark:text-primary-400">Gestão &gt; Centros de custo</a>.<% } %>
+</p>

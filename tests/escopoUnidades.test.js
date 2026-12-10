@@ -15,3 +15,19 @@ describe('sqlEmenda', () => {
     assert.deepStrictEqual(escopo.sqlEmenda('c.emenda_id', 12, 4), { sql: ' AND c.emenda_id = $4', valores: [12] });
   });
 });
+
+describe('consultaComContexto', () => {
+  const emenda = { id: 7, unidade_id: 3 };
+  test('sem sub-unidade selecionada devolve a query como veio', () => {
+    const q = { busca: 'x' };
+    assert.strictEqual(escopo.consultaComContexto({ query: q, emendaSelecionada: null }), q);
+  });
+  test('sem filtro na URL usa a unidade e a emenda do seletor', () => {
+    assert.deepStrictEqual(escopo.consultaComContexto({ query: { busca: 'x' }, emendaSelecionada: emenda }),
+      { busca: 'x', unidade_id: '3', emenda: '7' });
+  });
+  test('filtro explícito na URL prevalece, mesmo vazio ("Limpar")', () => {
+    assert.deepStrictEqual(escopo.consultaComContexto({ query: { emenda: '' }, emendaSelecionada: emenda }), { emenda: '' });
+    assert.deepStrictEqual(escopo.consultaComContexto({ query: { unidade_id: '' }, emendaSelecionada: emenda }), { unidade_id: '' });
+  });
+});

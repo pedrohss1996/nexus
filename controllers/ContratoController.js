@@ -39,8 +39,9 @@ class ContratoController {
       // a unidade ativa, como antes; ?unidade_id= (vazio) = todas as unidades
       // do usuário. Só entram unidades a que ele tem acesso.
       const permitidas = (req.unidadesPermitidas || []).map(n => parseInt(n, 10));
-      const escolheuUnidade = Object.prototype.hasOwnProperty.call(req.query, 'unidade_id');
-      const filtroEscopo = await escopoUnidades.lerFiltro(req.query, permitidas);
+      const consulta = escopoUnidades.consultaComContexto(req);
+      const escolheuUnidade = Object.prototype.hasOwnProperty.call(consulta, 'unidade_id');
+      const filtroEscopo = await escopoUnidades.lerFiltro(consulta, permitidas);
       if (!escolheuUnidade && !filtroEscopo.unidadeId) filtroEscopo.unidadeId = unidadeId;
       const escopo = {
         unidades: filtroEscopo.unidadeId ? [filtroEscopo.unidadeId] : permitidas,
@@ -99,7 +100,7 @@ class ContratoController {
       ]);
       res.render('contratos/form', {
         title: 'Novo Contrato - DataFlow', user: req.user,
-        contrato: { codigo: proximoCodigo, status: 'ativo', moeda: 'BRL' },
+        contrato: { codigo: proximoCodigo, status: 'ativo', moeda: 'BRL', emenda_id: req.emendaSelecionada ? req.emendaSelecionada.id : null },
         ...opcoes,
         editando: false, erro: null, TIPO_LABELS, STATUS_LABELS
       });

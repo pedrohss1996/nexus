@@ -1,7 +1,6 @@
 <%- include('../partials/header', { title: typeof title !== 'undefined' ? title : 'Editar Processo - DataFlow', user: typeof user !== 'undefined' ? user : null }) %>
 <%
   var p = processo || {};
-  var contasList = typeof contasContabeis !== 'undefined' ? contasContabeis : [];
   var fornecedoresList = typeof fornecedores !== 'undefined' ? fornecedores : [];
   // data_vencimento vem como Date (coluna DATE): formata para o input sem
   // passar pelo fuso, que poderia voltar um dia
@@ -56,13 +55,7 @@
           </select>
         </div>
         <div>
-          <label for="conta_contabil_id" class="block text-sm font-medium text-ink mb-1">Centro de custo</label>
-          <select id="conta_contabil_id" name="conta_contabil_id" class="<%= campo %>">
-            <option value="">— Sem centro de custo —</option>
-            <% contasList.forEach(function(cc) { var indent = (cc.depth || 0) > 0 ? '— '.repeat(cc.depth) : ''; %>
-              <option value="<%= cc.id %>" <%= Number(p.conta_contabil_id) === Number(cc.id) ? 'selected' : '' %>><%= indent %><%= cc.nome %><% if (cc.codigo) { %> (<%= cc.codigo %>)<% } %></option>
-            <% }); %>
-          </select>
+          <%- include('_centro-custo', { centrosCusto: typeof centrosCusto !== 'undefined' ? centrosCusto : [], selecionado: p.centro_custo_id, classeCampo: campo }) %>
         </div>
       </div>
 

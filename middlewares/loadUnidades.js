@@ -44,10 +44,29 @@ const loadUnidades = async (req, res, next) => {
     // derruba a página: o seletor só fica sem o menu lateral.
     res.locals.emendasPorUnidade = {};
     res.locals.emendaAtualId = null;
+    res.locals.emendaSelecionada = null;
+    // Página atual, para o seletor de unidade voltar a ela depois da troca
+    // (o Referer não chega: a política do helmet é no-referrer)
+    res.locals.paginaAtual = req.method === 'GET' ? req.originalUrl : '';
+    req.emendaSelecionada = null;
     try {
       res.locals.emendasPorUnidade = await Emenda.porUnidadeParaSeletor(idsPermitidos);
       const m = /^\/unidades\/\d+\/emendas\/(\d+)/.exec(req.originalUrl || '');
       if (m) res.locals.emendaAtualId = parseInt(m[1], 10);
+
+      // Sub-unidade (emenda) escolhida no seletor: só vale se continuar ativa
+      // e pertencer à unidade selecionada; senão o contexto volta à unidade.
+      const emendaId = parseInt(req.session.emendaSelecionada, 10);
+      if (emendaId) {
+        const em = (res.locals.emendasPorUnidade[req.unidadeSelecionada] || []).find(e => e.id === emendaId);
+        if (em) {
+          const sel = { ...em, codigo: Emenda.codigo(em.sequencial) };
+          req.emendaSelecionada = sel;
+          res.locals.emendaSelecionada = sel;
+        } else {
+          delete req.session.emendaSelecionada;
+        }
+      }
     } catch (e) {
       console.error('Erro ao carregar emendas do seletor:', e.message);
     }
