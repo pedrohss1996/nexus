@@ -130,6 +130,64 @@ function lerInt(v) {
   return Number.isNaN(n) ? null : n;
 }
 
+// Lê o "o que acontece depois" do painel da etapa.
+//   etapa que decide : { aprovado, reprovado }
+//   demais           : { sempre }
+// Cada valor: id de outra etapa do fluxo, "fim" (encerrar o processo) ou ""
+// (ainda não definido). Devolve { transicoes: [{ condicao, destino }] } ou { erro }.
+async function lerSaidas(bruto, { fluxoId, etapaId, decide }, exec = query) {
+  let s = bruto;
+  if (typeof s === 'string') { try { s = JSON.parse(s); } catch (_) { return { erro: 'Formato inválido do próximo passo.' }; } }
+  if (!s || typeof s !== 'object') return { erro: 'Formato inválido do próximo passo.' };
+  const condicoes = decide ? ['aprovado', 'reprovado'] : ['sempre'];
+  const transicoes = [];
+  const ids = [];
+  for (const condicao of condicoes) {
+    const v = s[condicao];
+    if (v === undefined || v === null || v === '') continue;
+    if (v === 'fim') { transicoes.push({ condicao, destino: null }); continue; }
+    const id = lerInt(v);
+    if (!id || id === Number(etapaId)) return { erro: 'A próxima etapa precisa ser outra etapa deste fluxo.' };
+    transicoes.push({ condicao, destino: id });
+    ids.push(id);
+  }
+  if (ids.length) {
+    const r = await exec('SELECT id FROM fluxo_etapas WHERE fluxo_id = $1 AND id = ANY($2::int[])', [fluxoId, ids]);
+    if (r.rows.length !== new Set(ids).size) return { erro: 'A próxima etapa precisa ser outra etapa deste fluxo.' };
+  }
+  return { transicoes };
+}
+
+// Troca todas as saídas da etapa pelas transições dadas (dentro da transação)
+async function gravarSaidas(c, fluxoId, etapaId, transicoes) {
+  await c.query('DELETE FROM fluxo_edges WHERE fluxo_id = $1 AND etapa_origem_id = $2', [fluxoId, etapaId]);
+  for (const t of transicoes) {
+    await c.query(
+      `INSERT INTO fluxo_edges (fluxo_id, etapa_origem_id, etapa_destino_id, label, condicao_tipo, ordem)
+       VALUES ($1, $2, $3, $4, $5, (SELECT COALESCE(MAX(ordem), 0) + 1 FROM fluxo_edges WHERE fluxo_id = $1))`,
+      [fluxoId, etapaId, t.destino, FluxoEngine.rotuloDaCondicao(t.condicao), t.condicao]
+    );
+  }
+}
+
+// Etapa final que ganha uma saída deixa de ser final; os outros caminhos dela
+// continuam encerrando o processo, agora como transições "Encerrar"
+async function deixarDeSerFinal(c, fluxoId, etapa, condicaoUsada) {
+  const fim = await c.query(
+    'UPDATE fluxo_etapas SET eh_fim = false WHERE id = $1 AND fluxo_id = $2 AND eh_fim = true RETURNING id',
+    [etapa.id, fluxoId]
+  );
+  if (!fim.rows.length) return;
+  const outras = (FluxoEngine.etapaDecide(etapa) ? ['aprovado', 'reprovado'] : ['sempre']).filter(x => x !== condicaoUsada);
+  for (const cond of outras) {
+    await c.query(
+      `INSERT INTO fluxo_edges (fluxo_id, etapa_origem_id, etapa_destino_id, label, condicao_tipo, ordem)
+       VALUES ($1, $2, NULL, $3, $4, (SELECT COALESCE(MAX(ordem), 0) + 1 FROM fluxo_edges WHERE fluxo_id = $1))`,
+      [fluxoId, etapa.id, FluxoEngine.rotuloDaCondicao(cond), cond]
+    );
+  }
+}
+
 class FluxoController {
   static async index(req, res) {
     try {
@@ -231,7 +289,7 @@ class FluxoController {
         `SELECT e.*, o.codigo AS origem_codigo, o.nome AS origem_nome, d.codigo AS destino_codigo, d.nome AS destino_nome
          FROM fluxo_edges e
          JOIN fluxo_etapas o ON o.id = e.etapa_origem_id
-         JOIN fluxo_etapas d ON d.id = e.etapa_destino_id
+         LEFT JOIN fluxo_etapas d ON d.id = e.etapa_destino_id
          WHERE e.fluxo_id = $1
          ORDER BY e.ordem`,
         [f.id]
@@ -367,36 +425,76 @@ class FluxoController {
       const erroGrupo = await conferirGrupoDoFluxo(fluxo, pid);
       if (erroGrupo) return recusar(req, res, 400, erroGrupo, destino);
 
+      // "+ Próxima etapa" a partir de outra: já cria a ligação. Numa etapa
+      // que decide, a ligação é do caminho escolhido (aprovado/reprovado).
+      let origem = null;
+      let condicaoOrigem = 'sempre';
+      const origemId = lerInt(req.body.origem_id);
+      if (origemId) {
+        const o = await query('SELECT id, tipo_acao, pos_x, pos_y FROM fluxo_etapas WHERE id = $1 AND fluxo_id = $2', [origemId, fluxoId]);
+        if (!o.rows[0]) return recusar(req, res, 400, 'Etapa de origem não encontrada.', destino);
+        origem = o.rows[0];
+        if (FluxoEngine.etapaDecide(origem)) {
+          condicaoOrigem = FluxoEngine.normalizarCondicao(req.body.condicao_origem) === 'reprovado' ? 'reprovado' : 'aprovado';
+        }
+      }
+
       const tipo = FluxoEngine.normalizarTipoAcao(tipo_acao || 'formulario');
       const cod = (codigo && String(codigo).trim()) || slugify(nome || 'etapa');
       const docs = await buildDocumentosVinculados(req.body);
       const prazo = lerInt(prazo_em_dias);
       // Etapa do tipo assinatura sempre exige documento assinado
       const assinatura = lerBool(exige_assinatura) || tipo === 'assinatura_digital';
-      const ei = lerBool(eh_inicio);
       const ef = lerBool(eh_fim);
 
       // Desmarcar a inicial anterior e inserir a nova precisam acontecer
       // juntos: se o INSERT falhar, o fluxo não pode ficar sem etapa inicial.
       const row = await transaction(async (c) => {
-        if (ei) {
-          await c.query('UPDATE fluxo_etapas SET eh_inicio = false WHERE fluxo_id = $1', [fluxoId]);
-        }
         const info = await c.query(
           'SELECT COUNT(*)::int AS total, COALESCE(MAX(ordem), 0) + 1 AS proxima FROM fluxo_etapas WHERE fluxo_id = $1',
           [fluxoId]
         );
         const totalEtapas = info.rows[0].total;
+        // A primeira etapa do fluxo é sempre a inicial
+        const ei = lerBool(eh_inicio) || totalEtapas === 0;
+        if (ei) {
+          await c.query('UPDATE fluxo_etapas SET eh_inicio = false WHERE fluxo_id = $1', [fluxoId]);
+        }
         const ord = lerInt(ordem) != null ? lerInt(ordem) : info.rows[0].proxima;
-        const posX = 50 + (totalEtapas % 5) * 220;
-        const posY = 50 + Math.floor(totalEtapas / 5) * 150;
+        // Posição: a informada (IA), ao lado da etapa de origem, ou em grade
+        let posX = lerInt(req.body.pos_x);
+        let posY = lerInt(req.body.pos_y);
+        if (posX == null || posY == null) {
+          if (origem) {
+            posX = (origem.pos_x || 0) + 360;
+            posY = (origem.pos_y || 0) + (condicaoOrigem === 'reprovado' ? 190 : 0);
+          } else {
+            posX = 50 + (totalEtapas % 4) * 360;
+            posY = 50 + Math.floor(totalEtapas / 4) * 190;
+          }
+        }
         const ins = await c.query(
           `INSERT INTO fluxo_etapas (fluxo_id, nome, codigo, ordem, eh_inicio, eh_fim, proprietario_tipo, proprietario_id, tipo_acao, documentos_vinculados, prazo_em_dias, exige_assinatura, pos_x, pos_y)
            VALUES ($1, $2, $3, $4, $5, $6, 'grupo', $7, $8, $9, $10, $11, $12, $13)
            RETURNING *`,
           [fluxoId, String(nome || 'Nova etapa').trim(), cod, ord, ei, ef, pid, tipo, JSON.stringify(docs), prazo, assinatura, posX, posY]
         );
-        return ins.rows[0];
+        const nova = ins.rows[0];
+        if (origem) {
+          // Substitui o que a origem fazia nesse caminho (ex.: "encerrar")
+          await c.query(
+            'DELETE FROM fluxo_edges WHERE fluxo_id = $1 AND etapa_origem_id = $2 AND condicao_tipo = $3',
+            [fluxoId, origem.id, condicaoOrigem]
+          );
+          await c.query(
+            `INSERT INTO fluxo_edges (fluxo_id, etapa_origem_id, etapa_destino_id, label, condicao_tipo, ordem)
+             VALUES ($1, $2, $3, $4, $5, (SELECT COALESCE(MAX(ordem), 0) + 1 FROM fluxo_edges WHERE fluxo_id = $1))`,
+            [fluxoId, origem.id, nova.id, FluxoEngine.rotuloDaCondicao(condicaoOrigem), condicaoOrigem]
+          );
+          // A origem deixa de ser final: agora o processo segue para a nova
+          await deixarDeSerFinal(c, fluxoId, origem, condicaoOrigem);
+        }
+        return nova;
       });
 
       auditLog('FLUXO_ETAPA_CRIADA', req.user.id, { fluxo_id: fluxoId, etapa_id: row.id, ip: req.ip });
@@ -455,6 +553,14 @@ class FluxoController {
       const assinatura = lerBool(exige_assinatura) || tipo === 'assinatura_digital';
       const camposReq = campos_requeridos ? tryParseJSON(campos_requeridos) : null;
 
+      // Próximos passos escolhidos no painel (substituem as saídas da etapa)
+      let saidas = null;
+      if (req.body.saidas !== undefined && req.body.saidas !== null && req.body.saidas !== '') {
+        const tipoFinal = tipo || (await query('SELECT tipo_acao FROM fluxo_etapas WHERE id = $1', [etapaId])).rows[0].tipo_acao;
+        saidas = await lerSaidas(req.body.saidas, { fluxoId, etapaId, decide: FluxoEngine.etapaDecide({ tipo_acao: tipoFinal }) });
+        if (saidas.erro) return recusar(req, res, 400, saidas.erro, destino);
+      }
+
       const atualizada = await transaction(async (c) => {
         if (ei) {
           await c.query('UPDATE fluxo_etapas SET eh_inicio = false WHERE fluxo_id = $1 AND id != $2', [fluxoId, etapaId]);
@@ -475,8 +581,11 @@ class FluxoController {
             campos_requeridos = COALESCE($11, campos_requeridos)
            WHERE id = $12 AND fluxo_id = $13
            RETURNING *`,
-          [nome && String(nome).trim() ? String(nome).trim() : null, cod, ord, ei, ef, pid, tipo, JSON.stringify(docs), prazo, assinatura, camposReq ? JSON.stringify(camposReq) : null, etapaId, fluxoId]
+          [nome && String(nome).trim() ? String(nome).trim() : null, cod, ord, ei, saidas ? false : ef, pid, tipo, JSON.stringify(docs), prazo, assinatura, camposReq ? JSON.stringify(camposReq) : null, etapaId, fluxoId]
         );
+        // Com os próximos passos definidos no painel, "encerrar" é uma saída
+        // (não mais a marca de etapa final)
+        if (saidas) await gravarSaidas(c, fluxoId, etapaId, saidas.transicoes);
         return up.rows[0];
       });
 
@@ -577,6 +686,28 @@ class FluxoController {
     }
   }
 
+  // "Organizar": grava as posições de várias etapas de uma vez
+  static async salvarPosicoes(req, res) {
+    try {
+      const { fluxo, erro } = await carregarFluxo(req, req.params.id, { edicao: true });
+      if (erro) return res.status(erro.status).json({ success: false, message: erro.mensagem });
+      const lista = Array.isArray(req.body.posicoes) ? req.body.posicoes.slice(0, 500) : null;
+      if (!lista) return res.status(400).json({ success: false, message: 'Formato inválido.' });
+      await transaction(async (c) => {
+        for (const p of lista) {
+          const x = lerInt(p.x), y = lerInt(p.y), id = lerInt(p.id);
+          if (id == null || x == null || y == null) continue;
+          await c.query('UPDATE fluxo_etapas SET pos_x = $1, pos_y = $2 WHERE id = $3 AND fluxo_id = $4',
+            [Math.max(0, x), Math.max(0, y), id, fluxo.id]);
+        }
+      });
+      return res.json({ success: true });
+    } catch (error) {
+      console.error('Erro ao organizar etapas:', error);
+      return res.status(500).json({ success: false, message: 'Erro ao salvar as posições.' });
+    }
+  }
+
   // Transição entre etapas. A condição (condicao_tipo) é o que o motor usa
   // para escolher o caminho: "Se aprovado", "Se reprovado" ou "Sempre". Antes
   // só o rótulo era gravado e a condição ficava em 'sempre' — reprovar seguia
@@ -618,12 +749,21 @@ class FluxoController {
         ? String(label).trim().slice(0, 120)
         : FluxoEngine.rotuloDaCondicao(condicao);
 
-      const result = await query(
-        `INSERT INTO fluxo_edges (fluxo_id, etapa_origem_id, etapa_destino_id, label, condicao_tipo, ordem)
-         VALUES ($1, $2, $3, $4, $5, (SELECT COALESCE(MAX(ordem), 0) + 1 FROM fluxo_edges WHERE fluxo_id = $1))
-         RETURNING *`,
-        [fluxoId, origemId, destinoId, rotulo, condicao]
-      );
+      // Ligar de novo o mesmo caminho troca o destino (em vez de criar uma
+      // segunda saída ambígua), e a origem deixa de ser etapa final
+      const result = await transaction(async (c) => {
+        await c.query(
+          'DELETE FROM fluxo_edges WHERE fluxo_id = $1 AND etapa_origem_id = $2 AND condicao_tipo = $3',
+          [fluxoId, origemId, condicao]
+        );
+        await deixarDeSerFinal(c, fluxoId, origem, condicao);
+        return c.query(
+          `INSERT INTO fluxo_edges (fluxo_id, etapa_origem_id, etapa_destino_id, label, condicao_tipo, ordem)
+           VALUES ($1, $2, $3, $4, $5, (SELECT COALESCE(MAX(ordem), 0) + 1 FROM fluxo_edges WHERE fluxo_id = $1))
+           RETURNING *`,
+          [fluxoId, origemId, destinoId, rotulo, condicao]
+        );
+      });
       auditLog('FLUXO_TRANSICAO_CRIADA', req.user.id, { fluxo_id: fluxoId, edge_id: result.rows[0].id, condicao, ip: req.ip });
       return res.json({ success: true, edge: result.rows[0] });
     } catch (error) {

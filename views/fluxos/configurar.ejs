@@ -417,47 +417,214 @@
 .fl-section { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
               color: #94a3b8; margin: 18px 0 8px; padding-top: 14px; border-top: 1px solid #f1f5f9; }
 .dark .fl-section { color: #475569; border-color: #1e293b; }
+
+/* ── Ajustes de usabilidade do editor ── */
+.sf-palette { width: 196px; }
+.sf-palette-item-label { font-size: 12px; }
+.sf-palette-ia { border-color: #a855f7 !important; background: linear-gradient(135deg,#f5f3ff 0%,#ede9fe 100%) !important; }
+.sf-palette-ia .sf-palette-item-label { color: #7c3aed; }
+.dark .sf-palette-ia { background: #2e1065 !important; }
+.dark .sf-palette-ia .sf-palette-item-label { color: #d8b4fe; }
+.sf-palette-tips { font-size: 11px; color: #64748b; }
+.dark .sf-palette-tips { color: #94a3b8; }
+.sf-palette-tips strong { display: block; margin-bottom: 4px; color: #475569; }
+.dark .sf-palette-tips strong { color: #cbd5e1; }
+.sf-palette-tips ol { margin: 0; padding-left: 16px; list-style: decimal; }
+.sf-palette-tips li { margin-bottom: 6px; }
+
+.sf-topbtn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #d1d5db; color: #374151; padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; background: #fff; cursor: pointer; }
+.sf-topbtn:hover { background: #f9fafb; }
+.dark .sf-topbtn { background: #0f172a; border-color: #475569; color: #e2e8f0; }
+.dark .sf-topbtn:hover { background: #1e293b; }
+.sf-status { font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px; white-space: nowrap; border: 0; }
+.sf-status-ok { background: #dcfce7; color: #166534; }
+.dark .sf-status-ok { background: #14532d; color: #bbf7d0; }
+.sf-status-erro { background: #fee2e2; color: #991b1b; cursor: pointer; }
+.dark .sf-status-erro { background: #7f1d1d; color: #fecaca; }
+.sf-corrigir { margin-left: 4px; font-weight: 700; text-decoration: underline; background: none; border: 0; color: inherit; cursor: pointer; font-size: 11px; }
+
+/* Nó: portas sobre a borda, o conteúdo ocupa a largura toda */
+.sf-node { width: 250px; display: block; cursor: pointer; }
+.sf-node:focus-visible { outline: 3px solid #6366f1; outline-offset: 2px; }
+.sf-node-inner { border-radius: 10px; }
+.sf-node .sf-port { position: absolute; top: 50%; margin-top: -7px; z-index: 2; }
+.sf-node .sf-port-in  { left: -8px; }
+.sf-node .sf-port-out { right: -8px; }
+.sf-node.sf-node-erro { border-color: #ef4444; box-shadow: 0 0 0 3px rgba(239,68,68,.15); }
+.sf-node-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 12px 8px; }
+.sf-node-meta .sf-node-group { border: 0; padding: 0; font-size: 11px; color: #64748b; min-width: 0; }
+.dark .sf-node-meta .sf-node-group { color: #94a3b8; }
+.sf-node-meta .sf-falta { color: #dc2626; font-weight: 700; }
+.dark .sf-node-meta .sf-falta { color: #f87171; }
+.sf-badge-azul { background: #eff6ff; color: #1d4ed8; }
+.sf-badge-amarelo { background: #fef9c3; color: #854d0e; }
+.sf-badge-roxo { background: #fdf4ff; color: #7e22ce; }
+.sf-node-fim { margin: 0 10px 8px; padding: 4px 8px; border-radius: 6px; font-size: 10.5px; font-weight: 700; background: #f1f5f9; color: #334155; }
+.sf-node-fim.sf-fim-reprovado { background: #fee2e2; color: #991b1b; }
+.sf-node-fim.sf-fim-aprovado  { background: #dcfce7; color: #166534; }
+.dark .sf-node-fim { background: #334155; color: #e2e8f0; }
+.dark .sf-node-fim.sf-fim-reprovado { background: #450a0a; color: #fecaca; }
+.dark .sf-node-fim.sf-fim-aprovado  { background: #052e16; color: #bbf7d0; }
+.sf-node-prob { margin: 0 10px 8px; font-size: 10.5px; font-weight: 700; color: #b91c1c; }
+.sf-node-prob-aviso { color: #b45309; }
+.dark .sf-node-prob { color: #fca5a5; }
+.dark .sf-node-prob-aviso { color: #fcd34d; }
+.sf-add-next {
+  position: absolute; right: -14px; bottom: -14px; z-index: 3;
+  width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff;
+  background: #4f46e5; color: #fff; font-size: 16px; font-weight: 700; line-height: 1;
+  cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,.2); opacity: .85; transition: transform .12s, opacity .12s;
+}
+.dark .sf-add-next { border-color: #1e293b; }
+.sf-node:hover .sf-add-next, .sf-add-next:focus-visible { opacity: 1; transform: scale(1.1); }
+
+/* Fluxo vazio */
+.sf-canvas-vazio { display: flex; align-items: center; justify-content: center; padding: 24px; }
+.sf-empty { max-width: 520px; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 28px; box-shadow: 0 10px 30px rgba(0,0,0,.06); text-align: center; }
+.dark .sf-empty { background: #1e293b; border-color: #334155; }
+.sf-empty-icone { font-size: 36px; }
+.sf-empty h2 { font-size: 18px; font-weight: 800; color: #0f172a; margin: 6px 0; }
+.dark .sf-empty h2 { color: #f8fafc; }
+.sf-empty p { font-size: 13px; color: #475569; margin: 0 0 14px; }
+.dark .sf-empty p { color: #cbd5e1; }
+.sf-empty ol { text-align: left; margin: 0 auto 18px; padding: 0; list-style: none; max-width: 400px; }
+.sf-empty li { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: #334155; margin-bottom: 8px; }
+.dark .sf-empty li { color: #e2e8f0; }
+.sf-empty li span { flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; background: #eef2ff; color: #4338ca; font-weight: 800; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+.dark .sf-empty li span { background: #312e81; color: #c7d2fe; }
+.sf-empty-acoes { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+
+/* Botões */
+.sf-btn-primario { padding: 9px 16px; background: #4f46e5; color: #fff; border: none; border-radius: 9px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.sf-btn-primario:hover { background: #4338ca; }
+.sf-btn-primario:disabled { opacity: .6; cursor: wait; }
+.sf-btn-secundario { padding: 9px 16px; border: 1px solid #e2e8f0; background: #fff; color: #475569; border-radius: 9px; font-size: 13px; cursor: pointer; }
+.dark .sf-btn-secundario { background: #0f172a; border-color: #334155; color: #cbd5e1; }
+.sf-btn-ia { padding: 9px 16px; border: 1.5px solid #a855f7; background: #f5f3ff; color: #7c3aed; border-radius: 9px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.dark .sf-btn-ia { background: #2e1065; color: #e9d5ff; }
+.sf-btn-perigo { padding: 9px 14px; color: #dc2626; background: #fff; border: 1px solid #fecaca; border-radius: 9px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.dark .sf-btn-perigo { background: #0f172a; border-color: #7f1d1d; color: #fca5a5; }
+.sf-btn-pequeno { padding: 5px 12px; background: #6366f1; color: #fff; border: none; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+
+/* Painel */
+.fl-campo { margin-bottom: 12px; }
+.fl-grid2 { display: grid; grid-template-columns: 1.6fr 1fr; gap: 10px; }
+.fl-box { border: 1.5px solid #c7d2fe; background: #eef2ff; border-radius: 10px; padding: 12px; margin: 4px 0 12px; }
+.dark .fl-box { background: #1e1b4b; border-color: #3730a3; }
+.fl-box-title { font-size: 13px; font-weight: 800; color: #3730a3; margin-bottom: 8px; }
+.dark .fl-box-title { color: #c7d2fe; }
+.fl-depois-linha { display: grid; grid-template-columns: 104px 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
+.fl-depois-rotulo { font-size: 12px; font-weight: 700; }
+.fl-depois-aprov { color: #15803d; }
+.fl-depois-reprov { color: #b91c1c; }
+.dark .fl-depois-aprov { color: #86efac; }
+.dark .fl-depois-reprov { color: #fca5a5; }
+.fl-depois-ajuda { font-size: 11px; color: #4b5563; margin: 2px 0 0; }
+.dark .fl-depois-ajuda { color: #a5b4fc; }
+.fl-check { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; color: #334155; cursor: pointer; margin-bottom: 6px; }
+.dark .fl-check { color: #e2e8f0; }
+.fl-check input { width: 15px; height: 15px; margin-top: 1px; flex-shrink: 0; }
+.fl-check small { display: block; color: #64748b; font-size: 11px; }
+.dark .fl-check small { color: #94a3b8; }
+.tipo-grid { grid-template-columns: repeat(2,1fr); }
+.tipo-opt { display: flex; align-items: center; gap: 8px; text-align: left; padding: 8px 10px; }
+.tipo-opt-icon { font-size: 16px; }
+.tipo-opt-label { margin: 0; font-size: 11px; }
+.fl-section { font-size: 11px; color: #64748b; }
+.fl-mais { margin-top: 16px; border: 1px solid #e2e8f0; border-radius: 10px; }
+.dark .fl-mais { border-color: #334155; }
+.fl-mais summary { cursor: pointer; padding: 10px 12px; font-size: 12px; font-weight: 700; color: #334155; }
+.dark .fl-mais summary { color: #e2e8f0; }
+.fl-mais-corpo { padding: 4px 12px 12px; }
+.fl-docs { border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px; max-height: 120px; overflow-y: auto; }
+.dark .fl-docs { border-color: #334155; }
+.fl-docs label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #374151; margin-bottom: 4px; cursor: pointer; }
+.dark .fl-docs label { color: #cbd5e1; }
+.fl-docs small { font-size: 10px; color: #94a3b8; }
+
+/* Modal de nova etapa */
+.sf-modal { position: relative; background: #fff; border-radius: 16px; box-shadow: 0 20px 60px rgba(0,0,0,.2); width: 100%; max-width: 560px; overflow: hidden; }
+.dark .sf-modal { background: #1e293b; }
+.sf-modal-head { padding: 16px 20px 12px; border-bottom: 1px solid #e2e8f0; }
+.dark .sf-modal-head { border-color: #334155; }
+.sf-modal-head h3 { font-size: 16px; font-weight: 800; color: #0f172a; margin: 0; }
+.dark .sf-modal-head h3 { color: #f8fafc; }
+.sf-modal-head p { font-size: 12px; color: #64748b; margin: 2px 0 0; }
+.sf-modal-corpo { padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 12px; }
+.sf-modal-corpo fieldset { border: 0; padding: 0; margin: 0; }
+.sf-tipos-nova { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sf-tipo-card { position: relative; display: flex; gap: 8px; align-items: flex-start; border: 2px solid #e2e8f0; border-radius: 10px; padding: 10px; cursor: pointer; font-size: 12px; color: #334155; }
+.dark .sf-tipo-card { border-color: #334155; color: #e2e8f0; }
+.sf-tipo-card input { position: absolute; opacity: 0; pointer-events: none; }
+.sf-tipo-card b { display: block; font-size: 13px; }
+.sf-tipo-card small { display: block; color: #64748b; font-size: 11px; line-height: 1.35; margin-top: 2px; }
+.dark .sf-tipo-card small { color: #94a3b8; }
+.sf-tipo-card-ic { font-size: 20px; }
+.sf-tipo-card:has(input:checked) { border-color: #6366f1; background: #eef2ff; }
+.dark .sf-tipo-card:has(input:checked) { background: #1e1b4b; }
+.sf-tipo-card:has(input:focus-visible) { outline: 2px solid #6366f1; outline-offset: 2px; }
+.sf-condicao { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 10px 12px; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0; font-size: 13px; }
+.dark .sf-condicao { background: #0f172a; border-color: #334155; color: #e2e8f0; }
+.sf-condicao > span { flex-basis: 100%; }
+.sf-condicao label { display: flex; gap: 5px; align-items: center; cursor: pointer; }
+/* Celular: a paleta vira uma faixa rolável no topo */
+@media (max-width: 767px) {
+  .sf-builder-wrap { flex-direction: column; }
+  .sf-palette { width: 100%; flex-direction: row; overflow-x: auto; overflow-y: hidden; padding: 8px; border-right: 0; border-bottom: 1px solid #e2e8f0; gap: 6px; flex-shrink: 0; }
+  .dark .sf-palette { border-color: #334155; }
+  .sf-palette-title, .sf-palette-tips, .sf-palette-divider { display: none; }
+  .sf-palette-item { width: auto; flex-shrink: 0; white-space: nowrap; padding: 7px 10px; }
+  .sf-palette-item:hover { transform: none; }
+}
+/* Avisos (toast) não cobrem o rodapé do painel aberto */
+body:has(#painelConfig.open) #toast-container { right: 440px; }
+@media (max-width: 900px) { body:has(#painelConfig.open) #toast-container { right: 1.25rem; bottom: 84px; } }
+@media (max-width: 560px) { .sf-tipos-nova { grid-template-columns: 1fr; } .fl-grid2 { grid-template-columns: 1fr; } }
 </style>
 
+<%
+  var diagProblemas = (typeof diagnostico !== 'undefined' && diagnostico) ? diagnostico.problemas : [];
+  var diagErros = diagProblemas.filter(function (p) { return p.nivel === 'erro'; }).length;
+  var podeEditarF = typeof podeEditarFluxo === 'undefined' || podeEditarFluxo;
+  var problemasPorEtapa = {};
+  diagProblemas.forEach(function (p) { if (p.etapa_id) (problemasPorEtapa[p.etapa_id] = problemasPorEtapa[p.etapa_id] || []).push(p); });
+  var TIPOS_NOVA = [
+    { tipo: 'questionario', icon: '📋', label: 'Preencher informações', desc: 'Alguém responde perguntas ou envia dados e documentos.', ex: 'Ex.: Solicitação de compra' },
+    { tipo: 'aprovacao', icon: '✅', label: 'Aprovar ou reprovar', desc: 'Alguém decide; o caminho muda conforme a decisão.', ex: 'Ex.: Aprovação do gestor' },
+    { tipo: 'parecer', icon: '💬', label: 'Dar um parecer', desc: 'Alguém avalia e dá parecer favorável ou desfavorável.', ex: 'Ex.: Parecer jurídico' },
+    { tipo: 'assinatura_digital', icon: '✍️', label: 'Assinar documento', desc: 'Alguém assina digitalmente um documento do processo.', ex: 'Ex.: Assinatura do contrato' }
+  ];
+%>
 <div class="sf-builder-wrap">
 
   <!-- ── Paleta esquerda ── -->
-  <% if (temUnidade) { %>
+  <% if (temUnidade && podeEditarF) { %>
   <div class="sf-palette">
-    <div class="sf-palette-title">Elementos</div>
-
-    <button class="sf-palette-item" data-palette-tipo="questionario">
-      <span class="sf-palette-item-icon">📋</span>
-      <span class="sf-palette-item-label">Questionário</span>
-    </button>
-    <button class="sf-palette-item" data-palette-tipo="aprovacao">
-      <span class="sf-palette-item-icon">✅</span>
-      <span class="sf-palette-item-label">Aprovação</span>
-    </button>
-    <button class="sf-palette-item" data-palette-tipo="parecer">
-      <span class="sf-palette-item-icon">💬</span>
-      <span class="sf-palette-item-label">Parecer Técnico</span>
-    </button>
-    <button class="sf-palette-item" data-palette-tipo="assinatura_digital">
-      <span class="sf-palette-item-icon">✍️</span>
-      <span class="sf-palette-item-label">Assinatura Digital</span>
-    </button>
+    <div class="sf-palette-title">Adicionar etapa</div>
+    <% TIPOS_NOVA.forEach(function (t) { %>
+      <button type="button" class="sf-palette-item" data-palette-tipo="<%= t.tipo %>" title="<%= t.desc %>">
+        <span class="sf-palette-item-icon"><%= t.icon %></span>
+        <span class="sf-palette-item-label"><%= t.label %></span>
+      </button>
+    <% }); %>
 
     <hr class="sf-palette-divider">
 
-    <!-- Botão IA -->
-    <button class="sf-palette-item" id="btnAiAssistant" style="border-color:#a855f7;background:linear-gradient(135deg,#f5f3ff 0%,#ede9fe 100%);">
+    <button type="button" class="sf-palette-item sf-palette-ia" id="btnAiAssistant">
       <span class="sf-palette-item-icon">✨</span>
-      <span class="sf-palette-item-label" style="color:#7c3aed;">Gerar com IA</span>
+      <span class="sf-palette-item-label">Gerar com IA</span>
     </button>
 
     <hr class="sf-palette-divider">
 
     <div class="sf-palette-tips">
-      <strong style="display:block;margin-bottom:4px;color:#64748b;">Como usar</strong>
-      Clique em um elemento para adicionar ao fluxo.<br><br>
-      <strong>●</strong> Clique no ponto direito para conectar etapas.<br><br>
-      Arraste os nós para reposicionar.
+      <strong>Como montar</strong>
+      <ol>
+        <li>Adicione as etapas pelos botões acima.</li>
+        <li><b>Clique numa etapa</b> para dizer quem faz e o que acontece depois.</li>
+        <li>Use <b>＋</b> na etapa para criar a próxima já ligada.</li>
+        <li>Arraste para reposicionar, ou use <b>Organizar</b>.</li>
+      </ol>
     </div>
   </div>
   <% } %>
@@ -468,47 +635,57 @@
     <!-- Barra superior -->
     <div class="sf-topbar">
       <a href="/fluxos" class="text-sm text-gray-500 dark:text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400 flex-shrink-0">
-        <svg class="w-4 h-4 inline -mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+        <svg class="w-4 h-4 inline -mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
         Fluxos
       </a>
-      <svg class="w-4 h-4 opacity-30 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+      <svg class="w-4 h-4 opacity-30 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
       <span class="sf-topbar-flow-name"><%= f.nome %></span>
       <span class="sf-topbar-version">v<%= f.versao || '1.0' %></span>
-      <% if (f.descricao) { %>
-        <span class="hidden sm:inline text-xs text-gray-400 truncate max-w-xs"><%= f.descricao %></span>
+      <% if (etapasList.length) { %>
+        <% if (diagErros === 0) { %>
+          <span class="sf-status sf-status-ok" title="O fluxo pode ser usado em processos">✓ Pronto para uso</span>
+        <% } else { %>
+          <button type="button" class="sf-status sf-status-erro" id="btnPendencias" aria-controls="sfDiagnostico" aria-expanded="true">⚠ <%= diagErros %> pendência<%= diagErros > 1 ? 's' : '' %></button>
+        <% } %>
       <% } %>
       <div class="flex items-center gap-2 flex-shrink-0 ml-auto">
-        <a href="/fluxos/<%= f.id %>/editar"
-          class="inline-flex items-center gap-1.5 border border-gray-300 dark:border-slate-600 text-gray-600 dark:text-gray-300 px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors">
-          ✏️ Editar info
-        </a>
+        <% if (podeEditarF && etapasList.length > 1) { %>
+          <button type="button" id="btnOrganizar" class="sf-topbtn" title="Alinhar as etapas automaticamente na ordem do fluxo">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h4v4H4zM16 6h4v4h-4zM10 14h4v4h-4zM8 8h8M12 10v4"/></svg>
+            Organizar
+          </button>
+        <% } %>
+        <a href="/fluxos/<%= f.id %>/editar" class="sf-topbtn">✏️ Nome e descrição</a>
       </div>
     </div>
 
     <% var emAndamentoN = typeof processosEmAndamento !== 'undefined' ? processosEmAndamento : 0; %>
     <% if (emAndamentoN > 0) { %>
       <div class="px-4 py-3 border-b border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 text-xs text-amber-800 dark:text-amber-200">
-        <strong><%= emAndamentoN %> processo(s) em andamento</strong> seguem este fluxo. Alterações nas etapas e transições
-        valem imediatamente para eles: excluir uma transição pode deixar um processo sem caminho, e etapas em uso não podem ser excluídas.
+        <strong><%= emAndamentoN %> processo(s) em andamento</strong> seguem este fluxo. Alterações nas etapas e nos próximos passos
+        valem imediatamente para eles, e etapas em uso não podem ser excluídas.
       </div>
     <% } %>
-    <% if (typeof podeEditarFluxo !== 'undefined' && !podeEditarFluxo) { %>
+    <% if (!podeEditarF) { %>
       <div class="px-4 py-2 border-b border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-xs text-gray-600 dark:text-gray-300">
         Somente leitura: <%= f.unidade_id == null ? 'fluxos compartilhados entre unidades só podem ser alterados pelo administrador.' : 'você não tem permissão para alterar este fluxo.' %>
       </div>
     <% } %>
 
-    <!-- Diagnóstico do desenho: problemas que impediriam o fluxo de rodar -->
-    <% if (typeof diagnostico !== 'undefined' && diagnostico.problemas.length > 0) { %>
-      <div class="px-4 py-3 border-b border-gray-200 dark:border-slate-700 <%= diagnostico.valido ? 'bg-amber-50 dark:bg-amber-900/20' : 'bg-red-50 dark:bg-red-900/20' %>">
-        <p class="text-xs font-semibold uppercase tracking-wider mb-1.5 <%= diagnostico.valido ? 'text-amber-800 dark:text-amber-300' : 'text-red-800 dark:text-red-300' %>">
-          <%= diagnostico.valido ? 'Avisos no desenho' : 'O fluxo não pode ser executado' %>
+    <!-- Pendências do desenho: o que impediria o fluxo de rodar -->
+    <% if (etapasList.length && diagProblemas.length > 0) { %>
+      <div id="sfDiagnostico" class="px-4 py-3 border-b border-gray-200 dark:border-slate-700 <%= diagErros === 0 ? 'bg-amber-50 dark:bg-amber-900/20' : 'bg-red-50 dark:bg-red-900/20' %>">
+        <p class="text-xs font-semibold mb-1.5 <%= diagErros === 0 ? 'text-amber-800 dark:text-amber-300' : 'text-red-800 dark:text-red-300' %>">
+          <%= diagErros === 0 ? 'Avisos — o fluxo funciona, mas vale conferir:' : 'Falta pouco: resolva os itens abaixo para o fluxo poder ser usado.' %>
         </p>
-        <ul class="space-y-0.5">
-          <% diagnostico.problemas.forEach(function(p) { %>
-            <li class="text-xs flex items-start gap-1.5 <%= p.nivel === 'erro' ? 'text-red-700 dark:text-red-300' : 'text-amber-700 dark:text-amber-300' %>">
-              <span class="flex-shrink-0"><%= p.nivel === 'erro' ? '⛔' : '⚠️' %></span>
+        <ul class="space-y-1">
+          <% diagProblemas.forEach(function(p) { %>
+            <li class="text-xs flex items-center gap-1.5 <%= p.nivel === 'erro' ? 'text-red-700 dark:text-red-300' : 'text-amber-700 dark:text-amber-300' %>">
+              <span class="flex-shrink-0" aria-hidden="true"><%= p.nivel === 'erro' ? '⛔' : '⚠️' %></span>
               <span><%= p.mensagem %></span>
+              <% if (p.etapa_id && podeEditarF) { %>
+                <button type="button" class="sf-corrigir" data-abrir-etapa="<%= p.etapa_id %>">Corrigir</button>
+              <% } %>
             </li>
           <% }); %>
         </ul>
@@ -519,7 +696,26 @@
     <% if (!temUnidade) { %>
       <div class="flex-1 flex items-center justify-center p-8">
         <div class="rounded-xl border-2 border-amber-200 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 p-8 text-center max-w-md">
-          <p class="text-amber-800 dark:text-amber-300 font-medium">⚠️ Selecione uma unidade no topo da página para configurar as etapas e grupos.</p>
+          <p class="text-amber-800 dark:text-amber-300 font-medium">⚠️ Para montar o fluxo é preciso ter grupos cadastrados nesta unidade (são eles que executam as etapas). Selecione a unidade no topo e cadastre os grupos em Cadastros &gt; Grupos.</p>
+        </div>
+      </div>
+    <% } else if (!etapasList.length) { %>
+      <div class="sf-canvas sf-canvas-vazio">
+        <div class="sf-empty">
+          <div class="sf-empty-icone" aria-hidden="true">🧭</div>
+          <h2>Monte o caminho do processo</h2>
+          <p>Um fluxo é a sequência de etapas por que um processo passa: <b>quem faz o quê</b> e <b>o que acontece depois</b>.</p>
+          <ol>
+            <li><span>1</span><div>Adicione a primeira etapa — normalmente a solicitação.</div></li>
+            <li><span>2</span><div>Escolha o grupo responsável por ela.</div></li>
+            <li><span>3</span><div>Use o <b>＋</b> de cada etapa para criar a próxima e diga onde o processo termina.</div></li>
+          </ol>
+          <% if (podeEditarF) { %>
+          <div class="sf-empty-acoes">
+            <button type="button" class="sf-btn-primario" data-palette-tipo="questionario">＋ Adicionar a primeira etapa</button>
+            <button type="button" class="sf-btn-ia" data-abrir-ia>✨ Gerar com IA</button>
+          </div>
+          <% } %>
         </div>
       </div>
     <% } else { %>
@@ -527,8 +723,8 @@
     <div id="fluxoCanvas" class="sf-canvas">
       <svg id="svgConexoes" style="position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:1;"></svg>
 
-      <% etapasList.forEach(function(e) {
-        const px = e.pos_x != null ? e.pos_x : (etapasList.indexOf(e) * 280 + 40);
+      <% etapasList.forEach(function(e, idx) {
+        const px = e.pos_x != null ? e.pos_x : (idx * 360 + 40);
         const py = e.pos_y != null ? e.pos_y : 60;
         const ti = tipoInfo(e.tipo_acao);
         const grupoNome = e.proprietario_nome || '';
@@ -539,66 +735,65 @@
         let dvArr = [];
         try { dvArr = typeof e.documentos_vinculados === 'string' ? JSON.parse(e.documentos_vinculados) : (e.documentos_vinculados || []); } catch(_) {}
         const nDocs = Array.isArray(dvArr) ? dvArr.length : 0;
-        const nodeClass = e.eh_inicio ? 'sf-node sf-node-inicio' : (e.eh_fim ? 'sf-node sf-node-fim' : 'sf-node');
+        const fins = edgesList.filter(function (x) { return x.etapa_origem_id === e.id && x.etapa_destino_id == null; });
+        const probs = problemasPorEtapa[e.id] || [];
+        const temErro = probs.some(function (p) { return p.nivel === 'erro'; });
+        const nodeClass = 'sf-node' + (e.eh_inicio ? ' sf-node-inicio' : '') + (temErro ? ' sf-node-erro' : '');
       %>
       <div class="<%= nodeClass %>"
         id="node-<%= e.id %>"
         data-etapa-id="<%= e.id %>"
         data-proprietario-id="<%= e.proprietario_id || '' %>"
+        tabindex="0" role="button" aria-label="Etapa <%= e.nome %> — abrir configurações"
         style="left:<%= px %>px;top:<%= py %>px;">
 
-        <!-- Port de entrada (esquerda) -->
-        <div class="sf-port-col">
-          <div class="sf-port sf-port-in" title="Entrada" data-port="in" data-etapa-id="<%= e.id %>"></div>
-        </div>
+        <div class="sf-port sf-port-in" title="Entrada" data-port="in" data-etapa-id="<%= e.id %>"></div>
 
-        <!-- Conteúdo do nó -->
         <div class="sf-node-inner">
-          <!-- Barra de tipo -->
           <div class="sf-node-type-bar" style="background:<%= ti.color %>;">
             <span class="sf-node-type-icon"><%= ti.icon %></span>
             <span class="sf-node-type-label"><%= ti.label %></span>
             <div class="sf-node-state-badges">
               <% if (e.eh_inicio) { %><span class="sf-state-badge">▶ Início</span><% } %>
-              <% if (e.eh_fim)    { %><span class="sf-state-badge">■ Fim</span><% } %>
+              <% if (e.eh_fim)    { %><span class="sf-state-badge">■ Última</span><% } %>
             </div>
           </div>
 
-          <!-- Nome da etapa (destaque principal) -->
           <div class="sf-node-name"><%= e.nome %></div>
 
-          <!-- Indicadores -->
-          <% if (nPerguntas > 0 || nDocs > 0 || e.exige_assinatura || e.prazo_em_dias || e.codigo) { %>
+          <div class="sf-node-meta">
+            <% if (grupoNome) { %>
+              <span class="sf-node-group" title="Grupo responsável">👥 <%= grupoNome %></span>
+            <% } else { %>
+              <span class="sf-node-group sf-falta">👥 Sem responsável</span>
+            <% } %>
+            <% if (e.prazo_em_dias) { %><span class="sf-badge" title="Prazo">⏱ <%= e.prazo_em_dias %> dia<%= e.prazo_em_dias > 1 ? 's' : '' %></span><% } %>
+          </div>
+
+          <% if (nPerguntas > 0 || nDocs > 0 || e.exige_assinatura) { %>
           <div class="sf-node-indicators">
-            <% if (e.codigo) { %>
-              <span class="sf-badge" style="font-family:monospace;"><%= e.codigo %></span>
-            <% } %>
-            <% if (nPerguntas > 0) { %>
-              <span class="sf-badge" style="background:#eff6ff;color:#1d4ed8;" title="<%= nPerguntas %> pergunta(s)">📋 <%= nPerguntas %></span>
-            <% } %>
-            <% if (nDocs > 0) { %>
-              <span class="sf-badge" style="background:#fef9c3;color:#854d0e;" title="<%= nDocs %> documento(s)">📄 <%= nDocs %></span>
-            <% } %>
-            <% if (e.exige_assinatura) { %>
-              <span class="sf-badge" style="background:#fdf4ff;color:#7e22ce;" title="Exige assinatura digital">✍️ Assinatura</span>
-            <% } %>
-            <% if (e.prazo_em_dias) { %>
-              <span class="sf-badge">⏱ <%= e.prazo_em_dias %>d</span>
-            <% } %>
+            <% if (nPerguntas > 0) { %><span class="sf-badge sf-badge-azul" title="<%= nPerguntas %> pergunta(s)">📋 <%= nPerguntas %> pergunta<%= nPerguntas > 1 ? 's' : '' %></span><% } %>
+            <% if (nDocs > 0) { %><span class="sf-badge sf-badge-amarelo" title="<%= nDocs %> documento(s)">📄 <%= nDocs %></span><% } %>
+            <% if (e.exige_assinatura) { %><span class="sf-badge sf-badge-roxo" title="Exige assinatura digital">✍️ Assinatura</span><% } %>
           </div>
           <% } %>
 
-          <!-- Grupo responsável -->
-          <% if (grupoNome) { %>
-          <div class="sf-node-group">👥 <%= grupoNome %></div>
+          <% fins.forEach(function (x) { %>
+            <div class="sf-node-fim sf-fim-<%= x.condicao_tipo || 'sempre' %>">
+              ⏹ <%= x.condicao_tipo === 'reprovado' ? 'Se reprovado: encerra (reprovado)' : x.condicao_tipo === 'aprovado' ? 'Se aprovado: encerra (aprovado)' : 'Depois: encerra o processo' %>
+            </div>
+          <% }); %>
+          <% if (probs.length) { %>
+            <div class="sf-node-prob <%= temErro ? '' : 'sf-node-prob-aviso' %>" title="<%= probs.map(function (p) { return p.mensagem; }).join('\n') %>">
+              ⚠ <%= probs.length %> pendência<%= probs.length > 1 ? 's' : '' %> — clique para corrigir
+            </div>
           <% } %>
         </div>
 
-        <!-- Port de saída (direita) -->
-        <div class="sf-port-col">
-          <div class="sf-port sf-port-out" title="Clique para conectar" data-port="out" data-etapa-id="<%= e.id %>"></div>
-        </div>
-
+        <div class="sf-port sf-port-out" title="Arraste a ligação: clique aqui e depois na etapa seguinte" data-port="out" data-etapa-id="<%= e.id %>"></div>
+        <% if (podeEditarF) { %>
+          <button type="button" class="sf-add-next" data-add-next="<%= e.id %>" title="Adicionar a próxima etapa" aria-label="Adicionar a próxima etapa depois de <%= e.nome %>">＋</button>
+        <% } %>
       </div>
       <% }); %>
     </div>
@@ -610,204 +805,163 @@
 <!-- ══════════════════════════════════════════ -->
 <!-- PAINEL LATERAL: Configurar etapa          -->
 <!-- ══════════════════════════════════════════ -->
-<div id="painelConfig">
+<div id="painelConfig" role="dialog" aria-modal="true" aria-labelledby="painelTitulo">
   <div class="painel-header">
-    <h2 class="text-base font-bold text-gray-900 dark:text-white">Configurar etapa</h2>
-    <button id="btnFecharPainel" class="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors">
-      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+    <div class="min-w-0">
+      <p class="text-[11px] font-semibold uppercase tracking-wide text-gray-400" id="painelTipoRotulo">Etapa</p>
+      <h2 id="painelTitulo" class="truncate text-base font-bold text-gray-900 dark:text-white">Configurar etapa</h2>
+    </div>
+    <button id="btnFecharPainel" type="button" aria-label="Fechar" class="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
     </button>
   </div>
 
   <input type="hidden" id="configEtapaId">
 
   <div id="painelBody">
-    <!-- Tipo -->
-    <div style="margin-bottom:12px;">
-      <label class="fl-label">Tipo de etapa</label>
-      <div class="tipo-grid" id="tipoGrid">
-        <div class="tipo-opt" data-tipo="questionario">
-          <div class="tipo-opt-icon">📋</div>
-          <span class="tipo-opt-label">Questionário</span>
-        </div>
-        <div class="tipo-opt" data-tipo="aprovacao">
-          <div class="tipo-opt-icon">✅</div>
-          <span class="tipo-opt-label">Aprovação</span>
-        </div>
-        <div class="tipo-opt" data-tipo="parecer">
-          <div class="tipo-opt-icon">💬</div>
-          <span class="tipo-opt-label">Parecer</span>
-        </div>
-        <div class="tipo-opt" data-tipo="assinatura_digital">
-          <div class="tipo-opt-icon">✍️</div>
-          <span class="tipo-opt-label">Assinatura</span>
-        </div>
+    <div class="fl-campo">
+      <label class="fl-label" for="configNome">Nome da etapa *</label>
+      <input type="text" id="configNome" class="fl-input" required maxlength="255" placeholder="Ex: Aprovação do gestor">
+    </div>
+    <div class="fl-grid2">
+      <div class="fl-campo">
+        <label class="fl-label" for="configGrupo">Quem faz esta etapa? *</label>
+        <select id="configGrupo" class="fl-select">
+          <option value="">— Escolha um grupo —</option>
+          <% gruposList.forEach(function(g) { %><option value="<%= g.id %>"><%= g.nome %></option><% }); %>
+        </select>
+      </div>
+      <div class="fl-campo">
+        <label class="fl-label" for="configPrazo">Prazo (dias)</label>
+        <input type="number" id="configPrazo" class="fl-input" min="0" placeholder="Sem prazo">
       </div>
     </div>
 
-    <!-- Geral -->
-    <div class="fl-section" style="margin-top:4px;">INFORMAÇÕES GERAIS</div>
-
-    <div style="margin-bottom:10px;">
-      <label class="fl-label">Nome da etapa *</label>
-      <input type="text" id="configNome" class="fl-input" required maxlength="255" placeholder="Ex: Validar documentação">
-    </div>
-    <div style="margin-bottom:10px;">
-      <label class="fl-label">Código (único no fluxo)</label>
-      <input type="text" id="configCodigo" class="fl-input" maxlength="80" placeholder="Gerado automaticamente se vazio">
-    </div>
-    <div style="margin-bottom:10px;">
-      <label class="fl-label">Responsável (grupo)</label>
-      <select id="configGrupo" class="fl-select">
-        <option value="">— Sem grupo —</option>
-        <% gruposList.forEach(function(g) { %><option value="<%= g.id %>"><%= g.nome %></option><% }); %>
-      </select>
-    </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:4px;">
-      <div>
-        <label class="fl-label">Prazo (dias)</label>
-        <input type="number" id="configPrazo" class="fl-input" min="0" placeholder="Opcional">
-      </div>
-      <div style="display:flex;flex-direction:column;justify-content:flex-end;gap:6px;padding-bottom:2px;">
-        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;color:#475569;" class="dark:text-slate-400">
-          <input type="checkbox" id="configExigeAssinatura" style="width:14px;height:14px;"> Exige assinatura
-        </label>
-        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;color:#22c55e;">
-          <input type="checkbox" id="configEhInicio" style="width:14px;height:14px;"> Etapa de início
-        </label>
-        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;color:#ef4444;">
-          <input type="checkbox" id="configEhFim" style="width:14px;height:14px;"> Etapa de fim
-        </label>
-      </div>
+    <!-- O que acontece depois -->
+    <div class="fl-box" id="boxDepois">
+      <div class="fl-box-title">O que acontece depois?</div>
+      <div id="depoisArea"></div>
     </div>
 
-    <!-- Configuração por tipo -->
-    <div class="fl-section" id="tipoConfigTitle">CONFIGURAÇÃO DA ETAPA</div>
-    <div id="tipoConfigArea"></div>
+    <label class="fl-check" for="configEhInicio">
+      <input type="checkbox" id="configEhInicio">
+      <span><b>Começar o fluxo por esta etapa</b><small>Todo processo novo entra no fluxo por aqui.</small></span>
+    </label>
 
-    <!-- Documentos -->
-    <% if (typeof templatesPdf !== 'undefined' && templatesPdf.length > 0) { %>
-    <div class="fl-section">DOCUMENTOS VINCULADOS</div>
-    <div style="border:1px solid #e2e8f0;border-radius:8px;padding:8px;max-height:110px;overflow-y:auto;background:#fff;" class="dark:bg-slate-900 dark:border-slate-700">
-      <% templatesPdf.forEach(function(t) { %>
-        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#374151;margin-bottom:4px;cursor:pointer;" class="dark:text-slate-300">
-          <input type="checkbox" name="documento_templates" value="<%= t.id %>" class="config-doc-template" style="width:13px;height:13px;">
-          <span><%= t.nome %></span>
-          <span style="font-size:10px;color:#94a3b8;">(<%= t.tipo_documento %>)</span>
-        </label>
+    <div class="fl-section">Tipo de etapa</div>
+    <div class="tipo-grid" id="tipoGrid">
+      <% TIPOS_NOVA.forEach(function (t) { %>
+        <button type="button" class="tipo-opt" data-tipo="<%= t.tipo %>" title="<%= t.desc %>">
+          <div class="tipo-opt-icon"><%= t.icon %></div>
+          <span class="tipo-opt-label"><%= t.label %></span>
+        </button>
       <% }); %>
     </div>
-    <% } %>
 
-    <!-- Anexos -->
-    <div class="fl-section">ANEXOS</div>
-    <ul id="configAnexosLista" style="list-style:none;padding:0;margin:0 0 8px;"></ul>
-    <form id="formAnexoEtapa" style="display:flex;gap:6px;align-items:center;">
-      <input type="file" id="inputAnexoEtapa" style="font-size:12px;color:#64748b;flex:1;min-width:0;" class="dark:text-slate-400">
-      <button type="submit" style="padding:5px 12px;background:#6366f1;color:#fff;border:none;border-radius:7px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;">Anexar</button>
-    </form>
+    <div class="fl-section" id="tipoConfigTitle">Configuração da etapa</div>
+    <div id="tipoConfigArea"></div>
+
+    <details class="fl-mais">
+      <summary>Mais opções <span class="text-gray-400 font-normal">(código, assinatura, documentos, anexos)</span></summary>
+      <div class="fl-mais-corpo">
+        <div class="fl-campo">
+          <label class="fl-label" for="configCodigo">Código (único no fluxo)</label>
+          <input type="text" id="configCodigo" class="fl-input" maxlength="80" placeholder="Gerado automaticamente" style="font-family:monospace;">
+        </div>
+        <label class="fl-check" for="configExigeAssinatura">
+          <input type="checkbox" id="configExigeAssinatura">
+          <span><b>Exige documento assinado</b><small>Só avança com o documento do processo assinado.</small></span>
+        </label>
+
+        <% if (typeof templatesPdf !== 'undefined' && templatesPdf.length > 0) { %>
+        <div class="fl-label" style="margin-top:12px;">Documentos vinculados</div>
+        <div class="fl-docs">
+          <% templatesPdf.forEach(function(t) { %>
+            <label>
+              <input type="checkbox" name="documento_templates" value="<%= t.id %>" class="config-doc-template">
+              <span><%= t.nome %></span>
+              <small>(<%= t.tipo_documento %>)</small>
+            </label>
+          <% }); %>
+        </div>
+        <% } %>
+
+        <div class="fl-label" style="margin-top:12px;">Anexos de referência</div>
+        <ul id="configAnexosLista" style="list-style:none;padding:0;margin:0 0 8px;"></ul>
+        <form id="formAnexoEtapa" style="display:flex;gap:6px;align-items:center;">
+          <input type="file" id="inputAnexoEtapa" style="font-size:12px;color:#64748b;flex:1;min-width:0;" class="dark:text-slate-400">
+          <button type="submit" class="sf-btn-pequeno">Anexar</button>
+        </form>
+      </div>
+    </details>
   </div><!-- /painelBody -->
 
+  <% if (podeEditarF) { %>
   <div id="painelFooter">
-    <button type="button" id="btnSalvarEtapa"
-      style="flex:1;padding:9px;background:#4f46e5;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">
-      Salvar
-    </button>
-    <button type="button" id="btnRemoverEtapa"
-      style="padding:9px 14px;color:#ef4444;background:#fff;border:1px solid #fecaca;border-radius:8px;font-size:13px;font-weight:500;cursor:pointer;"
-      class="dark:bg-slate-900 dark:border-red-900">
-      Excluir
-    </button>
+    <button type="button" id="btnSalvarEtapa" class="sf-btn-primario" style="flex:1;">Salvar etapa</button>
+    <button type="button" id="btnRemoverEtapa" class="sf-btn-perigo">Excluir</button>
   </div>
+  <% } %>
 </div>
 <div id="painelConfigBackdrop" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.25);z-index:49;"></div>
 
 <!-- ══════════════════════════════════════════ -->
-<!-- MODAL: Adicionar etapa (SF-like)          -->
+<!-- MODAL: Nova etapa                         -->
 <!-- ══════════════════════════════════════════ -->
-<div id="modalEtapa" style="display:none;position:fixed;inset:0;z-index:60;overflow-y:auto;">
+<div id="modalEtapa" role="dialog" aria-modal="true" aria-labelledby="modalEtapaTitulo" style="display:none;position:fixed;inset:0;z-index:60;overflow-y:auto;">
   <div style="display:flex;min-height:100%;align-items:center;justify-content:center;padding:16px;">
     <div id="modalEtapaBackdrop" style="position:fixed;inset:0;background:rgba(0,0,0,.5);"></div>
-    <div style="position:relative;background:#fff;border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.2);width:100%;max-width:460px;overflow:hidden;" class="dark:bg-slate-800">
-
-      <!-- Header com pill de tipo -->
-      <div style="padding:16px 20px 14px;border-bottom:1px solid #e2e8f0;" class="dark:border-slate-700">
-        <div style="display:flex;align-items:center;gap:10px;">
-          <div id="modalEtapaTipoPill" style="display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:20px;font-size:12px;font-weight:700;color:#fff;background:#6366f1;">
-            <span id="modalEtapaTipoIcon">📋</span>
-            <span id="modalEtapaTipoLabel">Questionário</span>
-          </div>
-          <div>
-            <h3 style="font-size:15px;font-weight:700;color:#1e293b;margin:0;" class="dark:text-white">Nova etapa</h3>
-            <p style="font-size:11px;color:#94a3b8;margin:2px 0 0;">Defina o nome e o responsável</p>
-          </div>
-        </div>
+    <div class="sf-modal">
+      <div class="sf-modal-head">
+        <h3 id="modalEtapaTitulo">Nova etapa</h3>
+        <p id="modalEtapaSub">O que acontece nesta etapa e quem faz.</p>
       </div>
 
-      <form method="POST" action="/fluxos/<%= f.id %>/etapas" style="padding:20px;display:flex;flex-direction:column;gap:14px;">
-<input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <input type="hidden" name="tipo_acao" id="novoTipoValor" value="questionario">
+      <form method="POST" action="/fluxos/<%= f.id %>/etapas" id="formNovaEtapa" class="sf-modal-corpo">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="origem_id" id="novaOrigemId" value="">
 
-        <!-- Nome — campo principal e em destaque -->
-        <div>
-          <label class="fl-label" style="font-size:13px;">Nome da etapa <span style="color:#ef4444;">*</span></label>
-          <input type="text" name="nome" id="novaNome" required maxlength="255"
-            placeholder="Ex: Validar documentação"
-            class="fl-input"
-            style="font-size:15px;font-weight:600;padding:10px 12px;">
+        <fieldset>
+          <legend class="fl-label">O que acontece nesta etapa?</legend>
+          <div class="sf-tipos-nova">
+            <% TIPOS_NOVA.forEach(function (t, i) { %>
+              <label class="sf-tipo-card">
+                <input type="radio" name="tipo_acao" value="<%= t.tipo %>" <%= i === 0 ? 'checked' : '' %> data-exemplo="<%= t.ex %>">
+                <span class="sf-tipo-card-ic" aria-hidden="true"><%= t.icon %></span>
+                <span><b><%= t.label %></b><small><%= t.desc %></small></span>
+              </label>
+            <% }); %>
+          </div>
+        </fieldset>
+
+        <div id="novaCondicaoBox" class="sf-condicao" style="display:none;">
+          <span class="fl-label" style="margin:0;">Esta etapa vem depois de <b id="novaOrigemNome"></b>, quando ela for:</span>
+          <label><input type="radio" name="condicao_origem" value="aprovado" checked> ✅ Aprovada</label>
+          <label><input type="radio" name="condicao_origem" value="reprovado"> ❌ Reprovada</label>
         </div>
 
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-          <div>
-            <label class="fl-label">Grupo responsável <span style="color:#ef4444;">*</span></label>
-            <select name="proprietario_id" required class="fl-select">
-              <option value="">— Selecionar —</option>
+        <div class="fl-campo">
+          <label class="fl-label" for="novaNome">Nome da etapa *</label>
+          <input type="text" name="nome" id="novaNome" required maxlength="255" placeholder="Ex.: Solicitação de compra" class="fl-input" style="font-size:15px;font-weight:600;padding:10px 12px;">
+        </div>
+
+        <div class="fl-grid2">
+          <div class="fl-campo">
+            <label class="fl-label" for="novaGrupo">Quem faz? *</label>
+            <select name="proprietario_id" id="novaGrupo" required class="fl-select">
+              <option value="">— Escolha um grupo —</option>
               <% gruposList.forEach(function(g) { %><option value="<%= g.id %>"><%= g.nome %></option><% }); %>
             </select>
           </div>
-          <div>
-            <label class="fl-label">Prazo (dias)</label>
-            <input type="number" name="prazo_em_dias" min="0" placeholder="Opcional" class="fl-input">
+          <div class="fl-campo">
+            <label class="fl-label" for="novaPrazo">Prazo (dias)</label>
+            <input type="number" name="prazo_em_dias" id="novaPrazo" min="0" placeholder="Sem prazo" class="fl-input">
           </div>
-        </div>
-
-        <!-- Tipo selector — expandido (acessível caso o usuário queira trocar) -->
-        <details style="border:1px solid #e2e8f0;border-radius:8px;padding:0;" class="dark:border-slate-700">
-          <summary style="padding:8px 12px;font-size:12px;font-weight:600;color:#64748b;cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;">
-            <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7"/></svg>
-            Trocar tipo de elemento
-          </summary>
-          <div style="padding:10px 12px;border-top:1px solid #f1f5f9;" class="dark:border-slate-700">
-            <div class="tipo-grid" id="novoTipoGrid">
-              <div class="tipo-opt sel" data-novo-tipo="questionario" style="border-color:#6366f1;background:#eef2ff;">
-                <div class="tipo-opt-icon">📋</div>
-                <span class="tipo-opt-label">Questionário</span>
-              </div>
-              <div class="tipo-opt" data-novo-tipo="aprovacao">
-                <div class="tipo-opt-icon">✅</div>
-                <span class="tipo-opt-label">Aprovação</span>
-              </div>
-              <div class="tipo-opt" data-novo-tipo="parecer">
-                <div class="tipo-opt-icon">💬</div>
-                <span class="tipo-opt-label">Parecer</span>
-              </div>
-              <div class="tipo-opt" data-novo-tipo="assinatura_digital">
-                <div class="tipo-opt-icon">✍️</div>
-                <span class="tipo-opt-label">Assinatura</span>
-              </div>
-            </div>
-          </div>
-        </details>
-
-        <div>
-          <label class="fl-label">Código (opcional)</label>
-          <input type="text" name="codigo" maxlength="80" placeholder="Gerado automaticamente" class="fl-input" style="font-family:monospace;">
         </div>
 
         <div style="display:flex;gap:8px;padding-top:4px;">
-          <button type="submit" style="flex:1;padding:11px;background:#4f46e5;color:#fff;border:none;border-radius:9px;font-size:14px;font-weight:700;cursor:pointer;">
-            Adicionar ao fluxo
-          </button>
-          <button type="button" id="btnFecharModalEtapa" style="padding:11px 18px;border:1px solid #e2e8f0;background:#fff;color:#475569;border-radius:9px;font-size:13px;cursor:pointer;" class="dark:bg-slate-900 dark:border-slate-700 dark:text-slate-400">Cancelar</button>
+          <button type="submit" class="sf-btn-primario" style="flex:1;padding:11px;">Adicionar etapa</button>
+          <button type="button" id="btnFecharModalEtapa" class="sf-btn-secundario">Cancelar</button>
         </div>
       </form>
     </div>
@@ -931,12 +1085,12 @@
   <div style="display:flex;min-height:100%;align-items:center;justify-content:center;padding:16px;">
     <div id="modalConexaoBackdrop" style="position:fixed;inset:0;background:rgba(0,0,0,.5);"></div>
     <div style="position:relative;background:#fff;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.2);width:100%;max-width:400px;padding:24px;" class="dark:bg-slate-800">
-      <h3 style="font-size:16px;font-weight:700;color:#1e293b;margin:0 0 16px;" class="dark:text-white">Nova conexão</h3>
+      <h3 style="font-size:16px;font-weight:700;color:#1e293b;margin:0 0 16px;" class="dark:text-white">Ligar etapas</h3>
       <form id="formConexao" style="display:flex;flex-direction:column;gap:14px;">
         <input type="hidden" id="conexaoOrigem">
         <input type="hidden" id="conexaoDestino">
         <div>
-          <label class="fl-label">Quando seguir esta transição</label>
+          <label class="fl-label" for="conexaoCondicao">Quando o processo segue por esta ligação?</label>
           <select id="conexaoCondicao" class="fl-select">
             <option value="aprovado" data-cond-decisao="1">✅ Se aprovado</option>
             <option value="reprovado" data-cond-decisao="1">❌ Se reprovado</option>
@@ -947,7 +1101,7 @@
           </p>
         </div>
         <div style="display:flex;gap:8px;">
-          <button type="submit" style="flex:1;padding:9px;background:#22c55e;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">Criar conexão</button>
+          <button type="submit" style="flex:1;padding:9px;background:#22c55e;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">Ligar</button>
           <button type="button" id="btnFecharModalConexao" style="padding:9px 16px;border:1px solid #e2e8f0;background:#fff;color:#475569;border-radius:8px;font-size:13px;cursor:pointer;" class="dark:bg-slate-900 dark:border-slate-700 dark:text-slate-400">Cancelar</button>
         </div>
       </form>
@@ -961,6 +1115,7 @@
 <script>
 (function () {
   var fluxoId    = '<%= f.id %>';
+  var podeEditar = <%= (typeof podeEditarFluxo === 'undefined' || podeEditarFluxo) ? 'true' : 'false' %>;
   var etapasData = <%- jsonSeguro(etapasList.map(function(e){
     var cr={};try{cr=typeof e.campos_requeridos==='string'?JSON.parse(e.campos_requeridos):(e.campos_requeridos||{});}catch(_){}
     var dv=[];try{dv=typeof e.documentos_vinculados==='string'?JSON.parse(e.documentos_vinculados):(e.documentos_vinculados||[]);}catch(_){}
@@ -1033,7 +1188,7 @@
 
     // Port de saída → iniciar conexão
     var portOut = card.querySelector('.sf-port-out');
-    if (portOut) {
+    if (portOut && podeEditar) {
       portOut.addEventListener('click', function(e) {
         e.stopPropagation();
         if (connectingFrom === card) { cancelConnect(); return; }
@@ -1047,9 +1202,9 @@
       });
     }
 
-    // Port de entrada OU clique no nó → destino da conexão
+    // Clique: destino de uma ligação em andamento ou abre a configuração
     card.addEventListener('click', function(e) {
-      if (e.target.closest('.sf-port-out')) return;
+      if (e.target.closest('.sf-port-out, .sf-add-next')) return;
       if (dragging || didDrag) return;
 
       if (connectingFrom && connectingFrom !== card) {
@@ -1061,19 +1216,26 @@
         return;
       }
       if (connectingFrom === card) { cancelConnect(); return; }
+      var etapa = getEtapa(etapaId);
+      if (etapa) openPainel(etapa);
     });
-
-    // Duplo clique → abrir painel de config
-    card.addEventListener('dblclick', function(e) {
-      if (e.target.closest('.sf-port')) return;
-      if (dragging) return;
+    card.addEventListener('keydown', function(e) {
+      if (e.target !== card || (e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
       var etapa = getEtapa(etapaId);
       if (etapa) openPainel(etapa);
     });
 
+    // "+": cria a próxima etapa já ligada a esta
+    var addNext = card.querySelector('.sf-add-next');
+    if (addNext) addNext.addEventListener('click', function(e) {
+      e.stopPropagation();
+      openModalEtapa('questionario', getEtapa(etapaId));
+    });
+
     // Drag
     card.addEventListener('mousedown', function(e) {
-      if (e.target.closest('.sf-port,button,a')) return;
+      if (e.target.closest('.sf-port,button,a') || e.button !== 0) return;
       dragging = card;
       didDrag  = false;
       var r = card.getBoundingClientRect();
@@ -1099,6 +1261,7 @@
 
   document.addEventListener('mouseup', function(){
     if (!dragging) return;
+    if (!didDrag) { dragging.classList.remove('dragging'); dragging = null; return; }
     var id = +dragging.dataset.etapaId;
     var x  = parseInt(dragging.style.left,10);
     var y  = parseInt(dragging.style.top ,10);
@@ -1113,7 +1276,9 @@
   });
 
   document.addEventListener('keydown', function(e){
-    if (e.key==='Escape') cancelConnect();
+    if (e.key !== 'Escape') return;
+    cancelConnect();
+    if (document.getElementById('painelConfig').classList.contains('open')) closePainel();
   });
 
   // ── Desenhar conexões SVG ────────────────────────────────────
@@ -1206,7 +1371,7 @@
       // A cor e o texto vêm da condição gravada (é ela que o motor segue),
       // não do rótulo livre
       var cond   = edge.condicao_tipo || 'sempre';
-      var lbl    = ROTULO_CONDICAO[cond] || edge.label || 'Sempre';
+      var lbl    = cond==='aprovado' ? '✓ Aprovado' : cond==='reprovado' ? '✕ Reprovado' : '';
       var color  = cond==='reprovado' ? '#ef4444' : cond==='aprovado' ? '#22c55e' : '#6366f1';
       var arrow  = color==='#ef4444'?'ar': color==='#6366f1'?'agy':'ag';
       var d      = bezierPath(p1, p2);
@@ -1216,14 +1381,19 @@
       var g = svgEl('g');
       g.setAttribute('class','connection-group');
       g.setAttribute('data-edge-id', edge.id);
+      var nomeO = (getEtapa(edge.etapa_origem_id)||{}).nome || '', nomeD = (getEtapa(edge.etapa_destino_id)||{}).nome || '';
+      var titulo = svgEl('title');
+      titulo.textContent = nomeO + ' → ' + nomeD + (lbl ? ' (' + lbl.slice(2) + ')' : '') + ' — clique para remover';
+      g.appendChild(titulo);
       g.addEventListener('click', function(){
-        if (!confirm('Remover esta conexão?')) return;
+        if (!podeEditar) return;
+        if (!confirm('Remover a ligação "' + nomeO + ' → ' + nomeD + '"?')) return;
         var eid = this.getAttribute('data-edge-id');
         fetch('/fluxos/'+fluxoId+'/edges/'+eid, {
           method:'DELETE', headers:{'X-Requested-With':'XMLHttpRequest'}
         }).then(function(r){return r.json();})
           .then(function(d){
-            if(d.success){ edgesData=edgesData.filter(function(e){return String(e.id)!==String(eid);}); drawConnections(); if(window.showToast)showToast('Conexão removida.','success'); }
+            if(d.success){ if(window.showToast)showToast('Ligação removida.','success'); setTimeout(function(){location.reload();},400); }
             else if(window.showToast) showToast(d.message||'Erro.','error');
           }).catch(function(){ if(window.showToast)showToast('Erro.','error'); });
       });
@@ -1261,6 +1431,21 @@
       g.appendChild(line);
 
       // Pill de label (fundo com borda arredondada)
+      if (!lbl) {
+        // "Sempre": só um ponto no meio, que mostra o × ao passar o mouse
+        var dot = svgEl('circle');
+        dot.setAttribute('cx', lx); dot.setAttribute('cy', ly); dot.setAttribute('r', 7);
+        dot.setAttribute('fill', color); dot.setAttribute('class', 'conn-dot');
+        g.appendChild(dot);
+        var delS = svgEl('text');
+        delS.setAttribute('x', lx); delS.setAttribute('y', ly + 4);
+        delS.setAttribute('text-anchor','middle'); delS.setAttribute('font-size','11');
+        delS.setAttribute('font-weight','900'); delS.setAttribute('fill','#fff');
+        delS.setAttribute('class','conn-del'); delS.textContent = '×';
+        g.appendChild(delS);
+        svg.appendChild(g);
+        return;
+      }
       var lblPad = 8;
       var lblH   = 18;
       var lblW   = Math.max(36, lbl.length * 6.5 + lblPad * 2);
@@ -1305,15 +1490,16 @@
         el.classList.toggle('sel', el.dataset.tipo === tipo);
       });
       var titles = {
-        questionario: 'PERGUNTAS DO QUESTIONÁRIO',
-        aprovacao:    'CONFIGURAÇÃO DA APROVAÇÃO',
-        parecer:      'CONFIGURAÇÃO DO PARECER',
-        assinatura_digital: 'CONFIGURAÇÃO DA ASSINATURA'
+        questionario: 'Perguntas que serão respondidas',
+        aprovacao:    'Orientações para quem aprova',
+        parecer:      'Orientações para o parecer',
+        assinatura_digital: 'Orientações para a assinatura'
       };
       var titleEl = document.getElementById('tipoConfigTitle');
       if (titleEl) titleEl.textContent = titles[tipo] || 'CONFIGURAÇÃO';
       var areaEl = document.getElementById('tipoConfigArea');
       if (areaEl) areaEl.innerHTML = renderTipoConfig(tipo, campos || {});
+      renderDepois(tipo);
     } catch(e) {
       console.error('[Fluxo] Erro ao aplicar tipo:', e);
     }
@@ -1337,7 +1523,78 @@
   };
 
   // ── Painel configurar ────────────────────────────────────────
+  // ── O que acontece depois ─────────────────────────────────────
+  var _depois = {};
+  function saidasAtuais(etapa) {
+    if (etapa.eh_fim) return { sempre:'fim', aprovado:'fim', reprovado:'fim' };
+    var r = {};
+    var saidas = edgesData.filter(function(x){ return String(x.etapa_origem_id) === String(etapa.id); });
+    var valor = function(x){ return x.etapa_destino_id == null ? 'fim' : String(x.etapa_destino_id); };
+    saidas.forEach(function(x){ var cnd = x.condicao_tipo || 'sempre'; if (cnd !== 'sempre' && r[cnd] == null) r[cnd] = valor(x); });
+    saidas.forEach(function(x){
+      if ((x.condicao_tipo || 'sempre') !== 'sempre') return;
+      ['sempre','aprovado','reprovado'].forEach(function(k){ if (r[k] == null) r[k] = valor(x); });
+    });
+    if (r.sempre == null && r.aprovado != null) r.sempre = r.aprovado;
+    return r;
+  }
+  function opcoesDestino(etapaId, valor, rotuloFim) {
+    var html = '<option value="">— Escolha —</option>';
+    var outras = etapasData.filter(function(e){ return e.id !== +etapaId; });
+    if (outras.length) {
+      html += '<optgroup label="Seguir para a etapa">';
+      outras.forEach(function(e){
+        html += '<option value="'+e.id+'"'+(String(valor)===String(e.id)?' selected':'')+'>'+escHtml(e.nome)+'</option>';
+      });
+      html += '</optgroup>';
+    }
+    html += '<option value="fim"'+(valor==='fim'?' selected':'')+'>⏹ '+rotuloFim+'</option>';
+    return html;
+  }
+  function renderDepois(tipo) {
+    var etapaId = document.getElementById('configEtapaId').value;
+    var decide = !!TIPOS_DECISAO[tipo];
+    var area = document.getElementById('depoisArea');
+    var html = '';
+    if (decide) {
+      html += '<div class="fl-depois-linha"><label class="fl-depois-rotulo fl-depois-aprov" for="depoisAprovado">✅ Se aprovado</label>'+
+              '<select id="depoisAprovado" class="fl-select" data-depois="aprovado">'+opcoesDestino(etapaId, _depois.aprovado, 'Encerrar o processo (aprovado)')+'</select></div>'+
+              '<div class="fl-depois-linha"><label class="fl-depois-rotulo fl-depois-reprov" for="depoisReprovado">❌ Se reprovado</label>'+
+              '<select id="depoisReprovado" class="fl-select" data-depois="reprovado">'+opcoesDestino(etapaId, _depois.reprovado, 'Encerrar o processo (reprovado)')+'</select></div>';
+    } else {
+      html += '<div class="fl-depois-linha"><label class="fl-depois-rotulo" for="depoisSempre">Ao concluir</label>'+
+              '<select id="depoisSempre" class="fl-select" data-depois="sempre">'+opcoesDestino(etapaId, _depois.sempre, 'Encerrar o processo')+'</select></div>';
+    }
+    html += '<p class="fl-depois-ajuda" id="depoisAjuda"></p>';
+    area.innerHTML = html;
+    atualizarAjudaDepois(tipo);
+  }
+  function atualizarAjudaDepois(tipo) {
+    var p = document.getElementById('depoisAjuda'); if (!p) return;
+    var decide = !!TIPOS_DECISAO[tipo];
+    var vals = decide ? [_depois.aprovado, _depois.reprovado] : [_depois.sempre];
+    if (etapasData.length < 2) p.textContent = 'Para seguir para outra etapa, crie-a pelo botão ＋ desta etapa no desenho.';
+    else if (vals.some(function(v){ return !v; })) p.textContent = 'Escolha um destino para cada caso — senão o processo ficaria parado aqui.';
+    else if (!decide && _depois.sempre === 'fim') p.textContent = 'O processo termina aqui, com o resultado da última aprovação ou reprovação do percurso.';
+    else p.textContent = '';
+  }
+  document.getElementById('depoisArea').addEventListener('change', function(e) {
+    var sel = e.target.closest('[data-depois]'); if (!sel) return;
+    _depois[sel.dataset.depois] = sel.value;
+    // trocar o tipo depois preserva a escolha: "Ao concluir" vira "Se aprovado"
+    if (sel.dataset.depois === 'sempre') _depois.aprovado = sel.value;
+    if (sel.dataset.depois === 'aprovado') _depois.sempre = sel.value;
+    atualizarAjudaDepois(getSelectedTipo());
+  });
+  function collectSaidas(tipo) {
+    return TIPOS_DECISAO[tipo] ? { aprovado: _depois.aprovado || '', reprovado: _depois.reprovado || '' } : { sempre: _depois.sempre || '' };
+  }
+
   function openPainel(etapa){
+    if (connectingFrom) cancelConnect();
+    _depois = saidasAtuais(etapa);
+    document.getElementById('painelTitulo').textContent = etapa.nome || 'Etapa';
+    document.getElementById('painelTipoRotulo').textContent = 'Etapa · ' + getTipoInfo(etapa.tipo_acao).label + (etapa.eh_inicio ? ' · primeira do fluxo' : '');
     document.getElementById('configEtapaId').value = etapa.id;
     document.getElementById('configNome').value    = etapa.nome||'';
     document.getElementById('configCodigo').value  = etapa.codigo||'';
@@ -1345,7 +1602,6 @@
     document.getElementById('configPrazo').value   = etapa.prazo_em_dias!=null?etapa.prazo_em_dias:'';
     document.getElementById('configExigeAssinatura').checked = !!etapa.exige_assinatura;
     document.getElementById('configEhInicio').checked = !!etapa.eh_inicio;
-    document.getElementById('configEhFim').checked    = !!etapa.eh_fim;
 
     var tipo = etapa.tipo_acao||'questionario';
     _currentCampos = JSON.parse(JSON.stringify(etapa.campos_requeridos || {}));
@@ -1368,6 +1624,7 @@
 
     document.getElementById('painelConfig').classList.add('open');
     document.getElementById('painelConfigBackdrop').style.display='block';
+    setTimeout(function(){ document.getElementById('configNome').focus(); }, 230);
   }
 
   function closePainel(){
@@ -1483,6 +1740,7 @@
     if(!etapaId){if(window.showToast)showToast('Nenhuma etapa selecionada.','warning');return;}
     var nome=document.getElementById('configNome').value.trim();
     if(!nome){if(window.showToast)showToast('Informe o nome da etapa.','warning');document.getElementById('configNome').focus();return;}
+    if(!document.getElementById('configGrupo').value && window.showToast) showToast('Lembre-se: sem um grupo responsável ninguém poderá agir nesta etapa.','warning');
     var tipo=getSelectedTipo();
     var docs=Array.from(document.querySelectorAll('.config-doc-template:checked')).map(function(cb){return cb.value;});
     var body={
@@ -1493,7 +1751,8 @@
       prazo_em_dias:document.getElementById('configPrazo').value||'',
       exige_assinatura:document.getElementById('configExigeAssinatura').checked?'1':'0',
       eh_inicio:document.getElementById('configEhInicio').checked?'1':'0',
-      eh_fim:document.getElementById('configEhFim').checked?'1':'0',
+      eh_fim:'0',
+      saidas:JSON.stringify(collectSaidas(tipo)),
       campos_requeridos:JSON.stringify(collectCampos(tipo)),
       documento_templates:docs
     };
@@ -1505,17 +1764,19 @@
       body:JSON.stringify(body)
     }).then(function(r){return r.json();})
       .then(function(d){
-        if(d.success){if(window.showToast)showToast('Etapa salva!','success');closePainel();setTimeout(function(){location.reload();},700);}
-        else{if(window.showToast)showToast(d.message||'Erro ao salvar.','error');btn.disabled=false;btn.textContent='Salvar';}
-      }).catch(function(err){if(window.showToast)showToast('Erro de conexão.','error');console.error(err);btn.disabled=false;btn.textContent='Salvar';});
+        if(d.success){if(window.showToast)showToast('Etapa salva!','success');closePainel();setTimeout(function(){location.reload();},500);}
+        else{if(window.showToast)showToast(d.message||'Erro ao salvar.','error');btn.disabled=false;btn.textContent='Salvar etapa';}
+      }).catch(function(err){if(window.showToast)showToast('Erro de conexão.','error');console.error(err);btn.disabled=false;btn.textContent='Salvar etapa';});
   }
 
-  document.getElementById('btnSalvarEtapa').addEventListener('click', doSalvar);
+  var btnSalvarEtapa = document.getElementById('btnSalvarEtapa');
+  if (btnSalvarEtapa) btnSalvarEtapa.addEventListener('click', doSalvar);
 
   // ── Remover etapa ─────────────────────────────────────────────
-  document.getElementById('btnRemoverEtapa').addEventListener('click',function(){
+  var btnRemoverEtapa = document.getElementById('btnRemoverEtapa');
+  if (btnRemoverEtapa) btnRemoverEtapa.addEventListener('click',function(){
     var id=document.getElementById('configEtapaId').value;
-    if(!id||!confirm('Remover esta etapa? As conexões relacionadas também serão removidas. Etapas com processos em andamento ou histórico não podem ser excluídas.')) return;
+    if(!id||!confirm('Excluir esta etapa? As ligações com ela também serão removidas. Etapas que já foram usadas em processos não podem ser excluídas.')) return;
     fetch('/fluxos/'+fluxoId+'/etapas/'+id,{method:'DELETE',headers:{'X-Requested-With':'XMLHttpRequest'}})
       .then(function(r){return r.json();})
       .then(function(d){
@@ -1524,76 +1785,103 @@
       }).catch(function(){if(window.showToast)showToast('Erro.','error');});
   });
 
-  // ── Paleta de elementos ───────────────────────────────────────
-  var TIPO_MODAL_INFO = {
-    questionario:       { label:'Questionário',       icon:'📋', color:'#3b82f6' },
-    aprovacao:          { label:'Aprovação',          icon:'✅', color:'#22c55e' },
-    parecer:            { label:'Parecer Técnico',    icon:'💬', color:'#8b5cf6' },
-    assinatura_digital: { label:'Assinatura Digital', icon:'✍️', color:'#f59e0b' }
-  };
-
-  function openModalEtapa(tipo) {
-    var info = TIPO_MODAL_INFO[tipo] || TIPO_MODAL_INFO.questionario;
-    // Atualizar pill de tipo no modal
-    var pill = document.getElementById('modalEtapaTipoPill');
-    if (pill) pill.style.background = info.color;
-    var iconEl = document.getElementById('modalEtapaTipoIcon');
-    if (iconEl) iconEl.textContent = info.icon;
-    var labelEl = document.getElementById('modalEtapaTipoLabel');
-    if (labelEl) labelEl.textContent = info.label;
-    // Atualizar campo hidden e seletor de tipo
-    var hidden = document.getElementById('novoTipoValor');
-    if (hidden) hidden.value = tipo;
-    var grid = document.getElementById('novoTipoGrid');
-    if (grid) {
-      grid.querySelectorAll('.tipo-opt').forEach(function(el) {
-        var isSel = el.dataset.novoTipo === tipo;
-        el.classList.toggle('sel', isSel);
-        el.style.borderColor = isSel ? '#6366f1' : '';
-        el.style.background  = isSel ? '#eef2ff' : '';
-      });
+  // ── Nova etapa ────────────────────────────────────────────────
+  var formNova = document.getElementById('formNovaEtapa');
+  function exemploDoTipo() {
+    var r = formNova && formNova.querySelector('input[name="tipo_acao"]:checked');
+    document.getElementById('novaNome').placeholder = r ? r.dataset.exemplo : '';
+  }
+  // origem: etapa de onde a nova sai (botão ＋), ou nada (paleta)
+  function openModalEtapa(tipo, origem) {
+    if (!formNova) return;
+    formNova.reset();
+    var radio = formNova.querySelector('input[name="tipo_acao"][value="' + tipo + '"]');
+    if (radio) radio.checked = true;
+    exemploDoTipo();
+    document.getElementById('novaOrigemId').value = origem ? origem.id : '';
+    var box = document.getElementById('novaCondicaoBox');
+    var decide = origem && TIPOS_DECISAO[origem.tipo_acao];
+    box.style.display = decide ? 'flex' : 'none';
+    if (decide) {
+      document.getElementById('novaOrigemNome').textContent = '"' + origem.nome + '"';
+      // sugere o caminho que ainda não tem destino
+      var s = saidasAtuais(origem);
+      var cond = s.aprovado && s.aprovado !== 'fim' && (!s.reprovado || s.reprovado === 'fim') ? 'reprovado' : 'aprovado';
+      formNova.querySelector('input[name="condicao_origem"][value="' + cond + '"]').checked = true;
     }
+    document.getElementById('modalEtapaTitulo').textContent = origem ? 'Próxima etapa' : (etapasData.length ? 'Nova etapa' : 'Primeira etapa do fluxo');
+    document.getElementById('modalEtapaSub').textContent = origem
+      ? 'Ela será ligada depois de "' + origem.nome + '".'
+      : (etapasData.length ? 'Depois, clique nela para ligar às outras etapas.' : 'É por ela que todo processo novo entra no fluxo.');
+    var grupoOrigem = origem && origem.proprietario_id;
+    if (grupoOrigem) document.getElementById('novaGrupo').value = String(grupoOrigem);
     document.getElementById('modalEtapa').style.display = 'block';
     setTimeout(function(){ document.getElementById('novaNome').focus(); }, 80);
   }
-
-  // Cliques na paleta
-  document.querySelectorAll('[data-palette-tipo]').forEach(function(btn) {
-    btn.addEventListener('click', function() {
-      openModalEtapa(this.dataset.paletteTipo);
-    });
-  });
-
-  // ── Modal adicionar etapa ─────────────────────────────────────
-  document.getElementById('btnFecharModalEtapa').addEventListener('click',function(){document.getElementById('modalEtapa').style.display='none';});
-
-  // Seletor de tipo dentro do modal
-  var novoTipoGrid = document.getElementById('novoTipoGrid');
-  if (novoTipoGrid) {
-    novoTipoGrid.addEventListener('click', function(e) {
-      var opt = e.target.closest('[data-novo-tipo]');
-      if (!opt) return;
-      var tipo = opt.dataset.novoTipo;
-      novoTipoGrid.querySelectorAll('.tipo-opt').forEach(function(el) {
-        var isSel = el.dataset.novoTipo === tipo;
-        el.classList.toggle('sel', isSel);
-        el.style.borderColor = isSel ? '#6366f1' : '';
-        el.style.background  = isSel ? '#eef2ff' : '';
-      });
-      var hidden = document.getElementById('novoTipoValor');
-      if (hidden) hidden.value = tipo;
-      // Atualizar pill
-      var info = TIPO_MODAL_INFO[tipo];
-      if (info) {
-        var pill = document.getElementById('modalEtapaTipoPill');
-        if (pill) pill.style.background = info.color;
-        var iconEl = document.getElementById('modalEtapaTipoIcon');
-        if (iconEl) iconEl.textContent = info.icon;
-        var labelEl = document.getElementById('modalEtapaTipoLabel');
-        if (labelEl) labelEl.textContent = info.label;
-      }
+  if (formNova) {
+    formNova.addEventListener('change', function(e){ if (e.target.name === 'tipo_acao') exemploDoTipo(); });
+    formNova.addEventListener('submit', function(){
+      var b = formNova.querySelector('button[type="submit"]'); b.disabled = true; b.textContent = 'Adicionando...';
     });
   }
+
+  document.querySelectorAll('[data-palette-tipo]').forEach(function(btn) {
+    btn.addEventListener('click', function() { openModalEtapa(this.dataset.paletteTipo, null); });
+  });
+  document.getElementById('btnFecharModalEtapa').addEventListener('click',function(){document.getElementById('modalEtapa').style.display='none';});
+
+  // ── Pendências: "Corrigir" abre a etapa ───────────────────────
+  document.querySelectorAll('[data-abrir-etapa]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var et = getEtapa(this.dataset.abrirEtapa);
+      if (!et) return;
+      var no = document.getElementById('node-' + et.id);
+      if (no) no.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+      openPainel(et);
+    });
+  });
+  var btnPend = document.getElementById('btnPendencias');
+  if (btnPend) btnPend.addEventListener('click', function(){
+    var d = document.getElementById('sfDiagnostico'); if (!d) return;
+    var oculto = d.classList.toggle('hidden');
+    btnPend.setAttribute('aria-expanded', oculto ? 'false' : 'true');
+  });
+
+  // ── Organizar: etapas em colunas, na ordem do fluxo ───────────
+  var btnOrg = document.getElementById('btnOrganizar');
+  if (btnOrg) btnOrg.addEventListener('click', function(){
+    var inicio = etapasData.find(function(e){ return e.eh_inicio; }) || etapasData[0];
+    if (!inicio) return;
+    var nivel = {}, ordem = [];
+    nivel[inicio.id] = 0; ordem.push(inicio.id);
+    for (var i = 0; i < ordem.length; i++) {
+      var id = ordem[i];
+      // aprovado/sempre primeiro: o caminho principal fica na linha de cima
+      var saidas = edgesData.filter(function(x){ return x.etapa_origem_id === id && x.etapa_destino_id != null; })
+        .sort(function(a, b){ return (a.condicao_tipo === 'reprovado') - (b.condicao_tipo === 'reprovado'); });
+      saidas.forEach(function(x){
+        if (nivel[x.etapa_destino_id] == null) { nivel[x.etapa_destino_id] = nivel[id] + 1; ordem.push(x.etapa_destino_id); }
+      });
+    }
+    var maxN = 0; Object.keys(nivel).forEach(function(k){ maxN = Math.max(maxN, nivel[k]); });
+    etapasData.forEach(function(e){ if (nivel[e.id] == null) { nivel[e.id] = maxN + 1; ordem.push(e.id); } });
+    var linhas = {}, posicoes = [];
+    ordem.forEach(function(id){
+      var n = nivel[id]; linhas[n] = (linhas[n] || 0);
+      var x = 40 + n * 360, y = 40 + linhas[n] * 190;
+      linhas[n]++;
+      var no = document.getElementById('node-' + id);
+      if (no) { no.style.left = x + 'px'; no.style.top = y + 'px'; }
+      posicoes.push({ id: id, x: x, y: y });
+    });
+    drawConnections();
+    fetch('/fluxos/'+fluxoId+'/posicoes', {
+      method: 'PATCH', headers: { 'Content-Type':'application/json', 'X-Requested-With':'XMLHttpRequest' },
+      body: JSON.stringify({ posicoes: posicoes })
+    }).then(function(r){ return r.json(); })
+      .then(function(d){ if (window.showToast) showToast(d.success ? 'Etapas organizadas.' : (d.message || 'Erro ao salvar.'), d.success ? 'success' : 'error'); })
+      .catch(function(){ if (window.showToast) showToast('Erro ao salvar as posições.', 'error'); });
+  });
 
   // ── Modal conexão ─────────────────────────────────────────────
   document.getElementById('btnFecharModalConexao').addEventListener('click',function(){document.getElementById('modalConexao').style.display='none';});
@@ -1609,7 +1897,7 @@
       body:JSON.stringify({etapa_origem_id:origem,etapa_destino_id:destino,condicao_tipo:condicao,label:ROTULO_CONDICAO[condicao]})
     }).then(function(r){return r.json();})
       .then(function(d){
-        if(d.success){document.getElementById('modalConexao').style.display='none';if(window.showToast)showToast('Conexão criada! Recarregue para atualizar o diagnóstico.','success');edgesData.push(d.edge);drawConnections();}
+        if(d.success){document.getElementById('modalConexao').style.display='none';if(window.showToast)showToast('Etapas ligadas.','success');setTimeout(function(){location.reload();},400);}
         else if(window.showToast)showToast(d.message||'Erro.','error');
       }).catch(function(){if(window.showToast)showToast('Erro.','error');});
   });
@@ -1809,6 +2097,7 @@
 
   var btnAi = document.getElementById('btnAiAssistant');
   if (btnAi) btnAi.addEventListener('click', openModalAi);
+  document.querySelectorAll('[data-abrir-ia]').forEach(function(b){ b.addEventListener('click', openModalAi); });
   document.getElementById('btnFecharModalAi').addEventListener('click', closeModalAi);
   document.getElementById('btnAiCancelar1').addEventListener('click', closeModalAi);
   document.getElementById('btnAiFechar2').addEventListener('click', closeModalAi);

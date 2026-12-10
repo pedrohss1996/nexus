@@ -17,7 +17,7 @@
   <div class="bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm overflow-hidden">
     <div class="px-6 py-4 border-b border-gray-200 dark:border-slate-700">
       <h1 class="text-xl font-bold text-gray-900 dark:text-white"><%= isEdit ? 'Editar Fluxo' : 'Novo Fluxo' %></h1>
-      <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Nome, descrição, versão e criticidade (SLA). Depois você define as etapas e regras de transição.</p>
+      <p class="text-sm text-gray-500 dark:text-gray-400 mt-1"><%= isEdit ? 'Nome e descrição do fluxo.' : 'Dê um nome ao fluxo. Na próxima tela você monta as etapas: quem faz cada uma e o que acontece depois.' %></p>
     </div>
 
     <form method="POST" action="<%= isEdit ? `/fluxos/${f.id}` : '/fluxos' %>" class="p-6 space-y-6">
@@ -25,14 +25,17 @@
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div class="md:col-span-2">
           <label for="nome" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Nome <span class="text-red-500">*</span></label>
-          <input type="text" id="nome" name="nome" value="<%= f.nome || '' %>" required maxlength="255" placeholder="Ex: Aquisição de Bens Móveis"
+          <input type="text" id="nome" name="nome" value="<%= f.nome || '' %>" required maxlength="255" placeholder="Ex.: Compra de materiais" autofocus
             class="w-full border border-gray-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-cyan-500">
         </div>
         <div class="md:col-span-2">
           <label for="descricao" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Descrição</label>
-          <textarea id="descricao" name="descricao" rows="3" placeholder="Descreva o objetivo do fluxo"
+          <textarea id="descricao" name="descricao" rows="3" placeholder="Para que serve este fluxo? Ex.: pedidos de compra acima de R$ 1.000, com aprovação da diretoria."
             class="w-full border border-gray-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-cyan-500"><%= f.descricao || '' %></textarea>
         </div>
+        <details class="md:col-span-2 rounded-lg border border-gray-200 dark:border-slate-700 px-4 py-3" <%= (f.criticidade_sla || (f.versao && f.versao !== '1.0')) ? 'open' : '' %>>
+          <summary class="cursor-pointer text-sm font-medium text-gray-700 dark:text-gray-300">Mais opções <span class="font-normal text-gray-400">(versão e prazo de referência)</span></summary>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
         <div>
           <label for="versao" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Versão</label>
           <input type="text" id="versao" name="versao" value="<%= f.versao || '1.0' %>" maxlength="50" placeholder="1.0"
@@ -42,7 +45,10 @@
           <label for="criticidade_sla" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Criticidade / SLA</label>
           <input type="text" id="criticidade_sla" name="criticidade_sla" value="<%= f.criticidade_sla || '' %>" maxlength="255" placeholder="Ex: 48h por etapa"
             class="w-full border border-gray-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm bg-white dark:bg-slate-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-cyan-500">
+          <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Só informativo. O prazo que vale é o de cada etapa.</p>
         </div>
+          </div>
+        </details>
       </div>
 
       <% if (!isEdit && typeof podeCompartilhar !== 'undefined' && podeCompartilhar) { %>
@@ -57,7 +63,7 @@
 
       <div class="flex flex-wrap gap-3 pt-2">
         <button type="submit" class="inline-flex items-center gap-2 bg-primary-600 hover:bg-primary-700 text-white px-5 py-2.5 rounded-lg font-medium text-sm transition-colors">
-          <%= isEdit ? 'Salvar alterações' : 'Criar fluxo' %>
+          <%= isEdit ? 'Salvar alterações' : 'Criar e montar as etapas →' %>
         </button>
         <a href="<%= isEdit ? `/fluxos/${f.id}` : '/fluxos' %>" class="inline-flex items-center gap-2 border border-gray-300 dark:border-slate-600 text-gray-700 dark:text-gray-300 px-5 py-2.5 rounded-lg font-medium text-sm hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors">
           Cancelar

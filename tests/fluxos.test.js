@@ -135,8 +135,8 @@ describe('analisarDesenho', () => {
     assert.strictEqual(r.valido, false);
     const msgs = erros(r).join(' | ');
     assert.match(msgs, /inicial/);
-    assert.match(msgs, /final/);
-    assert.match(msgs, /saída/);
+    assert.match(msgs, /encerra o processo/);
+    assert.match(msgs, /acontece depois/);
   });
 
   test('excluir a etapa seguinte deixa a anterior sem saída (erro, não conclusão)', () => {
@@ -158,5 +158,31 @@ describe('analisarDesenho', () => {
     const { etapas, edges } = desenhoAprovacao();
     etapas[1].proprietario_id = null;
     assert.strictEqual(analisarDesenho(etapas, edges).valido, false);
+  });
+});
+
+describe('transição "Encerrar o processo" (destino nulo)', () => {
+  test('aprovação que encerra ao reprovar e segue ao aprovar é válida sem etapa final', () => {
+    const etapas = [
+      etapa(1, 'Solicitação', { eh_inicio: true }),
+      etapa(2, 'Aprovação', { tipo_acao: 'aprovacao' }),
+      etapa(3, 'Compra')
+    ];
+    const edges = [edge(1, 2), edge(2, 3, 'aprovado'), edge(2, null, 'reprovado'), edge(3, null)];
+    const r = analisarDesenho(etapas, edges);
+    assert.deepStrictEqual(erros(r), []);
+    assert.strictEqual(r.valido, true);
+  });
+  test('sem etapa final e sem transição de encerramento é erro', () => {
+    const r = analisarDesenho([etapa(1, 'A', { eh_inicio: true }), etapa(2, 'B')], [edge(1, 2), edge(2, 1)]);
+    assert.ok(erros(r).some(m => /encerra o processo/.test(m)));
+  });
+  test('encerramento não conta como etapa alcançada nem quebra a análise', () => {
+    const r = analisarDesenho([etapa(1, 'A', { eh_inicio: true }), etapa(2, 'Solta')], [edge(1, null)]);
+    assert.ok(avisos(r).some(m => /Solta/.test(m) && /alcançável/.test(m)));
+  });
+  test('problemas apontam a etapa', () => {
+    const r = analisarDesenho([etapa(1, 'A', { eh_inicio: true, proprietario_id: null })], [edge(1, null)]);
+    assert.ok(r.problemas.some(p => p.etapa_id === 1 && /grupo/.test(p.mensagem)));
   });
 });

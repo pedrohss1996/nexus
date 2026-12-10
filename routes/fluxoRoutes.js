@@ -18,6 +18,7 @@ router.get('/:id', (req, res) => res.redirect('/fluxos/' + req.params.id + '/con
 
 router.post('/:id/etapas', requireRole(['admin', 'gestor']), FluxoController.storeEtapa);
 router.patch('/:id/etapas/reorder', requireRole(['admin', 'gestor']), FluxoController.reorderEtapas);
+router.patch('/:id/posicoes', requireRole(['admin', 'gestor']), FluxoController.salvarPosicoes);
 router.post('/:id/etapas/:etapaId', requireRole(['admin', 'gestor']), FluxoController.updateEtapa);
 router.patch('/:id/etapas/:etapaId/area', requireRole(['admin', 'gestor']), FluxoController.updateEtapaArea);
 router.patch('/:id/etapas/:etapaId/posicao', requireRole(['admin', 'gestor']), FluxoController.updateEtapaPosicao);

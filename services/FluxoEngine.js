@@ -13,8 +13,11 @@
 //   fluxo_etapas.prazo_em_dias       → prazo da tarefa
 //   fluxo_etapas.exige_assinatura    → bloqueia avanço sem documento assinado
 //                                      (tipo_acao 'assinatura_digital' implica)
-//   fluxo_etapas.eh_fim              → conclui o processo (e SÓ ela conclui)
+//   fluxo_etapas.eh_fim              → conclui o processo ao ser concluída
 //   fluxo_edges.condicao_tipo        → qual caminho seguir após a decisão
+//   fluxo_edges.etapa_destino_id NULL → "Encerrar o processo": a transição
+//                                      conclui o processo em vez de levar a
+//                                      outra etapa (ex.: "Se reprovado → encerra")
 //
 // Efeitos colaterais (auditoria, socket, notificações) só acontecem depois do
 // COMMIT: antes, um rollback deixava o usuário avisado de algo que não ocorreu.
@@ -102,8 +105,8 @@ function destinosPara(saidas, decisao) {
 //   fluxo : { unidade_id } opcional — valida a unidade dos grupos
 function analisarDesenho(etapas, edges, fluxo = null) {
   const problemas = [];
-  const erro = (mensagem) => problemas.push({ nivel: 'erro', mensagem });
-  const aviso = (mensagem) => problemas.push({ nivel: 'aviso', mensagem });
+  const erro = (mensagem, etapaId = null) => problemas.push({ nivel: 'erro', mensagem, etapa_id: etapaId });
+  const aviso = (mensagem, etapaId = null) => problemas.push({ nivel: 'aviso', mensagem, etapa_id: etapaId });
 
   if (!etapas || etapas.length === 0) {
     erro('O fluxo não tem nenhuma etapa.');
@@ -117,18 +120,19 @@ function analisarDesenho(etapas, edges, fluxo = null) {
     erro(`${iniciais.length} etapas marcadas como iniciais; deve haver exatamente uma.`);
   }
 
-  if (!etapas.some(e => e.eh_fim)) {
-    erro('Nenhuma etapa marcada como final — o processo nunca seria concluído.');
+  // O processo termina numa etapa final ou numa transição "Encerrar o processo"
+  if (!etapas.some(e => e.eh_fim) && !edges.some(x => x.etapa_destino_id == null)) {
+    erro('Nenhum caminho encerra o processo — em alguma etapa, escolha "Encerrar o processo" como próximo passo.');
   }
 
   etapas.forEach(e => {
     if (!e.proprietario_id) {
-      erro(`A etapa "${e.nome}" não tem grupo responsável — ninguém poderá agir nela.`);
+      erro(`A etapa "${e.nome}" não tem grupo responsável — ninguém poderá agir nela.`, e.id);
     } else if (e.grupo_ativo === false) {
-      erro(`O grupo responsável pela etapa "${e.nome}" está inativo.`);
+      erro(`O grupo responsável pela etapa "${e.nome}" está inativo.`, e.id);
     } else if (fluxo && fluxo.unidade_id && e.grupo_unidade_id != null
                && Number(e.grupo_unidade_id) !== Number(fluxo.unidade_id)) {
-      erro(`O grupo responsável pela etapa "${e.nome}" é de outra unidade.`);
+      erro(`O grupo responsável pela etapa "${e.nome}" é de outra unidade.`, e.id);
     }
 
     // Etapa final conclui o processo: as saídas dela nunca são seguidas
@@ -136,7 +140,7 @@ function analisarDesenho(etapas, edges, fluxo = null) {
 
     const saidas = edges.filter(x => x.etapa_origem_id === e.id);
     if (saidas.length === 0) {
-      erro(`A etapa "${e.nome}" não tem transição de saída e não é final — o processo ficaria travado nela.`);
+      erro(`A etapa "${e.nome}" não diz o que acontece depois — escolha a próxima etapa ou "Encerrar o processo".`, e.id);
       return;
     }
 
@@ -147,24 +151,24 @@ function analisarDesenho(etapas, edges, fluxo = null) {
       const destReprov = destinosPara(saidas, 'reprovado');
 
       if (destReprov.size === 0) {
-        erro(`A etapa de decisão "${e.nome}" não tem caminho para reprovação — marque uma transição como "Se reprovado".`);
+        erro(`A etapa de decisão "${e.nome}" não diz o que acontece se for reprovada.`, e.id);
       }
       if (destAprov.size === 0) {
-        erro(`A etapa de decisão "${e.nome}" não tem caminho para aprovação — marque uma transição como "Se aprovado".`);
+        erro(`A etapa de decisão "${e.nome}" não diz o que acontece se for aprovada.`, e.id);
       }
       if (!temCondicional) {
-        aviso(`A etapa de decisão "${e.nome}" só tem transições "Sempre": aprovar e reprovar seguem o mesmo caminho.`);
+        aviso(`A etapa de decisão "${e.nome}" só tem transições "Sempre": aprovar e reprovar seguem o mesmo caminho.`, e.id);
       }
       if (destAprov.size > 1 || destReprov.size > 1) {
-        erro(`A etapa de decisão "${e.nome}" tem caminhos ambíguos: a mesma decisão leva a mais de uma etapa.`);
+        erro(`A etapa de decisão "${e.nome}" tem caminhos ambíguos: a mesma decisão leva a mais de uma etapa.`, e.id);
       }
     } else {
       // Sem decisão, só transições "Sempre" valem
       const destinos = destinosPara(saidas, null);
       if (destinos.size === 0) {
-        erro(`A etapa "${e.nome}" não decide (não é aprovação/parecer), mas todas as suas saídas são condicionais — use "Sempre".`);
+        erro(`A etapa "${e.nome}" não decide (não é aprovação/parecer), mas todas as suas saídas são condicionais — use "Sempre".`, e.id);
       } else if (destinos.size > 1) {
-        aviso(`A etapa "${e.nome}" tem mais de uma saída "Sempre": só a primeira (pela ordem) será seguida.`);
+        aviso(`A etapa "${e.nome}" tem mais de uma saída "Sempre": só a primeira (pela ordem) será seguida.`, e.id);
       }
     }
   });
@@ -176,14 +180,14 @@ function analisarDesenho(etapas, edges, fluxo = null) {
     while (mudou) {
       mudou = false;
       edges.forEach(x => {
-        if (alcancadas.has(x.etapa_origem_id) && !alcancadas.has(x.etapa_destino_id)) {
+        if (x.etapa_destino_id != null && alcancadas.has(x.etapa_origem_id) && !alcancadas.has(x.etapa_destino_id)) {
           alcancadas.add(x.etapa_destino_id);
           mudou = true;
         }
       });
     }
     etapas.filter(e => !alcancadas.has(e.id)).forEach(e => {
-      aviso(`A etapa "${e.nome}" não é alcançável a partir da etapa inicial.`);
+      aviso(`A etapa "${e.nome}" não é alcançável a partir da etapa inicial.`, e.id);
     });
   }
 
@@ -603,8 +607,8 @@ async function avancar(processoId, usuario, { decisao = null, observacao = null,
 
     const eventos = novosEventos();
 
-    // Só a etapa marcada como final conclui o processo
-    if (atual.eh_fim) {
+    // Conclui o processo: na etapa final ou numa transição "Encerrar o processo"
+    const concluir = async () => {
       // O desfecho é a última decisão tomada no percurso (a desta etapa, se
       // ela decide). Etapa final de "Reprovado" alcançada por reprovação
       // termina o processo como rejeitado, mesmo sendo só um "concluir".
@@ -631,7 +635,9 @@ async function avancar(processoId, usuario, { decisao = null, observacao = null,
       eventos.auditoria.push(['FLUXO_CONCLUIDO', usuario.id, { processoId, statusFinal, etapaId: atual.etapa_atual_id, decisao }]);
       eventos.processos.push([atual.unidade_id, { processoId, status: statusFinal, titulo: atual.titulo }]);
       return { concluido: true, status: statusFinal, proximaEtapa: null, eventos };
-    }
+    };
+
+    if (atual.eh_fim) return concluir();
 
     const edgesR = await cliente.query(
       'SELECT * FROM fluxo_edges WHERE etapa_origem_id = $1 ORDER BY ordem, id',
@@ -653,6 +659,8 @@ async function avancar(processoId, usuario, { decisao = null, observacao = null,
 
     // Segue para a primeira transição válida (ordem define a precedência).
     // Paralelismo (fork) não é suportado: o desenho não tem gateway para isso.
+    // Transição sem destino = "Encerrar o processo".
+    if (candidatas[0].etapa_destino_id == null) return concluir();
     const destinoR = await cliente.query(
       'SELECT * FROM fluxo_etapas WHERE id = $1',
       [candidatas[0].etapa_destino_id]
