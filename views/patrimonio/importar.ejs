@@ -1,0 +1,128 @@
+<%- include('../partials/header', { title: title, user: user }) %>
+<%
+  var r = resultado;
+  var ordenadas = r ? r.linhas.slice().sort(function (a, b) {
+    var pa = a.erros.length ? 0 : (a.avisos.length ? 1 : 2);
+    var pb = b.erros.length ? 0 : (b.avisos.length ? 1 : 2);
+    return pa - pb || a.linha - b.linha;
+  }) : [];
+%>
+<div class="dash">
+  <%- include('_topo') %>
+
+  <div class="mb-5">
+    <h1 class="text-2xl font-semibold tracking-tight text-ink">Importar bens por planilha</h1>
+    <p class="mt-0.5 text-sm text-muted">Para carregar o patrimônio que já existe. Nada é gravado antes da conferência linha a linha.</p>
+  </div>
+
+  <% if (erro) { %><div class="alerta alerta-erro mb-4" role="alert"><%= erro %></div><% } %>
+
+  <% if (!r || !r.podeConfirmar) { %>
+  <ol class="mb-6 grid grid-cols-1 gap-3 md:grid-cols-3">
+    <li class="panel p-5">
+      <p class="text-xs font-semibold uppercase tracking-wide text-primary-600 dark:text-primary-300">Passo 1</p>
+      <p class="mt-1 font-semibold text-ink">Baixe a planilha modelo</p>
+      <p class="mt-1 text-sm text-muted">Já vem com as colunas certas, as listas de valores aceitos e as instruções.</p>
+      <a href="/patrimonio/bens/importar/modelo.xlsx" class="btn-secondary mt-3">
+        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+        Baixar modelo (.xlsx)
+      </a>
+    </li>
+    <li class="panel p-5">
+      <p class="text-xs font-semibold uppercase tracking-wide text-primary-600 dark:text-primary-300">Passo 2</p>
+      <p class="mt-1 font-semibold text-ink">Preencha uma linha por bem</p>
+      <p class="mt-1 text-sm text-muted">Unidade, setor, responsável (login ou e-mail) e centro de custo pelo nome ou código. A plaqueta é gerada pelo sistema.</p>
+    </li>
+    <li class="panel p-5">
+      <p class="text-xs font-semibold uppercase tracking-wide text-primary-600 dark:text-primary-300">Passo 3</p>
+      <p class="mt-1 font-semibold text-ink">Envie e confira</p>
+      <form method="POST" action="/patrimonio/bens/importar?_csrf=<%= encodeURIComponent(csrfToken) %>" enctype="multipart/form-data" class="mt-3 flex flex-col gap-2" id="formPlanilha">
+        <input type="file" name="planilha" required accept=".xlsx,.csv" aria-label="Planilha preenchida"
+          class="block w-full text-sm text-muted file:mr-3 file:rounded-md file:border-0 file:bg-primary-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary-700 dark:file:bg-primary-950 dark:file:text-primary-200">
+        <button type="submit" class="btn-primary self-start">Conferir planilha</button>
+      </form>
+    </li>
+  </ol>
+  <% } %>
+
+  <% if (r) { %>
+    <section class="panel mb-6" aria-labelledby="t-previa">
+      <div class="panel-head flex-wrap">
+        <div>
+          <h2 id="t-previa" class="panel-title">Conferência de “<%= r.arquivo %>”</h2>
+          <p class="text-sm text-muted"><%= r.total %> linha(s) · valor total <%= fmt.moeda(r.valorTotal) %></p>
+        </div>
+        <div class="flex flex-wrap gap-2 text-sm">
+          <span class="pill <%= r.comErro ? 'pill-bad' : 'pill-ok' %>"><%= r.comErro %> com erro</span>
+          <span class="pill pill-warn"><%= r.comAviso %> com aviso</span>
+          <span class="pill pill-ok"><%= r.total - r.comErro - r.comAviso %> sem ressalvas</span>
+        </div>
+      </div>
+
+      <div class="px-5 pb-4">
+        <% if (r.podeConfirmar) { %>
+          <div class="alerta alerta-ok mb-3"><p>Tudo certo: as <%= r.total %> linhas podem ser importadas. Cada bem recebe uma plaqueta nova. Os avisos não impedem a importação, mas vale conferir.</p></div>
+        <% } else { %>
+          <div class="alerta alerta-erro mb-3"><p>Nada foi gravado. Corrija as <%= r.comErro %> linha(s) com erro na planilha e envie de novo (as linhas aparecem primeiro, com o número da linha no Excel).</p></div>
+        <% } %>
+        <% if (r.setoresNovos.length) { %>
+          <p class="mb-3 text-sm text-muted">Setores que serão criados: <span class="text-ink"><%= r.setoresNovos.join(', ') %></span></p>
+        <% } %>
+      </div>
+
+      <div class="max-h-[60vh] overflow-auto border-t border-line">
+        <table class="w-full text-sm">
+          <thead class="sticky top-0 border-b border-line bg-raised text-xs font-medium text-muted">
+            <tr>
+              <th class="px-4 py-2 text-left">Linha</th>
+              <th class="px-4 py-2 text-left">Descrição</th>
+              <th class="hidden px-4 py-2 text-left md:table-cell">Unidade › setor</th>
+              <th class="hidden px-4 py-2 text-right sm:table-cell">Valor</th>
+              <th class="px-4 py-2 text-left">Conferência</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-line">
+            <% ordenadas.forEach(function (l) { %>
+              <tr class="<%= l.erros.length ? 'bg-red-50/60 dark:bg-red-950/20' : '' %>">
+                <td class="px-4 py-2 align-top tabular-nums text-muted"><%= l.linha %></td>
+                <td class="px-4 py-2 align-top text-ink"><%= l.resumo.descricao || '—' %></td>
+                <td class="hidden px-4 py-2 align-top text-muted md:table-cell"><%= l.resumo.unidade %><%= l.resumo.setor ? ' › ' + l.resumo.setor : '' %></td>
+                <td class="hidden px-4 py-2 text-right align-top tabular-nums sm:table-cell"><%= l.resumo.valor != null ? fmt.moeda(l.resumo.valor) : '—' %></td>
+                <td class="px-4 py-2 align-top">
+                  <% if (!l.erros.length && !l.avisos.length) { %><span class="pill pill-ok">OK</span><% } %>
+                  <% l.erros.forEach(function (m) { %><p class="text-red-700 dark:text-red-300">✕ <%= m %></p><% }); %>
+                  <% l.avisos.forEach(function (m) { %><p class="text-amber-700 dark:text-amber-300">! <%= m %></p><% }); %>
+                </td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+
+      <% if (r.podeConfirmar) { %>
+        <form method="POST" action="/patrimonio/bens/importar/confirmar" class="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-4" id="formConfirmar">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <a href="/patrimonio/bens/importar" class="btn-secondary">Enviar outra planilha</a>
+          <button type="submit" class="btn-primary" id="btnConfirmar">Importar <%= r.total %> bem(ns)</button>
+        </form>
+      <% } %>
+    </section>
+  <% } %>
+
+  <details class="panel mb-6 p-5">
+    <summary class="cursor-pointer font-semibold text-ink">Colunas da planilha</summary>
+    <ul class="mt-3 grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
+      <% colunas.forEach(function (c) { %><li><span class="text-ink"><%= c.titulo %></span><%- c.obrigatorio ? ' <span class="text-red-500">*</span>' : '' %></li><% }); %>
+    </ul>
+  </details>
+</div>
+
+<script>
+  (function () {
+    var f = document.getElementById('formConfirmar');
+    if (f) f.addEventListener('submit', function () { var b = document.getElementById('btnConfirmar'); b.disabled = true; b.textContent = 'Importando…'; });
+    var p = document.getElementById('formPlanilha');
+    if (p) p.addEventListener('submit', function () { var b = p.querySelector('button'); b.disabled = true; b.textContent = 'Conferindo…'; });
+  })();
+</script>
+<%- include('../partials/footer') %>

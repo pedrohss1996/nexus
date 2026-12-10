@@ -1,8 +1,18 @@
 const jwt = require('jsonwebtoken');
 const { query } = require('../config/database');
 const { esperaJson } = require('../utils/requestType');
+const { destinoSeguro } = require('../utils/destinoSeguro');
 
 // Middleware de autenticação JWT
+// Login exigido: páginas abertas por GET (ex.: ficha do bem pelo QR code)
+// voltam para o mesmo endereço depois de entrar.
+function irParaLogin(req, res) {
+  if (req.method === 'GET' && destinoSeguro(req.originalUrl)) {
+    return res.redirect('/auth/login?voltar=' + encodeURIComponent(req.originalUrl));
+  }
+  return res.redirect('/auth/login');
+}
+
 const authenticateToken = async (req, res, next) => {
   try {
     // Verificar token no header Authorization
@@ -19,7 +29,7 @@ const authenticateToken = async (req, res, next) => {
           message: 'Sessão expirada. Faça login novamente.'
         });
       }
-      return res.redirect('/auth/login');
+      return irParaLogin(req, res);
     }
 
     // Verificar e decodificar token.
@@ -39,7 +49,7 @@ const authenticateToken = async (req, res, next) => {
         });
       }
       res.clearCookie('token');
-      return res.redirect('/auth/login');
+      return irParaLogin(req, res);
     }
 
     // Buscar usuário no banco
@@ -63,7 +73,7 @@ const authenticateToken = async (req, res, next) => {
             message: revogado ? 'Sessão encerrada. Faça login novamente.' : 'Usuário não encontrado ou inativo'
           });
         }
-        return res.redirect('/auth/login');
+        return irParaLogin(req, res);
       }
 
       // Adicionar dados do usuário à requisição (sem expor token_version)
@@ -82,7 +92,7 @@ const authenticateToken = async (req, res, next) => {
         });
       }
       res.clearCookie('token');
-      return res.redirect('/auth/login');
+      return irParaLogin(req, res);
     }
     next(error);
   }

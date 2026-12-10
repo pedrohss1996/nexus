@@ -245,6 +245,7 @@
 
       <form action="/auth/login" method="POST" id="loginForm">
 <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+<input type="hidden" name="voltar" value="<%= typeof voltar !== 'undefined' ? voltar : '' %>">
         <!-- Rótulos para leitores de tela; o desenho segue só com o placeholder -->
         <label for="usuario" class="sr-only">Nome de usuário</label>
         <input

@@ -70,6 +70,7 @@ const assinaturaRoutes = require('./routes/assinaturaRoutes');
 const assinaturaDocRoutes = require('./routes/assinaturaDocRoutes');
 const centroCustoRoutes = require('./routes/centroCustoRoutes');
 const notificacaoRoutes = require('./routes/notificacaoRoutes');
+const patrimonioRoutes = require('./routes/patrimonioRoutes');
 const AssinaturaDocController = require('./controllers/AssinaturaDocController');
 const NotificacaoController = require('./controllers/NotificacaoController');
 
@@ -290,6 +291,7 @@ app.use('/assinaturas', authenticateToken, loadUnidades, assinaturaRoutes);
 app.use('/assinaturas-doc', authenticateToken, loadUnidades, assinaturaDocRoutes);
 app.use('/centros-custo',  authenticateToken, loadUnidades, centroCustoRoutes);
 app.use('/notificacoes', authenticateToken, loadUnidades, notificacaoRoutes);
+app.use('/patrimonio', authenticateToken, loadUnidades, patrimonioRoutes);
 app.get('/api/notificacoes/nao-lidas', authenticateToken, NotificacaoController.contarNaoLidas);
 
 // Rota raiz

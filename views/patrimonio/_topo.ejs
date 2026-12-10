@@ -1,0 +1,25 @@
+<%
+  // Navegação interna do módulo + mensagens da última ação.
+  // Espera: secaoPatrimonio, ctxPat, flash
+  var _secoes = [
+    { id: 'painel', href: '/patrimonio', label: 'Painel' },
+    { id: 'bens', href: '/patrimonio/bens', label: 'Bens' }
+  ];
+  if (ctxPat && ctxPat.podeCadastrar) _secoes.push({ id: 'importar', href: '/patrimonio/bens/importar', label: 'Importar planilha' });
+  if (ctxPat && ctxPat.podeConfigurar) _secoes.push({ id: 'configuracoes', href: '/patrimonio/configuracoes', label: 'Configurações' });
+  var _f = typeof flash !== 'undefined' ? flash : {};
+%>
+<nav aria-label="Seções do Patrimônio" class="-mx-1 mb-5 flex items-center gap-1 overflow-x-auto border-b border-line pb-px text-sm">
+  <span class="mr-2 hidden shrink-0 items-center gap-1.5 px-1 font-semibold text-ink sm:inline-flex">
+    <svg class="h-4 w-4 text-primary-600 dark:text-primary-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+    Patrimônio
+  </span>
+  <% _secoes.forEach(function (s) { var at = s.id === secaoPatrimonio; %>
+    <a href="<%= s.href %>" <%- at ? 'aria-current="page"' : '' %>
+      class="-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 font-medium transition-colors <%= at ? 'border-primary-600 text-primary-700 dark:border-primary-400 dark:text-primary-300' : 'border-transparent text-muted hover:text-ink' %>"><%= s.label %></a>
+  <% }); %>
+</nav>
+
+<% if (_f.success) { %><div class="alerta alerta-ok mb-4" role="status"><%= _f.success %></div><% } %>
+<% if (_f.warning) { %><div class="alerta alerta-aviso mb-4" role="status"><%= _f.warning %></div><% } %>
+<% if (_f.error) { %><div class="alerta alerta-erro mb-4" role="alert"><%= _f.error %></div><% } %>

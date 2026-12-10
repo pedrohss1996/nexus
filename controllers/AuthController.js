@@ -2,6 +2,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { query } = require('../config/database');
 const { auditLog } = require('../utils/logger');
+const { destinoSeguro } = require('../utils/destinoSeguro');
 // Emite o JWT e grava o cookie de sessão. token_version precisa bater com
 // usuarios.token_version (ver authenticateToken) — é assim que trocar a senha,
 // desativar o usuário ou sair invalida os tokens já emitidos.
@@ -34,7 +35,8 @@ class AuthController {
     res.render('auth/login', {
       title: 'Login - DataFlow',
       error: null,
-      loginImage
+      loginImage,
+      voltar: destinoSeguro(req.query.voltar) || ''
     });
   }
 
@@ -55,10 +57,12 @@ class AuthController {
       // skipSuccessfulRequests, que trata qualquer status < 400 como sucesso —
       // com 200 nenhuma tentativa errada era contada e o brute-force ficava livre.
       const loginImage = process.env.LOGIN_IMAGE_PATH || '/imgs/login-banner.jpg';
+      const voltar = destinoSeguro(req.body.voltar) || '';
       const falhar = (error) => res.status(401).render('auth/login', {
         title: 'Login - DataFlow',
         error,
-        loginImage
+        loginImage,
+        voltar
       });
 
       if (result.rows.length === 0) {
@@ -85,15 +89,17 @@ class AuthController {
       // Registrar login bem-sucedido
       auditLog('LOGIN_SUCESSO', user.id, { login: user.login, ip: req.ip });
 
-      // Redirecionar para início
-      res.redirect('/inicio');
+      // Volta para a página pedida antes do login (ex.: ficha aberta pelo QR
+      // code) ou vai para o início
+      res.redirect(voltar || '/inicio');
     } catch (error) {
       console.error('Erro no login:', error);
       const loginImage = process.env.LOGIN_IMAGE_PATH || '/imgs/login-banner.jpg';
       res.render('auth/login', {
         title: 'Login - DataFlow',
         error: 'Erro ao processar login. Tente novamente.',
-        loginImage
+        loginImage,
+        voltar: destinoSeguro(req.body && req.body.voltar) || ''
       });
     }
   }

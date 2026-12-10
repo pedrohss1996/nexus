@@ -46,6 +46,7 @@
     "express-rate-limit": "^7.1.5",
     "express-session": "^1.17.3",
     "express-validator": "^7.0.1",
+    "fflate": "^0.8.4",
     "helmet": "^7.1.0",
     "html-to-text": "^9.0.5",
     "htmlparser2": "^10.1.0",
@@ -56,6 +57,7 @@
     "pdfkit": "^0.17.2",
     "pg": "^8.11.3",
     "puppeteer": "^26.0.0",
+    "qrcode": "^1.5.4",
     "sanitize-html": "^2.17.6",
     "socket.io": "^4.6.1"
   },

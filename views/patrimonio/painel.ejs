@@ -1,0 +1,181 @@
+<%- include('../partials/header', { title: title, user: user }) %>
+<%
+  var q = function (extra) {
+    var p = new URLSearchParams(extra);
+    if (unidadeFiltro) p.set('unidade_id', unidadeFiltro);
+    return '/patrimonio/bens?' + p.toString();
+  };
+%>
+<div class="dash">
+  <%- include('_topo') %>
+
+  <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div>
+      <h1 class="text-2xl font-semibold tracking-tight text-ink">Painel do patrimônio</h1>
+      <p class="mt-0.5 text-sm text-muted">Bens móveis do Instituto<%= ctxPat.verTudo ? ' em todas as unidades' : ' sob sua gestão' %></p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <form method="GET" action="/patrimonio" class="flex items-center gap-2" data-auto-enviar>
+        <label for="filtroUnidade" class="text-sm text-muted">Unidade</label>
+        <select id="filtroUnidade" name="unidade_id" class="input-field w-56">
+          <option value="">Todas</option>
+          <% unidades.forEach(function (u) { %>
+            <option value="<%= u.id %>" <%= unidadeFiltro === u.id ? 'selected' : '' %>><%= u.nome %></option>
+          <% }); %>
+        </select>
+        <noscript><button class="btn-secondary">Filtrar</button></noscript>
+      </form>
+      <% if (ctxPat.podeCadastrar) { %>
+        <a href="/patrimonio/bens/novo" class="btn-primary">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+          Novo bem
+        </a>
+      <% } %>
+    </div>
+  </div>
+
+  <% if (dados.total === 0 && !unidadeFiltro) { %>
+    <div class="panel mb-6 px-6 py-10 text-center">
+      <svg class="mx-auto mb-3 h-12 w-12 text-muted opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+      <p class="font-medium text-ink">Nenhum bem cadastrado ainda</p>
+      <% if (ctxPat.podeCadastrar) { %>
+        <p class="mx-auto mt-1 max-w-md text-sm text-muted">Comece cadastrando um bem ou importe o patrimônio que já existe usando a planilha modelo. Cada bem recebe uma plaqueta com QR code.</p>
+        <div class="mt-4 flex flex-wrap justify-center gap-2">
+          <a href="/patrimonio/bens/importar" class="btn-secondary">Importar planilha</a>
+          <a href="/patrimonio/bens/novo" class="btn-primary">Cadastrar o primeiro bem</a>
+        </div>
+      <% } else { %>
+        <p class="mx-auto mt-1 max-w-md text-sm text-muted">Quando o setor de Patrimônio cadastrar bens da sua unidade ou sob sua responsabilidade, eles aparecem aqui.</p>
+      <% } %>
+    </div>
+  <% } %>
+
+  <div class="dash-kpis mb-6">
+    <a href="<%= q({}) %>" class="dash-kpi">
+      <span class="dash-kpi-label">Bens ativos</span>
+      <span class="dash-kpi-value"><%= dados.total.toLocaleString('pt-BR') %></span>
+      <span class="text-xs text-muted"><%= dados.parceria %> de parceria</span>
+    </a>
+    <div class="dash-kpi">
+      <span class="dash-kpi-label">Valor contábil líquido</span>
+      <span class="dash-kpi-value"><%= fmt.moeda(dados.valorLiquido) %></span>
+      <span class="text-xs text-muted">Aquisição: <%= fmt.moeda(dados.valorAquisicao) %></span>
+    </div>
+    <a href="<%= q({ situacao: 'nao_localizado' }) %>" class="dash-kpi">
+      <span class="dash-kpi-label">Não localizados</span>
+      <span class="dash-kpi-value <%= dados.naoLocalizados ? 'text-red-600 dark:text-red-400' : '' %>"><%= dados.naoLocalizados %></span>
+      <span class="text-xs text-muted">aguardando apuração</span>
+    </a>
+    <a href="<%= q({ garantia: '30' }) %>" class="dash-kpi">
+      <span class="dash-kpi-label">Garantias vencendo</span>
+      <span class="dash-kpi-value <%= dados.garantias.length ? 'text-amber-600 dark:text-amber-400' : '' %>"><%= dados.garantias.length %><%= dados.garantias.length >= 8 ? '+' : '' %></span>
+      <span class="text-xs text-muted">nos próximos 30 dias</span>
+    </a>
+  </div>
+
+  <div class="dash-grid">
+    <section class="panel lg:col-span-7" aria-labelledby="t-unidades">
+      <div class="panel-head">
+        <h2 id="t-unidades" class="panel-title">Bens por unidade</h2>
+        <a href="<%= q({}) %>" class="panel-link">Ver lista</a>
+      </div>
+      <% if (!dados.porUnidade.length) { %>
+        <p class="panel-empty">Nenhum bem ativo.</p>
+      <% } else { %>
+        <table class="w-full text-sm">
+          <thead class="border-y border-line bg-raised text-xs font-medium text-muted">
+            <tr><th class="px-5 py-2 text-left">Unidade</th><th class="px-5 py-2 text-right">Bens</th><th class="px-5 py-2 text-right">Valor líquido</th></tr>
+          </thead>
+          <tbody class="divide-y divide-line">
+            <% dados.porUnidade.forEach(function (u) { %>
+              <tr class="row-link">
+                <td class="px-5 py-2.5"><a href="/patrimonio/bens?unidade_id=<%= u.id %>" class="font-medium text-ink hover:underline"><%= u.nome %></a></td>
+                <td class="px-5 py-2.5 text-right tabular-nums"><%= u.total.toLocaleString('pt-BR') %></td>
+                <td class="px-5 py-2.5 text-right tabular-nums"><%= fmt.moeda(u.liquido) %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      <% } %>
+    </section>
+
+    <section class="panel lg:col-span-5" aria-labelledby="t-pend">
+      <div class="panel-head"><h2 id="t-pend" class="panel-title">Pendências</h2></div>
+      <ul class="divide-y divide-line px-5 pb-3 text-sm">
+        <li class="flex items-center justify-between gap-3 py-2.5">
+          <span>
+            <span class="font-medium text-ink">Etiquetas não impressas</span>
+            <span class="block text-xs text-muted">A plaqueta deve ser afixada antes de o bem entrar em uso</span>
+          </span>
+          <% if (dados.semEtiqueta) { %><a href="<%= q({ etiqueta: 'pendente' }) %>" class="pill pill-warn"><%= dados.semEtiqueta %></a><% } else { %><span class="pill pill-ok">0</span><% } %>
+        </li>
+        <li class="flex items-center justify-between gap-3 py-2.5">
+          <span>
+            <span class="font-medium text-ink">Compras sem nota fiscal anexada</span>
+            <span class="block text-xs text-muted">Em geral, bens importados do acervo antigo</span>
+          </span>
+          <% if (dados.semNF) { %><a href="<%= q({ pendencia: 'sem_nf' }) %>" class="pill pill-warn"><%= dados.semNF %></a><% } else { %><span class="pill pill-ok">0</span><% } %>
+        </li>
+        <li class="flex items-center justify-between gap-3 py-2.5">
+          <span>
+            <span class="font-medium text-ink">Em trânsito</span>
+            <span class="block text-xs text-muted">Transferências aguardando recebimento</span>
+          </span>
+          <% if (dados.emTransito) { %><a href="<%= q({ situacao: 'transito' }) %>" class="pill pill-info"><%= dados.emTransito %></a><% } else { %><span class="pill pill-neutral">0</span><% } %>
+        </li>
+      </ul>
+    </section>
+
+    <section class="panel lg:col-span-7" aria-labelledby="t-rec">
+      <div class="panel-head">
+        <h2 id="t-rec" class="panel-title">Cadastrados recentemente</h2>
+        <a href="<%= q({ ordem: 'recentes' }) %>" class="panel-link">Ver todos</a>
+      </div>
+      <% if (!dados.recentes.length) { %>
+        <p class="panel-empty">Nada por aqui ainda.</p>
+      <% } else { %>
+        <ul class="divide-y divide-line pb-2 text-sm">
+          <% dados.recentes.forEach(function (b) { %>
+            <li class="row-link">
+              <a href="/patrimonio/bens/<%= encodeURIComponent(b.plaqueta) %>" class="flex items-center gap-3 px-5 py-2.5">
+                <span class="font-mono text-xs font-semibold text-primary-700 dark:text-primary-300"><%= b.plaqueta %></span>
+                <span class="min-w-0 flex-1 truncate text-ink"><%= b.descricao %></span>
+                <span class="hidden shrink-0 text-xs text-muted sm:inline"><%= b.unidade_nome %> · <%= fmt.data(b.criado_em) %></span>
+              </a>
+            </li>
+          <% }); %>
+        </ul>
+      <% } %>
+    </section>
+
+    <section class="panel lg:col-span-5" aria-labelledby="t-gar">
+      <div class="panel-head">
+        <h2 id="t-gar" class="panel-title">Garantias a vencer (30 dias)</h2>
+        <% if (dados.garantias.length) { %><a href="<%= q({ garantia: '30' }) %>" class="panel-link">Ver todas</a><% } %>
+      </div>
+      <% if (!dados.garantias.length) { %>
+        <p class="panel-empty">Nenhuma garantia vence nos próximos 30 dias.</p>
+      <% } else { %>
+        <ul class="divide-y divide-line pb-2 text-sm">
+          <% dados.garantias.forEach(function (b) { %>
+            <li class="row-link">
+              <a href="/patrimonio/bens/<%= encodeURIComponent(b.plaqueta) %>" class="flex items-center gap-3 px-5 py-2.5">
+                <span class="font-mono text-xs font-semibold text-primary-700 dark:text-primary-300"><%= b.plaqueta %></span>
+                <span class="min-w-0 flex-1 truncate text-ink"><%= b.descricao %></span>
+                <span class="pill pill-warn"><%= fmt.data(b.garantia_ate) %></span>
+              </a>
+            </li>
+          <% }); %>
+        </ul>
+      <% } %>
+    </section>
+  </div>
+</div>
+
+<script>
+  // Filtros que se aplicam ao mudar o campo (sem botão)
+  document.querySelectorAll('form[data-auto-enviar] select').forEach(function (s) {
+    s.addEventListener('change', function () { s.form.submit(); });
+  });
+</script>
+<%- include('../partials/footer') %>

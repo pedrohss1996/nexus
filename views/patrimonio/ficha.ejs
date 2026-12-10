@@ -1,0 +1,235 @@
+<%- include('../partials/header', { title: title, user: user }) %>
+<%
+  var parceria = bem.origem_recurso !== 'proprio';
+  var urlFicha = '/patrimonio/bens/' + encodeURIComponent(bem.plaqueta);
+  var campo = function (rotulo, valor, extra) {
+    return '<div class="min-w-0' + (extra ? ' ' + extra : '') + '"><dt class="text-xs text-muted">' + rotulo + '</dt><dd class="mt-0.5 break-words text-sm font-medium text-ink">' + valor + '</dd></div>';
+  };
+  // Escapa texto vindo do banco antes de montar o HTML dos campos acima
+  var e = function (v) { return v == null || v === '' ? '—' : String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+  var notas = arquivos.filter(function (a) { return a.tipo !== 'foto'; });
+%>
+<div class="dash">
+  <%- include('_topo') %>
+
+  <a href="/patrimonio/bens" class="text-sm text-muted hover:text-ink">← Bens patrimoniais</a>
+
+  <div class="mt-2 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+    <div class="min-w-0">
+      <p class="font-mono text-sm font-bold text-primary-700 dark:text-primary-300"><%= bem.plaqueta %><% if (bem.plaqueta_anterior) { %><span class="ml-2 font-sans text-xs font-normal text-muted">anterior: <%= bem.plaqueta_anterior %></span><% } %></p>
+      <h1 class="mt-0.5 text-2xl font-semibold tracking-tight text-ink"><%= bem.descricao %></h1>
+      <p class="mt-2 flex flex-wrap gap-2">
+        <span class="pill <%= regras.PILL_SITUACAO[bem.situacao] %>"><%= regras.SITUACOES[bem.situacao] %></span>
+        <span class="pill pill-neutral"><%= regras.ESTADOS[bem.estado_conservacao] %></span>
+        <% if (parceria) { %><span class="pill bg-violet-50 text-violet-800 dark:bg-violet-950 dark:text-violet-200">Bem de parceria<%= bem.inalienavel ? ' · inalienável' + (bem.inalienavel_ate ? ' até ' + fmt.data(bem.inalienavel_ate) : '') : '' %></span><% } %>
+        <% if (!bem.etiqueta_impressa_em && ativo) { %><span class="pill pill-warn">Etiqueta não impressa</span><% } %>
+        <% if (bem.importado) { %><span class="pill pill-neutral" title="Cadastrado pela importação do acervo">Importado</span><% } %>
+      </p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <% if (pode.editar && ativo) { %>
+        <a href="<%= urlFicha %>/editar" class="btn-secondary">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+          Editar
+        </a>
+      <% } %>
+      <% if (pode.etiqueta && ativo) { %>
+        <form method="POST" action="/patrimonio/etiquetas" target="_blank" id="formEtiqueta">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <input type="hidden" name="ids" value="<%= bem.id %>">
+          <input type="hidden" name="voltar" value="<%= urlFicha %>">
+          <button type="submit" class="<%= bem.etiqueta_impressa_em ? 'btn-secondary' : 'btn-primary' %>">
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+            <%= bem.etiqueta_impressa_em ? 'Reimprimir etiqueta' : 'Imprimir etiqueta' %>
+          </button>
+        </form>
+      <% } %>
+      <% if (pode.cancelar) { %>
+        <button type="button" class="btn-secondary text-red-700 hover:text-red-800 dark:text-red-300" id="btnCancelar">Cancelar cadastro</button>
+      <% } %>
+    </div>
+  </div>
+
+  <% if (bem.situacao === 'cancelado') { %>
+    <div class="alerta alerta-erro mt-4" role="note">
+      <p><strong>Cadastro cancelado</strong> em <%= fmt.dataHora(bem.cancelado_em) %>. Motivo: <%= bem.motivo_cancelamento %>. A ficha fica disponível para consulta e auditoria.</p>
+    </div>
+  <% } %>
+
+  <% if (pendencias.length && bem.situacao !== 'cancelado') { %>
+    <div class="alerta alerta-aviso mt-4" role="note">
+      <div><p class="font-semibold">Pendências</p><ul class="mt-1 list-disc pl-5"><% pendencias.forEach(function (p) { %><li><%= p %></li><% }); %></ul></div>
+    </div>
+  <% } %>
+
+  <div class="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-3">
+    <div class="flex min-w-0 flex-col gap-4 lg:col-span-2">
+      <section class="panel p-5" aria-labelledby="t-loc">
+        <h2 id="t-loc" class="mb-3 text-[15px] font-semibold text-ink">Localização</h2>
+        <dl class="grid grid-cols-2 gap-4 md:grid-cols-4">
+          <%- campo('Unidade', e(bem.unidade_nome)) %>
+          <%- campo('Setor / sala', e(bem.setor_nome)) %>
+          <%- campo('Responsável', e(bem.responsavel_nome)) %>
+          <%- campo('Centro de custo', e([bem.centro_custo_codigo, bem.centro_custo_nome].filter(Boolean).join(' — '))) %>
+        </dl>
+      </section>
+
+      <section class="panel p-5" aria-labelledby="t-id">
+        <h2 id="t-id" class="mb-3 text-[15px] font-semibold text-ink">Identificação e aquisição</h2>
+        <dl class="grid grid-cols-2 gap-4 md:grid-cols-3">
+          <%- campo('Categoria', e(bem.categoria_nome)) %>
+          <%- campo('Marca / modelo', e([bem.marca, bem.modelo].filter(Boolean).join(' / '))) %>
+          <%- campo('Nº de série', e(bem.numero_serie)) %>
+          <%- campo('Forma de entrada', e(regras.FORMAS_ENTRADA[bem.forma_entrada])) %>
+          <%- campo('Fornecedor', e(bem.fornecedor_nome) + (bem.fornecedor_cnpj ? '<span class="block text-xs font-normal text-muted">' + e(bem.fornecedor_cnpj) + '</span>' : '')) %>
+          <%- campo('Nota fiscal', bem.nf_numero ? e(bem.nf_numero) + ' · ' + fmt.data(bem.nf_data) : '—') %>
+          <%- campo('Data de aquisição', fmt.data(bem.data_aquisicao_iso)) %>
+          <%- campo('Valor de aquisição', fmt.moeda(bem.valor_aquisicao)) %>
+          <%- campo('Garantia até', bem.garantia_ate ? fmt.data(bem.garantia_ate) : '—') %>
+          <% if (bem.contrato_codigo) { %><%- campo('Contrato', '<a class="text-primary-700 hover:underline dark:text-primary-300" href="/contratos/' + bem.contrato_id + '">' + e(bem.contrato_codigo) + '</a> <span class="font-normal text-muted">' + e(bem.contrato_nome) + '</span>', 'md:col-span-2') %><% } %>
+          <% if (bem.nf_chave) { %><%- campo('Chave da NF-e', '<span class="font-mono text-xs">' + e(bem.nf_chave) + '</span>', 'col-span-2 md:col-span-3') %><% } %>
+        </dl>
+      </section>
+
+      <section class="rounded-lg border p-5 <%= parceria ? 'border-violet-200 bg-violet-50/60 dark:border-violet-800 dark:bg-violet-950/30' : 'border-line bg-surface' %>" aria-labelledby="t-orig">
+        <h2 id="t-orig" class="mb-3 text-[15px] font-semibold <%= parceria ? 'text-violet-900 dark:text-violet-100' : 'text-ink' %>">Origem do recurso</h2>
+        <dl class="grid grid-cols-2 gap-4 md:grid-cols-3">
+          <%- campo('Origem', e(regras.ORIGENS[bem.origem_recurso])) %>
+          <% if (parceria) { %>
+            <%- campo('Instrumento', e(bem.instrumento) + (bem.emenda_sequencial ? '<a class="block text-xs text-primary-700 hover:underline dark:text-primary-300" href="/unidades/' + bem.unidade_id + '/emendas/' + bem.emenda_id + '">' + fmt.emenda(bem.emenda_sequencial) + ' · ' + e(bem.emenda_parlamentar) + '</a>' : '')) %>
+            <%- campo('Órgão concedente', e(bem.orgao_concedente)) %>
+            <%- campo('Inalienável', bem.inalienavel ? 'Sim' + (bem.inalienavel_ate ? ', até ' + fmt.data(bem.inalienavel_ate) : '') : 'Não') %>
+          <% } %>
+        </dl>
+        <% if (parceria) { %><p class="mt-3 text-xs text-violet-800 dark:text-violet-200">Transferência só para unidade compatível com o instrumento. Baixa exige autorização do órgão concedente.</p><% } %>
+      </section>
+
+      <section class="panel p-5" aria-labelledby="t-cont">
+        <h2 id="t-cont" class="mb-3 text-[15px] font-semibold text-ink">Contábil</h2>
+        <dl class="grid grid-cols-2 gap-4 md:grid-cols-4">
+          <%- campo('Conta contábil', e([bem.conta_codigo, bem.conta_nome].filter(Boolean).join(' — ')), 'col-span-2') %>
+          <%- campo('Vida útil', bem.vida_util_meses + ' meses') %>
+          <%- campo('Valor residual', fmt.moeda(bem.valor_residual)) %>
+          <%- campo('Depreciação mensal', fmt.moeda(dep.mensal)) %>
+          <%- campo('Meses depreciados', dep.meses + ' de ' + bem.vida_util_meses) %>
+          <%- campo('Depreciação acumulada', fmt.moeda(dep.acumulada)) %>
+          <%- campo('Valor líquido', '<span class="text-base">' + fmt.moeda(dep.liquido) + '</span>') %>
+        </dl>
+        <p class="mt-3 text-xs text-muted">Método linear, a partir do mês seguinte à aquisição; posição em <%= fmt.data(new Date()) %>.</p>
+      </section>
+    </div>
+
+    <aside class="flex min-w-0 flex-col gap-4">
+      <section class="panel flex items-center gap-4 p-5" aria-labelledby="t-qr">
+        <div class="h-28 w-28 shrink-0 rounded bg-white p-1 [&>svg]:h-full [&>svg]:w-full" role="img" aria-label="QR code da plaqueta <%= bem.plaqueta %>"><%- qr %></div>
+        <div>
+          <h2 id="t-qr" class="text-sm font-semibold text-ink">QR code da plaqueta</h2>
+          <p class="mt-1 text-xs text-muted">Abre esta ficha no celular (pede login). Usado no inventário.</p>
+          <% if (bem.etiqueta_impressa_em) { %><p class="mt-2 text-xs text-muted">Etiqueta impressa em <%= fmt.dataHora(bem.etiqueta_impressa_em) %><%= bem.etiqueta_impressa_por_nome ? ' por ' + bem.etiqueta_impressa_por_nome : '' %>.</p><% } %>
+        </div>
+      </section>
+
+      <% if (fotos.length) { %>
+      <section class="panel p-5" aria-labelledby="t-fotos">
+        <h2 id="t-fotos" class="mb-3 text-[15px] font-semibold text-ink">Fotos</h2>
+        <div class="grid grid-cols-3 gap-2">
+          <% fotos.forEach(function (f) { %>
+            <a href="/<%= f.caminho %>" target="_blank" rel="noopener" class="block aspect-square overflow-hidden rounded-md border border-line bg-raised" title="<%= f.nome_original %>">
+              <img src="/<%= f.caminho %>" alt="<%= f.nome_original %>" loading="lazy" class="h-full w-full object-cover">
+            </a>
+          <% }); %>
+        </div>
+      </section>
+      <% } %>
+
+      <section class="panel p-5" aria-labelledby="t-anexos" id="anexos">
+        <h2 id="t-anexos" class="mb-3 text-[15px] font-semibold text-ink">Anexos</h2>
+        <% if (!notas.length && !fotos.length) { %><p class="text-sm text-muted">Nenhum arquivo.</p><% } %>
+        <ul class="flex flex-col gap-2 text-sm">
+          <% arquivos.forEach(function (a) { %>
+            <li class="flex items-start gap-2">
+              <span class="pill <%= a.tipo === 'nota_fiscal' ? 'pill-info' : 'pill-neutral' %> mt-0.5"><%= regras.TIPOS_ARQUIVO[a.tipo] %></span>
+              <a href="/<%= a.caminho %>" target="_blank" rel="noopener" class="min-w-0 flex-1 break-words text-primary-700 hover:underline dark:text-primary-300"><%= a.nome_original %></a>
+              <% if (pode.arquivos) { %>
+                <form method="POST" action="<%= urlFicha %>/arquivos/<%= a.id %>/remover" data-confirmar="Retirar &quot;<%= a.nome_original %>&quot; da ficha? O arquivo continua guardado e a retirada fica no histórico.">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                  <button type="submit" class="rounded p-1 text-muted hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20" aria-label="Retirar <%= a.nome_original %>">
+                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                  </button>
+                </form>
+              <% } %>
+            </li>
+          <% }); %>
+        </ul>
+        <% if (pode.arquivos && bem.situacao !== 'cancelado') { %>
+          <form method="POST" action="<%= urlFicha %>/arquivos?_csrf=<%= encodeURIComponent(csrfToken) %>" enctype="multipart/form-data" class="mt-4 flex flex-col gap-2 border-t border-line pt-4">
+            <label for="tipoArquivo" class="text-xs font-medium text-muted">Anexar arquivo</label>
+            <div class="flex gap-2">
+              <select id="tipoArquivo" name="tipo" class="input-field w-36">
+                <option value="documento">Documento</option>
+                <option value="nota_fiscal">Nota fiscal</option>
+                <option value="foto">Foto</option>
+              </select>
+              <input type="file" name="arquivo" required multiple aria-label="Arquivo" class="min-w-0 flex-1 text-sm text-muted file:mr-2 file:rounded-md file:border-0 file:bg-primary-50 file:px-2 file:py-1.5 file:text-xs file:font-medium file:text-primary-700 dark:file:bg-primary-950 dark:file:text-primary-200">
+            </div>
+            <button type="submit" class="btn-secondary self-start">Enviar</button>
+          </form>
+        <% } %>
+      </section>
+
+      <section class="panel p-5" aria-labelledby="t-hist">
+        <h2 id="t-hist" class="mb-1 text-[15px] font-semibold text-ink">Histórico</h2>
+        <p class="mb-3 text-xs text-muted">Registro permanente: não pode ser alterado nem apagado.</p>
+        <ol class="relative ml-1 border-l border-line">
+          <% historico.forEach(function (h) { %>
+            <li class="mb-4 ml-4">
+              <span class="absolute -left-[5px] mt-1.5 h-2.5 w-2.5 rounded-full <%= h.evento === 'cancelamento' ? 'bg-red-500' : 'bg-primary-600' %>" aria-hidden="true"></span>
+              <p class="text-sm font-semibold text-ink"><%= regras.EVENTOS[h.evento] || h.evento %></p>
+              <p class="text-xs text-muted"><%= fmt.dataHora(h.criado_em) %><%= h.usuario_nome ? ' · ' + h.usuario_nome : '' %></p>
+              <% if (h.descricao && !['Cadastro do bem', 'Edição da ficha', 'Etiqueta impressa', 'Edição dos dados contábeis'].includes(h.descricao)) { %><p class="mt-1 text-sm text-ink"><%= h.descricao %></p><% } %>
+              <% if (h.mudancas && h.mudancas.length) { %>
+                <details class="mt-1 text-xs">
+                  <summary class="cursor-pointer text-primary-600 dark:text-primary-300"><%= h.mudancas.length %> campo(s) alterado(s)</summary>
+                  <ul class="mt-1 space-y-1">
+                    <% h.mudancas.forEach(function (m) { %><li><span class="font-medium text-ink"><%= m.campo %>:</span> <span class="text-muted line-through"><%= m.de %></span> → <span class="text-ink"><%= m.para %></span></li><% }); %>
+                  </ul>
+                </details>
+              <% } %>
+            </li>
+          <% }); %>
+        </ol>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<% if (pode.cancelar) { %>
+<dialog id="dlgCancelar" class="w-full max-w-lg rounded-lg border border-line bg-surface p-0 text-ink shadow-2xl backdrop:bg-black/50" aria-labelledby="t-cancelar">
+  <form method="POST" action="<%= urlFicha %>/cancelar" class="p-5">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <h2 id="t-cancelar" class="text-lg font-semibold">Cancelar o cadastro <%= bem.plaqueta %>?</h2>
+    <p class="mt-1 text-sm text-muted">Use só para cadastro feito por erro (bem duplicado, que não existe…). Bem não se exclui: a ficha e o histórico continuam disponíveis e a plaqueta não é reaproveitada. Para bem que saiu do patrimônio, o caminho é a baixa.</p>
+    <label for="motivo" class="mt-4 block text-xs font-medium text-gray-700 dark:text-gray-300">Motivo <span class="text-red-500">*</span></label>
+    <textarea id="motivo" name="motivo" required minlength="10" maxlength="1000" rows="3" class="input-field" placeholder="Ex.: cadastrado em duplicidade com SNG-000123"></textarea>
+    <div class="mt-4 flex justify-end gap-2">
+      <button type="button" class="btn-secondary" id="btnFecharCancelar">Voltar</button>
+      <button type="submit" class="btn-primary bg-red-600 hover:bg-red-700">Cancelar cadastro</button>
+    </div>
+  </form>
+</dialog>
+<% } %>
+
+<script>
+  (function () {
+    var dlg = document.getElementById('dlgCancelar');
+    var abrir = document.getElementById('btnCancelar');
+    if (dlg && abrir) {
+      abrir.addEventListener('click', function () { dlg.showModal(); document.getElementById('motivo').focus(); });
+      document.getElementById('btnFecharCancelar').addEventListener('click', function () { dlg.close(); });
+    }
+    // Depois de abrir o PDF (nova aba), recarrega para tirar a pendência da etiqueta
+    var fe = document.getElementById('formEtiqueta');
+    if (fe) fe.addEventListener('submit', function () { setTimeout(function () { location.reload(); }, 1500); });
+  })();
+</script>
+<%- include('../partials/footer') %>

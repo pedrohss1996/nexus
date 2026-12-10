@@ -1,0 +1,530 @@
+<%- include('../partials/header', { title: title, user: user }) %>
+<%
+  var b = bem || {};
+  var igual = function (a, c) { return a != null && c != null && String(a) === String(c); };
+  var valorCampo = function (v) {
+    if (v == null || v === '') return '';
+    if (typeof v === 'string' && /,/.test(v)) return v;
+    var n = Number(v);
+    return Number.isFinite(n) ? fmt.numero(n) : String(v);
+  };
+  var bloqueado = !campos.tudo;              // Contabilidade: só a aba Contábil
+  var parceria = b.origem_recurso && b.origem_recurso !== 'proprio';
+  var inal = b.inalienavel === true || b.inalienavel === 'sim' || b.inalienavel === 'true';
+  var erros = Array.isArray(erro) ? erro : (erro ? [erro] : []);
+  var acao = editando ? '/patrimonio/bens/' + encodeURIComponent(b.plaqueta) : '/patrimonio/bens?_csrf=' + encodeURIComponent(csrfToken);
+  var abas = [
+    { id: 'identificacao', label: 'Identificação' },
+    { id: 'localizacao', label: 'Localização' },
+    { id: 'aquisicao', label: 'Aquisição' },
+    { id: 'origem', label: 'Origem do recurso' },
+    { id: 'contabil', label: 'Contábil' }
+  ];
+  if (!editando) abas.push({ id: 'anexos', label: 'Anexos' });
+  var lbl = 'mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300';
+  var ajuda = 'mt-1 text-xs text-muted';
+  var obrig = '<span class="text-red-500" aria-hidden="true">*</span>';
+  var situacaoAtual = b.situacao || 'ativo';
+  var situacaoTravada = editando && !regras.SITUACOES_EDITAVEIS.includes(situacaoAtual);
+%>
+<div class="dash">
+  <%- include('_topo') %>
+
+  <nav class="mb-3 flex items-center text-sm text-muted" aria-label="Caminho">
+    <a href="/patrimonio/bens" class="hover:text-ink">Bens</a>
+    <% if (editando) { %>
+      <span class="mx-2" aria-hidden="true">›</span><a href="/patrimonio/bens/<%= encodeURIComponent(b.plaqueta) %>" class="font-mono hover:text-ink"><%= b.plaqueta %></a>
+    <% } %>
+    <span class="mx-2" aria-hidden="true">›</span><span class="font-medium text-ink"><%= editando ? 'Editar' : 'Novo bem' %></span>
+  </nav>
+
+  <div class="mb-5">
+    <h1 class="text-2xl font-semibold tracking-tight text-ink"><%= editando ? 'Editar ' + (b.descricao || b.plaqueta) : 'Cadastrar bem' %></h1>
+    <p class="mt-0.5 text-sm text-muted">
+      <% if (editando) { %>Plaqueta <span class="font-mono font-semibold text-ink"><%= b.plaqueta %></span> · o número não muda.<% } else { %>A plaqueta é gerada ao salvar. Campos com <span class="text-red-500">*</span> são obrigatórios.<% } %>
+      <% if (bloqueado) { %> Você pode alterar só os dados contábeis.<% } %>
+    </p>
+  </div>
+
+  <% if (erros.length) { %>
+    <div class="alerta alerta-erro mb-4" role="alert" id="caixaErros">
+      <div>
+        <p class="font-semibold">Corrija antes de salvar:</p>
+        <ul class="mt-1 list-disc pl-5"><% erros.forEach(function (m) { %><li><%= m %></li><% }); %></ul>
+        <% if (typeof avisoArquivos !== 'undefined' && avisoArquivos) { %><p class="mt-2">Por segurança, os arquivos escolhidos não foram guardados: anexe de novo na aba Anexos.</p><% } %>
+      </div>
+    </div>
+  <% } %>
+
+  <form method="POST" action="<%= acao %>" id="formBem" data-estrito="<%= editando && (b.importado === true || b.importado === 'true') ? 'nao' : 'sim' %>" <%- editando ? '' : 'enctype="multipart/form-data"' %> novalidate>
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-start">
+      <!-- Abas -->
+      <div role="tablist" aria-label="Partes da ficha" aria-orientation="vertical" id="abas"
+        class="flex shrink-0 gap-1 overflow-x-auto rounded-lg border border-line bg-surface p-1 lg:sticky lg:top-20 lg:w-56 lg:flex-col">
+        <% abas.forEach(function (a, i) { %>
+          <button type="button" role="tab" id="aba-<%= a.id %>" aria-controls="painel-<%= a.id %>" aria-selected="<%= i === 0 ? 'true' : 'false' %>" tabindex="<%= i === 0 ? '0' : '-1' %>" data-aba="<%= a.id %>"
+            class="aba flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-left text-sm font-medium text-muted transition-colors hover:bg-raised hover:text-ink aria-selected:bg-primary-50 aria-selected:text-primary-800 dark:aria-selected:bg-primary-950 dark:aria-selected:text-primary-200">
+            <span class="num flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-current text-[11px]"><%= i + 1 %></span>
+            <%= a.label %>
+            <span class="alerta-aba ml-auto hidden h-2 w-2 rounded-full bg-red-500" title="Há campos para corrigir"></span>
+          </button>
+        <% }); %>
+      </div>
+
+      <div class="min-w-0 flex-1">
+        <!-- 1. Identificação -->
+        <section role="tabpanel" id="painel-identificacao" aria-labelledby="aba-identificacao" class="painel rounded-lg border border-line bg-surface p-5">
+          <fieldset <%= bloqueado ? 'disabled' : '' %> class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <legend class="sr-only">Identificação</legend>
+            <div class="sm:col-span-2">
+              <label for="descricao" class="<%= lbl %>">Descrição <%- obrig %></label>
+              <input id="descricao" name="descricao" required maxlength="255" value="<%= b.descricao || '' %>" class="input-field" placeholder="Ex.: Monitor multiparamétrico">
+            </div>
+            <div>
+              <label for="categoria_id" class="<%= lbl %>">Categoria <%- obrig %></label>
+              <select id="categoria_id" name="categoria_id" required class="input-field">
+                <option value="">Selecione…</option>
+                <% categorias.forEach(function (c) { %>
+                  <option value="<%= c.id %>" data-vida="<%= c.vida_util_meses %>" data-residual="<%= c.valor_residual_pct %>" <%= igual(b.categoria_id, c.id) ? 'selected' : '' %>><%= c.nome %></option>
+                <% }); %>
+              </select>
+              <p class="<%= ajuda %>">Define a vida útil e o valor residual padrão.</p>
+            </div>
+            <div>
+              <label for="estado_conservacao" class="<%= lbl %>">Estado de conservação <%- obrig %></label>
+              <select id="estado_conservacao" name="estado_conservacao" required class="input-field">
+                <option value="">Selecione…</option>
+                <% Object.keys(regras.ESTADOS).forEach(function (k) { %><option value="<%= k %>" <%= b.estado_conservacao === k ? 'selected' : '' %>><%= regras.ESTADOS[k] %></option><% }); %>
+              </select>
+            </div>
+            <div>
+              <label for="marca" class="<%= lbl %>">Marca</label>
+              <input id="marca" name="marca" maxlength="120" value="<%= b.marca || '' %>" class="input-field">
+            </div>
+            <div>
+              <label for="modelo" class="<%= lbl %>">Modelo</label>
+              <input id="modelo" name="modelo" maxlength="120" value="<%= b.modelo || '' %>" class="input-field">
+            </div>
+            <div>
+              <label for="numero_serie" class="<%= lbl %>">Nº de série</label>
+              <input id="numero_serie" name="numero_serie" maxlength="120" value="<%= b.numero_serie || '' %>" class="input-field">
+            </div>
+            <div>
+              <label for="plaqueta_anterior" class="<%= lbl %>">Plaqueta anterior</label>
+              <input id="plaqueta_anterior" name="plaqueta_anterior" maxlength="60" value="<%= b.plaqueta_anterior || '' %>" class="input-field">
+              <p class="<%= ajuda %>">Numeração antiga, se o bem já era plaqueteado. Entra na busca.</p>
+            </div>
+            <% if (!editando) { %>
+              <div class="rounded-md border border-dashed border-line p-3 sm:col-span-2">
+                <label for="quantidade" class="<%= lbl %>">Quantidade (cadastrar em lote)</label>
+                <div class="flex items-center gap-3">
+                  <input id="quantidade" name="quantidade" type="number" min="1" max="<%= regras.MAX_LOTE %>" value="<%= b.quantidade || 1 %>" class="input-field w-28">
+                  <p class="text-xs text-muted">Várias unidades iguais da mesma nota fiscal: o sistema gera uma plaqueta para cada. Deixe o nº de série em branco e complete depois em cada ficha.</p>
+                </div>
+              </div>
+            <% } %>
+          </fieldset>
+        </section>
+
+        <!-- 2. Localização -->
+        <section role="tabpanel" id="painel-localizacao" aria-labelledby="aba-localizacao" class="painel hidden rounded-lg border border-line bg-surface p-5">
+          <fieldset <%= bloqueado ? 'disabled' : '' %> class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <legend class="sr-only">Localização</legend>
+            <div>
+              <label for="unidade_id" class="<%= lbl %>">Unidade <%- obrig %></label>
+              <select id="unidade_id" name="unidade_id" required class="input-field" data-original="<%= b.unidade_id || '' %>">
+                <% unidades.forEach(function (u) { %><option value="<%= u.id %>" <%= igual(unidadeId, u.id) ? 'selected' : '' %>><%= u.nome %></option><% }); %>
+              </select>
+            </div>
+            <div>
+              <label for="setor_id" class="<%= lbl %>">Setor / sala <%- obrig %></label>
+              <select id="setor_id" name="setor_id" required class="input-field" data-original="<%= b.setor_id || '' %>">
+                <option value="">Selecione…</option>
+                <% opcoes.setores.forEach(function (s) { %><option value="<%= s.id %>" <%= igual(b.setor_id, s.id) ? 'selected' : '' %>><%= s.nome %></option><% }); %>
+                <option value="novo" <%= b.setor_id === 'novo' ? 'selected' : '' %>>＋ Cadastrar novo setor…</option>
+              </select>
+              <input id="setor_novo" name="setor_novo" maxlength="120" value="<%= b.setor_novo || '' %>" class="input-field mt-2 <%= b.setor_id === 'novo' ? '' : 'hidden' %>" placeholder="Nome do novo setor / sala">
+            </div>
+            <div>
+              <label for="responsavel_id" class="<%= lbl %>">Responsável <%- obrig %></label>
+              <select id="responsavel_id" name="responsavel_id" required class="input-field" data-original="<%= b.responsavel_id || '' %>">
+                <option value="">Selecione…</option>
+                <% opcoes.responsaveis.forEach(function (r) { %><option value="<%= r.id %>" <%= igual(b.responsavel_id, r.id) ? 'selected' : '' %>><%= r.nome %><%= r.cargo ? ' — ' + r.cargo : '' %></option><% }); %>
+              </select>
+              <p class="<%= ajuda %>">Pessoas com acesso à unidade.</p>
+            </div>
+            <div>
+              <label for="centro_custo_id" class="<%= lbl %>">Centro de custo <%- obrig %></label>
+              <select id="centro_custo_id" name="centro_custo_id" required class="input-field" data-original="<%= b.centro_custo_id || '' %>">
+                <option value="">Selecione…</option>
+                <% opcoes.centros.forEach(function (c) { %><option value="<%= c.id %>" <%= igual(b.centro_custo_id, c.id) ? 'selected' : '' %>><%= c.codigo ? c.codigo + ' — ' : '' %><%= c.nome %><%= c.unidade_id ? '' : ' (geral)' %></option><% }); %>
+              </select>
+            </div>
+            <div>
+              <label for="situacao" class="<%= lbl %>">Situação <%- obrig %></label>
+              <% if (situacaoTravada) { %>
+                <input type="hidden" name="situacao" value="<%= situacaoAtual %>">
+                <p class="py-2 text-sm"><span class="pill <%= regras.PILL_SITUACAO[situacaoAtual] %>"><%= regras.SITUACOES[situacaoAtual] %></span></p>
+                <p class="<%= ajuda %>">Definida por movimentação; não muda aqui.</p>
+              <% } else { %>
+                <select id="situacao" name="situacao" class="input-field" data-original="<%= editando ? situacaoAtual : '' %>">
+                  <% regras.SITUACOES_EDITAVEIS.forEach(function (k) { %><option value="<%= k %>" <%= situacaoAtual === k ? 'selected' : '' %>><%= regras.SITUACOES[k] %></option><% }); %>
+                </select>
+              <% } %>
+            </div>
+            <% if (editando) { %>
+              <div id="blocoJustificativa" class="sm:col-span-2 <%= b.justificativa ? '' : 'hidden' %>">
+                <div class="alerta alerta-aviso mb-2">
+                  <p>Mudança de unidade, setor, responsável, centro de custo ou situação é feita por <strong>movimentação</strong>. Aqui ela só serve para <strong>corrigir um cadastro errado</strong>, e fica registrada no histórico com a justificativa.</p>
+                </div>
+                <label for="justificativa" class="<%= lbl %>">Justificativa da correção <%- obrig %></label>
+                <textarea id="justificativa" name="justificativa" rows="2" maxlength="1000" class="input-field" placeholder="Ex.: setor digitado errado na importação"><%= b.justificativa || '' %></textarea>
+              </div>
+            <% } %>
+          </fieldset>
+        </section>
+
+        <!-- 3. Aquisição -->
+        <section role="tabpanel" id="painel-aquisicao" aria-labelledby="aba-aquisicao" class="painel hidden rounded-lg border border-line bg-surface p-5">
+          <fieldset <%= bloqueado ? 'disabled' : '' %> class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <legend class="sr-only">Aquisição</legend>
+            <div>
+              <label for="forma_entrada" class="<%= lbl %>">Forma de entrada <%- obrig %></label>
+              <select id="forma_entrada" name="forma_entrada" required class="input-field">
+                <% Object.keys(regras.FORMAS_ENTRADA).forEach(function (k) { %><option value="<%= k %>" <%= b.forma_entrada === k ? 'selected' : '' %>><%= regras.FORMAS_ENTRADA[k] %></option><% }); %>
+              </select>
+            </div>
+            <div>
+              <label for="data_aquisicao" class="<%= lbl %>">Data de aquisição <%- obrig %></label>
+              <input id="data_aquisicao" name="data_aquisicao" type="date" required value="<%= fmt.dataInput(b.data_aquisicao) %>" class="input-field">
+            </div>
+            <div>
+              <label for="valor_aquisicao" class="<%= lbl %>">Valor de aquisição (R$) <%- obrig %></label>
+              <input id="valor_aquisicao" name="valor_aquisicao" required inputmode="decimal" value="<%= valorCampo(b.valor_aquisicao) %>" class="input-field text-right tabular-nums" placeholder="0,00">
+              <% if (!editando) { %><p class="<%= ajuda %>">No lote, é o valor de cada unidade.</p><% } %>
+            </div>
+            <div class="sm:col-span-2 lg:col-span-3">
+              <label for="fornecedor_id" class="<%= lbl %>">Fornecedor <span class="so-compra text-red-500" aria-hidden="true">*</span></label>
+              <select id="fornecedor_id" name="fornecedor_id" class="input-field">
+                <option value="">— Nenhum —</option>
+                <% fornecedores.forEach(function (f) { %><option value="<%= f.id %>" <%= igual(b.fornecedor_id, f.id) ? 'selected' : '' %>><%= f.nome %><%= f.cnpj ? ' (' + f.cnpj + ')' : '' %></option><% }); %>
+              </select>
+              <p class="<%= ajuda %>">Do cadastro de Fornecedores. Obrigatório quando a entrada é compra.</p>
+            </div>
+            <div>
+              <label for="nf_numero" class="<%= lbl %>">Nº da nota fiscal <span class="so-compra text-red-500" aria-hidden="true">*</span></label>
+              <input id="nf_numero" name="nf_numero" maxlength="60" value="<%= b.nf_numero || '' %>" class="input-field">
+            </div>
+            <div>
+              <label for="nf_data" class="<%= lbl %>">Data da nota fiscal <span class="so-compra text-red-500" aria-hidden="true">*</span></label>
+              <input id="nf_data" name="nf_data" type="date" value="<%= fmt.dataInput(b.nf_data) %>" class="input-field">
+            </div>
+            <div>
+              <label for="garantia_ate" class="<%= lbl %>">Garantia até</label>
+              <input id="garantia_ate" name="garantia_ate" type="date" value="<%= fmt.dataInput(b.garantia_ate) %>" class="input-field">
+            </div>
+            <div class="sm:col-span-2 lg:col-span-3">
+              <label for="nf_chave" class="<%= lbl %>">Chave de acesso da NF-e</label>
+              <input id="nf_chave" name="nf_chave" inputmode="numeric" maxlength="60" value="<%= b.nf_chave || '' %>" class="input-field font-mono" placeholder="44 dígitos" data-exceto="<%= editando ? b.id : '' %>">
+              <p id="avisoChave" class="mt-1 hidden text-xs font-medium text-amber-700 dark:text-amber-300" role="status"></p>
+            </div>
+            <div class="sm:col-span-2 lg:col-span-3">
+              <label for="contrato_id" class="<%= lbl %>">Contrato vinculado</label>
+              <select id="contrato_id" name="contrato_id" class="input-field">
+                <option value="">— Nenhum —</option>
+                <% opcoes.contratos.forEach(function (c) { %><option value="<%= c.id %>" <%= igual(b.contrato_id, c.id) ? 'selected' : '' %>><%= c.codigo %> — <%= c.nome %></option><% }); %>
+              </select>
+              <p class="<%= ajuda %>">Contrato de aquisição, comodato ou manutenção.</p>
+            </div>
+          </fieldset>
+        </section>
+
+        <!-- 4. Origem do recurso -->
+        <section role="tabpanel" id="painel-origem" aria-labelledby="aba-origem" class="painel hidden rounded-lg border border-line bg-surface p-5">
+          <fieldset <%= bloqueado ? 'disabled' : '' %> class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <legend class="sr-only">Origem do recurso</legend>
+            <div class="sm:col-span-2">
+              <label for="origem_recurso" class="<%= lbl %>">Origem do recurso <%- obrig %></label>
+              <select id="origem_recurso" name="origem_recurso" required class="input-field sm:w-1/2">
+                <% Object.keys(regras.ORIGENS).forEach(function (k) { %><option value="<%= k %>" <%= b.origem_recurso === k ? 'selected' : '' %>><%= regras.ORIGENS[k] %></option><% }); %>
+              </select>
+            </div>
+            <div id="blocoParceria" class="grid grid-cols-1 gap-4 sm:col-span-2 sm:grid-cols-2 <%= parceria ? '' : 'hidden' %>">
+              <div class="rounded-md border border-violet-200 bg-violet-50 px-4 py-3 text-sm text-violet-900 dark:border-violet-800 dark:bg-violet-950/50 dark:text-violet-100 sm:col-span-2">
+                Bem de parceria pública: a destinação fica vinculada ao instrumento e, encerrada a parceria, o bem pode ter de ser devolvido ao órgão concedente (Estatuto Social, art. 40, §§ 2º e 3º). Transferência só para unidade compatível; baixa exige autorização do concedente.
+              </div>
+              <div id="blocoEmenda" class="sm:col-span-2 <%= b.origem_recurso === 'emenda_parlamentar' ? '' : 'hidden' %>">
+                <label for="emenda_id" class="<%= lbl %>">Emenda parlamentar (cadastro da unidade)</label>
+                <select id="emenda_id" name="emenda_id" class="input-field">
+                  <option value="">— Não vincular —</option>
+                  <% opcoes.emendas.forEach(function (e) { %><option value="<%= e.id %>" data-numero="<%= e.numero_emenda %>" <%= igual(b.emenda_id, e.id) ? 'selected' : '' %>><%= e.codigo %> · <%= e.numero_emenda %> · <%= e.parlamentar %></option><% }); %>
+                </select>
+              </div>
+              <div>
+                <label for="instrumento" class="<%= lbl %>">Instrumento <%- obrig %></label>
+                <input id="instrumento" name="instrumento" maxlength="120" value="<%= b.instrumento || '' %>" class="input-field" placeholder="Nº do termo, contrato ou emenda">
+              </div>
+              <div>
+                <label for="orgao_concedente" class="<%= lbl %>">Órgão concedente</label>
+                <input id="orgao_concedente" name="orgao_concedente" maxlength="255" value="<%= b.orgao_concedente || '' %>" class="input-field" placeholder="Ex.: Secretaria Estadual de Saúde">
+              </div>
+              <div class="sm:col-span-2">
+                <span class="<%= lbl %>">Cláusula de inalienabilidade / reversão <%- obrig %></span>
+                <div class="flex flex-wrap items-center gap-4">
+                  <label class="inline-flex items-center gap-2 text-sm"><input type="radio" name="inalienavel" value="nao" <%= inal ? '' : 'checked' %>> Não</label>
+                  <label class="inline-flex items-center gap-2 text-sm"><input type="radio" name="inalienavel" value="sim" <%= inal ? 'checked' : '' %>> Sim, até</label>
+                  <input id="inalienavel_ate" name="inalienavel_ate" type="date" value="<%= fmt.dataInput(b.inalienavel_ate) %>" class="input-field w-44" aria-label="Data final da cláusula" <%= inal ? '' : 'disabled' %>>
+                </div>
+              </div>
+            </div>
+            <p id="textoProprio" class="text-sm text-muted sm:col-span-2 <%= parceria ? 'hidden' : '' %>">Recurso próprio não tem instrumento nem cláusula de inalienabilidade.</p>
+          </fieldset>
+        </section>
+
+        <!-- 5. Contábil -->
+        <section role="tabpanel" id="painel-contabil" aria-labelledby="aba-contabil" class="painel hidden rounded-lg border border-line bg-surface p-5">
+          <fieldset <%= campos.contabil ? '' : 'disabled' %> class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <legend class="sr-only">Contábil</legend>
+            <div class="sm:col-span-3">
+              <label for="conta_contabil_id" class="<%= lbl %>">Conta contábil <span id="obrigConta" class="text-red-500 <%= opcoes.contas.length ? '' : 'hidden' %>" aria-hidden="true">*</span></label>
+              <select id="conta_contabil_id" name="conta_contabil_id" class="input-field">
+                <option value=""><%= opcoes.contas.length ? 'Padrão da categoria / selecione…' : 'A unidade ainda não tem plano de contas' %></option>
+                <% opcoes.contas.forEach(function (c) { %><option value="<%= c.id %>" <%= igual(b.conta_contabil_id, c.id) ? 'selected' : '' %>><%= c.codigo %> — <%= c.nome %></option><% }); %>
+              </select>
+              <p class="<%= ajuda %>">Plano de contas da unidade.</p>
+            </div>
+            <div>
+              <label for="vida_util_meses" class="<%= lbl %>">Vida útil (meses)</label>
+              <input id="vida_util_meses" name="vida_util_meses" type="number" min="1" max="1200" value="<%= b.vida_util_meses || '' %>" class="input-field tabular-nums" placeholder="Padrão da categoria">
+            </div>
+            <div>
+              <label for="valor_residual" class="<%= lbl %>">Valor residual (R$)</label>
+              <input id="valor_residual" name="valor_residual" inputmode="decimal" value="<%= valorCampo(b.valor_residual) %>" class="input-field text-right tabular-nums" placeholder="Padrão da categoria">
+            </div>
+            <div class="rounded-md bg-raised px-3 py-2 text-sm">
+              <span class="block text-xs text-muted">Depreciação mensal estimada</span>
+              <span id="prevDepreciacao" class="font-semibold tabular-nums text-ink">—</span>
+            </div>
+            <p class="text-xs text-muted sm:col-span-3">Método linear, a partir do mês seguinte à aquisição. Em branco, vale o padrão da categoria. O valor líquido nunca fica abaixo do residual.</p>
+          </fieldset>
+        </section>
+
+        <% if (!editando) { %>
+        <!-- 6. Anexos -->
+        <section role="tabpanel" id="painel-anexos" aria-labelledby="aba-anexos" class="painel hidden rounded-lg border border-line bg-surface p-5">
+          <div class="grid grid-cols-1 gap-5">
+            <div>
+              <label for="nota_fiscal" class="<%= lbl %>">Nota fiscal (PDF ou imagem) <span class="so-compra text-red-500" aria-hidden="true">*</span></label>
+              <input id="nota_fiscal" name="nota_fiscal" type="file" accept=".pdf,image/*" class="block w-full text-sm text-muted file:mr-3 file:rounded-md file:border-0 file:bg-primary-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary-700 dark:file:bg-primary-950 dark:file:text-primary-200">
+              <p class="<%= ajuda %>">Obrigatória para entrada por compra.</p>
+            </div>
+            <div>
+              <label for="fotos" class="<%= lbl %>">Fotos (até <%= regras.MAX_FOTOS %>)</label>
+              <input id="fotos" name="fotos" type="file" accept="image/*" multiple class="block w-full text-sm text-muted file:mr-3 file:rounded-md file:border-0 file:bg-primary-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary-700 dark:file:bg-primary-950 dark:file:text-primary-200">
+            </div>
+            <div>
+              <label for="documentos" class="<%= lbl %>">Outros documentos</label>
+              <input id="documentos" name="documentos" type="file" multiple class="block w-full text-sm text-muted file:mr-3 file:rounded-md file:border-0 file:bg-primary-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary-700 dark:file:bg-primary-950 dark:file:text-primary-200">
+              <p class="<%= ajuda %>">Termo de doação, laudos, termos assinados. Até 15 MB por arquivo.</p>
+            </div>
+          </div>
+        </section>
+        <% } %>
+
+        <!-- Navegação entre abas + salvar -->
+        <div class="sticky bottom-0 z-10 mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line bg-gray-50/95 py-3 backdrop-blur dark:bg-slate-900/95">
+          <div class="flex gap-2">
+            <button type="button" class="btn-secondary" id="btnAnterior">← Anterior</button>
+            <button type="button" class="btn-secondary" id="btnProxima">Próxima →</button>
+          </div>
+          <div class="flex gap-2">
+            <a href="<%= editando ? '/patrimonio/bens/' + encodeURIComponent(b.plaqueta) : '/patrimonio/bens' %>" class="btn-secondary">Cancelar</a>
+            <button type="submit" class="btn-primary" id="btnSalvar"><%= editando ? 'Salvar alterações' : 'Cadastrar bem' %></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </form>
+</div>
+
+<script>
+(function () {
+  var form = document.getElementById('formBem');
+  var abas = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+  var atual = 0;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function mostrar(i, focar) {
+    atual = Math.max(0, Math.min(abas.length - 1, i));
+    abas.forEach(function (a, k) {
+      var sel = k === atual;
+      a.setAttribute('aria-selected', sel ? 'true' : 'false');
+      a.tabIndex = sel ? 0 : -1;
+      $('painel-' + a.dataset.aba).classList.toggle('hidden', !sel);
+    });
+    $('btnAnterior').disabled = atual === 0;
+    $('btnProxima').disabled = atual === abas.length - 1;
+    if (focar) abas[atual].focus();
+  }
+  abas.forEach(function (a, k) {
+    a.addEventListener('click', function () { mostrar(k); });
+    a.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); mostrar(atual + 1, true); }
+      if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); mostrar(atual - 1, true); }
+    });
+  });
+  $('btnAnterior').addEventListener('click', function () { mostrar(atual - 1); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  $('btnProxima').addEventListener('click', function () { mostrar(atual + 1); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+
+  // ── Validação no navegador: leva à aba do primeiro campo com problema ──
+  function abaDe(el) { var p = el.closest('[role="tabpanel"]'); return p ? abas.findIndex(function (a) { return 'painel-' + a.dataset.aba === p.id; }) : -1; }
+  form.addEventListener('submit', function (e) {
+    abas.forEach(function (a) { a.querySelector('.alerta-aba').classList.add('hidden'); });
+    var invalidos = Array.prototype.slice.call(form.querySelectorAll('input,select,textarea')).filter(function (el) { return !el.disabled && !el.checkValidity(); });
+    if (!invalidos.length) { $('btnSalvar').disabled = true; $('btnSalvar').textContent = 'Salvando…'; return; }
+    e.preventDefault();
+    invalidos.forEach(function (el) { var k = abaDe(el); if (k >= 0) abas[k].querySelector('.alerta-aba').classList.remove('hidden'); });
+    var k = abaDe(invalidos[0]);
+    if (k >= 0) mostrar(k);
+    invalidos[0].reportValidity();
+    invalidos[0].focus();
+  });
+
+  // ── Campos que dependem da forma de entrada ──
+  var forma = $('forma_entrada');
+  function aplicarForma() {
+    // Bem importado do acervo antigo pode não ter NF/fornecedor: não exige na edição
+    var compra = forma.value === 'compra' && form.dataset.estrito !== 'nao';
+    document.querySelectorAll('.so-compra').forEach(function (s) { s.classList.toggle('hidden', !compra); });
+    ['fornecedor_id', 'nf_numero', 'nf_data'].forEach(function (id) { $(id).required = compra; });
+    if ($('nota_fiscal')) $('nota_fiscal').required = compra;
+  }
+  forma.addEventListener('change', aplicarForma);
+  aplicarForma();
+
+  // ── Origem do recurso ──
+  var origem = $('origem_recurso');
+  function aplicarOrigem() {
+    var parceria = origem.value !== 'proprio';
+    $('blocoParceria').classList.toggle('hidden', !parceria);
+    $('textoProprio').classList.toggle('hidden', parceria);
+    $('instrumento').required = parceria;
+    $('blocoEmenda').classList.toggle('hidden', origem.value !== 'emenda_parlamentar');
+  }
+  origem.addEventListener('change', aplicarOrigem);
+  aplicarOrigem();
+  $('emenda_id').addEventListener('change', function () {
+    var op = this.selectedOptions[0];
+    if (op && op.dataset.numero && !$('instrumento').value) $('instrumento').value = op.dataset.numero;
+  });
+  document.querySelectorAll('input[name="inalienavel"]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      var sim = document.querySelector('input[name="inalienavel"]:checked').value === 'sim';
+      $('inalienavel_ate').disabled = !sim;
+      $('inalienavel_ate').required = sim;
+      if (sim) $('inalienavel_ate').focus();
+    });
+  });
+
+  // ── Setor novo ──
+  var setor = $('setor_id');
+  setor.addEventListener('change', function () {
+    var novo = setor.value === 'novo';
+    $('setor_novo').classList.toggle('hidden', !novo);
+    $('setor_novo').required = novo;
+    if (novo) $('setor_novo').focus();
+  });
+
+  // ── Correção de localização exige justificativa (edição) ──
+  var bloco = $('blocoJustificativa');
+  if (bloco) {
+    var locais = ['unidade_id', 'setor_id', 'responsavel_id', 'centro_custo_id', 'situacao'].map($).filter(Boolean);
+    var verificar = function () {
+      var mudou = locais.some(function (el) { return el.dataset.original !== undefined && String(el.value) !== String(el.dataset.original); });
+      bloco.classList.toggle('hidden', !mudou);
+      $('justificativa').required = mudou;
+    };
+    locais.forEach(function (el) { el.addEventListener('change', verificar); });
+    verificar();
+  }
+
+  // ── Opções da unidade (setores, responsáveis, centros, contas, contratos, emendas) ──
+  function preencher(sel, itens, vazio, rotulo, extra) {
+    var antes = sel.value;
+    sel.innerHTML = '';
+    var o = document.createElement('option'); o.value = ''; o.textContent = vazio; sel.appendChild(o);
+    itens.forEach(function (it) {
+      var op = document.createElement('option');
+      op.value = it.id; op.textContent = rotulo(it);
+      if (it.numero_emenda) op.dataset.numero = it.numero_emenda;
+      sel.appendChild(op);
+    });
+    if (extra) { var x = document.createElement('option'); x.value = extra.value; x.textContent = extra.label; sel.appendChild(x); }
+    if (Array.prototype.some.call(sel.options, function (op) { return op.value === antes; })) sel.value = antes;
+  }
+  $('unidade_id').addEventListener('change', function () {
+    var id = this.value;
+    fetch('/patrimonio/api/opcoes?unidade_id=' + encodeURIComponent(id), { headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.success) return;
+        preencher(setor, d.setores, 'Selecione…', function (s) { return s.nome; }, { value: 'novo', label: '＋ Cadastrar novo setor…' });
+        preencher($('responsavel_id'), d.responsaveis, 'Selecione…', function (r) { return r.nome + (r.cargo ? ' — ' + r.cargo : ''); });
+        preencher($('centro_custo_id'), d.centros, 'Selecione…', function (c) { return (c.codigo ? c.codigo + ' — ' : '') + c.nome + (c.unidade_id ? '' : ' (geral)'); });
+        preencher($('conta_contabil_id'), d.contas, d.contas.length ? 'Padrão da categoria / selecione…' : 'A unidade ainda não tem plano de contas', function (c) { return c.codigo + ' — ' + c.nome; });
+        preencher($('contrato_id'), d.contratos, '— Nenhum —', function (c) { return c.codigo + ' — ' + c.nome; });
+        preencher($('emenda_id'), d.emendas, '— Não vincular —', function (e) { return e.codigo + ' · ' + e.numero_emenda + ' · ' + e.parlamentar; });
+        $('obrigConta').classList.toggle('hidden', !d.contas.length);
+        setor.dispatchEvent(new Event('change'));
+        ['responsavel_id', 'centro_custo_id'].forEach(function (k) { $(k).dispatchEvent(new Event('change')); });
+      })
+      .catch(function () { if (window.showToast) showToast('Não foi possível carregar as opções da unidade.', 'error'); });
+  });
+
+  // ── Chave de NF já usada? ──
+  var chave = $('nf_chave');
+  chave.addEventListener('change', function () {
+    var aviso = $('avisoChave');
+    var dig = chave.value.replace(/\D/g, '');
+    aviso.classList.add('hidden');
+    if (!dig) return;
+    if (dig.length !== 44) { aviso.textContent = 'A chave tem ' + dig.length + ' dígitos; o certo são 44.'; aviso.classList.remove('hidden'); return; }
+    fetch('/patrimonio/api/chave-nf?chave=' + dig + '&exceto=' + (chave.dataset.exceto || ''), { headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d.bens && d.bens.length) {
+          aviso.textContent = 'Atenção: esta chave já foi usada em ' + d.bens.map(function (b) { return b.plaqueta; }).join(', ') + '.';
+          aviso.classList.remove('hidden');
+        }
+      }).catch(function () {});
+  });
+
+  // ── Prévia da depreciação ──
+  function numero(v) {
+    v = String(v || '').replace(/[R$\s]/g, '');
+    if (v.indexOf(',') >= 0) v = v.replace(/\./g, '').replace(',', '.');
+    var n = parseFloat(v); return isFinite(n) ? n : null;
+  }
+  var cat = $('categoria_id');
+  function prever() {
+    var op = cat.selectedOptions[0];
+    var vida = parseInt($('vida_util_meses').value, 10) || (op && parseInt(op.dataset.vida, 10)) || 0;
+    var valor = numero($('valor_aquisicao').value);
+    var residual = numero($('valor_residual').value);
+    if (residual == null && op && op.dataset.residual && valor != null) residual = Math.round(valor * parseFloat(op.dataset.residual)) / 100;
+    $('vida_util_meses').placeholder = op && op.dataset.vida ? op.dataset.vida + ' (padrão da categoria)' : 'Padrão da categoria';
+    $('valor_residual').placeholder = residual != null && !$('valor_residual').value ? residual.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) + ' (padrão)' : 'Padrão da categoria';
+    $('prevDepreciacao').textContent = vida && valor != null
+      ? (Math.max(0, valor - (residual || 0)) / vida).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) + ' por mês, por ' + vida + ' meses'
+      : '—';
+  }
+  ['categoria_id', 'vida_util_meses', 'valor_aquisicao', 'valor_residual'].forEach(function (id) { $(id).addEventListener('input', prever); $(id).addEventListener('change', prever); });
+  prever();
+
+  // Com erro vindo do servidor, abre a primeira aba
+  mostrar(0);
+})();
+</script>
+<%- include('../partials/footer') %>

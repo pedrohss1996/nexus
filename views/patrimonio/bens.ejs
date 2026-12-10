@@ -1,0 +1,214 @@
+<%- include('../partials/header', { title: title, user: user }) %>
+<%
+  var exportar = new URLSearchParams();
+  Object.keys(filtros).forEach(function (k) { if (filtros[k] && k !== 'ordem') exportar.set(k, filtros[k]); });
+  var maisFiltros = filtros.setor_id || filtros.responsavel_id || filtros.instrumento || filtros.etiqueta || filtros.pendencia || filtros.garantia;
+  var filtrando = filtros.busca || filtros.unidade_id || filtros.categoria_id || filtros.origem || (filtros.situacao && filtros.situacao !== 'ativos') || maisFiltros;
+%>
+<div class="dash">
+  <%- include('_topo') %>
+
+  <div class="mb-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div>
+      <h1 class="text-2xl font-semibold tracking-tight text-ink">Bens patrimoniais</h1>
+      <p class="mt-0.5 text-sm text-muted"><%= meta.total.toLocaleString('pt-BR') %> bem(ns) <%= filtrando ? 'encontrado(s) com os filtros' : (filtros.situacao === 'ativos' ? 'ativo(s)' : '') %></p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <a href="/patrimonio/bens/exportar.xlsx?<%= exportar.toString() %>" class="btn-secondary" title="Baixa a lista com os filtros atuais em Excel">
+        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+        Exportar Excel
+      </a>
+      <% if (ctxPat.podeCadastrar) { %>
+        <a href="/patrimonio/bens/importar" class="btn-secondary">Importar planilha</a>
+        <a href="/patrimonio/bens/novo" class="btn-primary">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+          Novo bem
+        </a>
+      <% } %>
+    </div>
+  </div>
+
+  <!-- Filtros -->
+  <form method="GET" action="/patrimonio/bens" id="formFiltros" class="mb-4 rounded-lg border border-line bg-surface p-4">
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+      <label class="flex flex-col gap-1 text-xs font-medium text-muted lg:col-span-2">Buscar
+        <input type="search" name="busca" value="<%= filtros.busca %>" class="input-field" placeholder="Plaqueta, descrição, nº de série ou NF">
+      </label>
+      <label class="flex flex-col gap-1 text-xs font-medium text-muted">Unidade
+        <select name="unidade_id" class="input-field" data-auto>
+          <option value="">Todas</option>
+          <% unidades.forEach(function (u) { %><option value="<%= u.id %>" <%= String(filtros.unidade_id) === String(u.id) ? 'selected' : '' %>><%= u.nome %></option><% }); %>
+        </select>
+      </label>
+      <label class="flex flex-col gap-1 text-xs font-medium text-muted">Categoria
+        <select name="categoria_id" class="input-field" data-auto>
+          <option value="">Todas</option>
+          <% categorias.forEach(function (c) { %><option value="<%= c.id %>" <%= String(filtros.categoria_id) === String(c.id) ? 'selected' : '' %>><%= c.nome %><%= c.ativo ? '' : ' (inativa)' %></option><% }); %>
+        </select>
+      </label>
+      <label class="flex flex-col gap-1 text-xs font-medium text-muted">Origem do recurso
+        <select name="origem" class="input-field" data-auto>
+          <option value="">Todas</option>
+          <option value="parceria" <%= filtros.origem === 'parceria' ? 'selected' : '' %>>Toda parceria (exceto próprio)</option>
+          <% Object.keys(regras.ORIGENS).forEach(function (k) { %><option value="<%= k %>" <%= filtros.origem === k ? 'selected' : '' %>><%= regras.ORIGENS[k] %></option><% }); %>
+        </select>
+      </label>
+      <label class="flex flex-col gap-1 text-xs font-medium text-muted">Situação
+        <select name="situacao" class="input-field" data-auto>
+          <option value="ativos" <%= filtros.situacao === 'ativos' ? 'selected' : '' %>>Ativos (sem baixados)</option>
+          <option value="todas" <%= filtros.situacao === 'todas' ? 'selected' : '' %>>Todas, inclusive baixados</option>
+          <% Object.keys(regras.SITUACOES).forEach(function (k) { %><option value="<%= k %>" <%= filtros.situacao === k ? 'selected' : '' %>><%= regras.SITUACOES[k] %></option><% }); %>
+        </select>
+      </label>
+    </div>
+
+    <details class="mt-3" <%= maisFiltros ? 'open' : '' %>>
+      <summary class="cursor-pointer select-none text-sm font-medium text-primary-600 dark:text-primary-300">Mais filtros</summary>
+      <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <label class="flex flex-col gap-1 text-xs font-medium text-muted">Setor / sala
+          <select name="setor_id" class="input-field" data-auto <%= filtros.unidade_id ? '' : 'disabled' %> title="<%= filtros.unidade_id ? '' : 'Escolha a unidade primeiro' %>">
+            <option value=""><%= filtros.unidade_id ? 'Todos' : 'Escolha a unidade' %></option>
+            <% setores.forEach(function (s) { %><option value="<%= s.id %>" <%= String(filtros.setor_id) === String(s.id) ? 'selected' : '' %>><%= s.nome %></option><% }); %>
+          </select>
+        </label>
+        <label class="flex flex-col gap-1 text-xs font-medium text-muted">Responsável
+          <select name="responsavel_id" class="input-field" data-auto <%= filtros.unidade_id ? '' : 'disabled' %>>
+            <option value=""><%= filtros.unidade_id ? 'Todos' : 'Escolha a unidade' %></option>
+            <% responsaveis.forEach(function (r) { %><option value="<%= r.id %>" <%= String(filtros.responsavel_id) === String(r.id) ? 'selected' : '' %>><%= r.nome %></option><% }); %>
+          </select>
+        </label>
+        <label class="flex flex-col gap-1 text-xs font-medium text-muted">Instrumento
+          <input type="text" name="instrumento" value="<%= filtros.instrumento %>" class="input-field" placeholder="Nº do termo, contrato ou emenda">
+        </label>
+        <label class="flex flex-col gap-1 text-xs font-medium text-muted">Pendência
+          <select name="etiqueta" class="input-field" data-auto>
+            <option value="">—</option>
+            <option value="pendente" <%= filtros.etiqueta === 'pendente' ? 'selected' : '' %>>Etiqueta não impressa</option>
+          </select>
+        </label>
+        <label class="flex flex-col gap-1 text-xs font-medium text-muted">Ordenar por
+          <select name="ordem" class="input-field" data-auto>
+            <option value="plaqueta" <%= filtros.ordem === 'plaqueta' ? 'selected' : '' %>>Plaqueta</option>
+            <option value="descricao" <%= filtros.ordem === 'descricao' ? 'selected' : '' %>>Descrição</option>
+            <option value="unidade" <%= filtros.ordem === 'unidade' ? 'selected' : '' %>>Unidade e setor</option>
+            <option value="recentes" <%= filtros.ordem === 'recentes' ? 'selected' : '' %>>Cadastrados por último</option>
+          </select>
+        </label>
+      </div>
+      <% if (filtros.pendencia === 'sem_nf') { %><input type="hidden" name="pendencia" value="sem_nf"><p class="mt-2 text-xs text-muted">Mostrando só compras sem nota fiscal anexada.</p><% } %>
+      <% if (filtros.garantia === '30') { %><input type="hidden" name="garantia" value="30"><p class="mt-2 text-xs text-muted">Mostrando só garantias que vencem nos próximos 30 dias.</p><% } %>
+    </details>
+
+    <div class="mt-3 flex items-center gap-2">
+      <button type="submit" class="btn-secondary">
+        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+        Filtrar
+      </button>
+      <% if (filtrando) { %><a href="/patrimonio/bens" class="px-3 py-2 text-sm text-muted hover:text-ink">Limpar filtros</a><% } %>
+    </div>
+  </form>
+
+  <!-- Ações em lote -->
+  <form method="POST" action="/patrimonio/etiquetas" target="_blank" id="formLote">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <input type="hidden" name="voltar" value="<%= typeof paginaAtual !== 'undefined' ? paginaAtual : '/patrimonio/bens' %>">
+    <% if (podeEtiquetaAlgum && bens.length) { %>
+      <div class="mb-2 flex flex-wrap items-center gap-3 text-sm" id="barraLote">
+        <span class="text-muted" id="qtdSelecionados" aria-live="polite">Nenhum bem selecionado</span>
+        <button type="submit" class="btn-secondary" id="btnEtiquetas" disabled>
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+          Imprimir etiquetas
+        </button>
+        <span class="text-xs text-muted">PDF 50 × 25 mm, uma etiqueta por página</span>
+      </div>
+    <% } %>
+
+    <div class="panel overflow-x-auto">
+      <% if (!bens.length) { %>
+        <div class="flex flex-col items-center justify-center py-16 text-muted">
+          <svg class="mb-3 h-12 w-12 opacity-40" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+          <p class="font-medium"><%= filtrando ? 'Nenhum bem com esses filtros' : 'Nenhum bem cadastrado' %></p>
+          <% if (filtrando) { %><a href="/patrimonio/bens" class="panel-link mt-3">Limpar filtros</a>
+          <% } else if (ctxPat.podeCadastrar) { %><a href="/patrimonio/bens/novo" class="panel-link mt-3">Cadastrar o primeiro bem</a><% } %>
+        </div>
+      <% } else { %>
+      <table class="w-full text-sm">
+        <thead class="border-b border-line bg-raised text-xs font-medium text-muted">
+          <tr>
+            <% if (podeEtiquetaAlgum) { %><th class="w-10 px-3 py-3 text-left"><input type="checkbox" id="selTodos" class="h-4 w-4 rounded border-gray-300" aria-label="Selecionar todos desta página"></th><% } %>
+            <th class="px-3 py-3 text-left">Plaqueta</th>
+            <th class="px-3 py-3 text-left">Descrição</th>
+            <th class="hidden px-3 py-3 text-left md:table-cell">Unidade / setor</th>
+            <th class="hidden px-3 py-3 text-left xl:table-cell">Responsável</th>
+            <th class="hidden px-3 py-3 text-left lg:table-cell">Origem</th>
+            <th class="px-3 py-3 text-left">Situação</th>
+            <th class="hidden px-3 py-3 text-right sm:table-cell">Valor líquido</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-line">
+          <% bens.forEach(function (b) { var url = '/patrimonio/bens/' + encodeURIComponent(b.plaqueta); %>
+            <tr class="row-link">
+              <% if (podeEtiquetaAlgum) { %>
+                <td class="px-3 py-3"><% if (b.podeEtiqueta && !regras.SITUACOES_INATIVAS.includes(b.situacao)) { %><input type="checkbox" name="ids" value="<%= b.id %>" class="sel-bem h-4 w-4 rounded border-gray-300" aria-label="Selecionar <%= b.plaqueta %>"><% } %></td>
+              <% } %>
+              <td class="whitespace-nowrap px-3 py-3"><a href="<%= url %>" class="font-mono text-[13px] font-semibold text-primary-700 hover:underline dark:text-primary-300"><%= b.plaqueta %></a>
+                <% if (b.plaqueta_anterior) { %><span class="block text-xs text-muted" title="Plaqueta anterior">ant. <%= b.plaqueta_anterior %></span><% } %>
+              </td>
+              <td class="px-3 py-3">
+                <a href="<%= url %>" class="font-medium text-ink hover:underline"><%= b.descricao %></a>
+                <span class="block text-xs text-muted"><%= b.categoria_nome %><span class="md:hidden"> · <%= b.unidade_nome %> › <%= b.setor_nome %></span></span>
+              </td>
+              <td class="hidden px-3 py-3 md:table-cell"><span class="text-ink"><%= b.unidade_nome %></span><span class="block text-xs text-muted"><%= b.setor_nome %></span></td>
+              <td class="hidden px-3 py-3 text-muted xl:table-cell"><%= b.responsavel_nome %></td>
+              <td class="hidden px-3 py-3 lg:table-cell">
+                <span class="<%= b.origem_recurso !== 'proprio' ? 'text-violet-700 dark:text-violet-300' : 'text-muted' %>"><%= regras.ORIGENS[b.origem_recurso] %></span>
+                <% if (b.instrumento) { %><span class="block max-w-[14rem] truncate text-xs text-muted" title="<%= b.instrumento %>"><%= b.instrumento %></span><% } %>
+              </td>
+              <td class="px-3 py-3">
+                <span class="pill <%= regras.PILL_SITUACAO[b.situacao] %>"><%= regras.SITUACOES[b.situacao] %></span>
+                <% if (!b.etiqueta_impressa_em && !regras.SITUACOES_INATIVAS.includes(b.situacao)) { %><span class="pill pill-warn mt-1" title="Etiqueta ainda não impressa">sem etiqueta</span><% } %>
+              </td>
+              <td class="hidden whitespace-nowrap px-3 py-3 text-right tabular-nums sm:table-cell"><%= fmt.moeda(b.dep.liquido) %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+      <% } %>
+    </div>
+  </form>
+
+  <%- include('../partials/paginacao', { meta: meta }) %>
+</div>
+
+<script>
+  (function () {
+    var filtros = document.getElementById('formFiltros');
+    filtros.querySelectorAll('select[data-auto]').forEach(function (s) {
+      s.addEventListener('change', function () {
+        // Trocar a unidade zera setor e responsável (são da unidade anterior)
+        if (s.name === 'unidade_id') {
+          ['setor_id', 'responsavel_id'].forEach(function (n) { var el = filtros.elements[n]; if (el) el.value = ''; });
+        }
+        filtros.submit();
+      });
+    });
+
+    var todos = document.getElementById('selTodos');
+    var itens = Array.prototype.slice.call(document.querySelectorAll('.sel-bem'));
+    var btn = document.getElementById('btnEtiquetas');
+    var qtd = document.getElementById('qtdSelecionados');
+    function atualizar() {
+      var n = itens.filter(function (c) { return c.checked; }).length;
+      if (btn) btn.disabled = n === 0;
+      if (qtd) qtd.textContent = n === 0 ? 'Nenhum bem selecionado' : (n === 1 ? '1 bem selecionado' : n + ' bens selecionados');
+      if (todos) { todos.checked = n > 0 && n === itens.length; todos.indeterminate = n > 0 && n < itens.length; }
+    }
+    if (todos) todos.addEventListener('change', function () { itens.forEach(function (c) { c.checked = todos.checked; }); atualizar(); });
+    itens.forEach(function (c) { c.addEventListener('change', atualizar); });
+    // Depois de gerar o PDF (nova aba), recarrega para mostrar as etiquetas como impressas
+    var lote = document.getElementById('formLote');
+    if (lote) lote.addEventListener('submit', function () { setTimeout(function () { location.reload(); }, 1500); });
+    atualizar();
+  })();
+</script>
+<%- include('../partials/footer') %>

@@ -74,7 +74,7 @@ async function acessaAlguma(user, unidadeIds) {
  * Descobre o dono do arquivo e decide se o usuário pode baixá-lo.
  * Retorna true (pode), false (não pode / não encontrado).
  */
-async function autorizar(partes, user) {
+async function autorizar(partes, user, req = null) {
   const categoria = partes[0].toLowerCase();
   const arquivo = partes[partes.length - 1];
 
@@ -157,6 +157,22 @@ async function autorizar(partes, user) {
     return r.rows.length > 0;
   }
 
+  if (categoria === 'patrimonio' && partes.length === 3) {
+    // Foto, nota fiscal ou documento de bem: quem pode ver a ficha do bem
+    // (Patrimônio/Contabilidade/Diretoria, gestor da unidade ou responsável)
+    const r = await query(
+      `SELECT b.unidade_id, b.responsavel_id
+         FROM patrimonio_arquivos a
+         JOIN patrimonio_bens b ON b.id = a.bem_id
+        WHERE a.caminho = $1 AND a.ativo = true`,
+      [`uploads/patrimonio/${partes[1]}/${arquivo}`]
+    );
+    if (r.rows.length === 0 || !req) return false;
+    const ctx = await require('../services/patrimonio/acesso').contexto(req);
+    const { podeVerBem } = require('../services/patrimonio/regras');
+    return r.rows.some(b => podeVerBem(ctx, b));
+  }
+
   // Qualquer outra coisa (documentos gerados, diretórios desconhecidos) não é
   // servida por aqui — tem rota própria com checagem.
   return false;
@@ -178,7 +194,7 @@ async function servirUploads(req, res, next) {
 
   let permitido = false;
   try {
-    permitido = await autorizar(partes, req.user);
+    permitido = await autorizar(partes, req.user, req);
   } catch (err) {
     return next(err);
   }

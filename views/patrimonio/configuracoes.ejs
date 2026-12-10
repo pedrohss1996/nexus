@@ -1,0 +1,191 @@
+<%- include('../partials/header', { title: title, user: user }) %>
+<%
+  var pc = ctxPat.podeCadastrar;
+  var csrf = '<input type="hidden" name="_csrf" value="' + csrfToken + '">';
+%>
+<div class="dash">
+  <%- include('_topo') %>
+
+  <div class="mb-5">
+    <h1 class="text-2xl font-semibold tracking-tight text-ink">Configurações do patrimônio</h1>
+    <p class="mt-0.5 text-sm text-muted"><%= pc ? 'Plaqueta, etiqueta, categorias, setores e papéis.' : 'Você pode ajustar a vida útil, o valor residual e a conta contábil padrão das categorias.' %></p>
+  </div>
+
+  <div class="flex flex-col gap-6">
+    <% if (pc) { %>
+    <section class="panel" id="geral" aria-labelledby="t-geral">
+      <div class="panel-head"><h2 id="t-geral" class="panel-title">Plaqueta e etiqueta</h2></div>
+      <form method="POST" action="/patrimonio/configuracoes/geral" class="grid grid-cols-1 gap-4 px-5 pb-5 sm:grid-cols-3">
+        <%- csrf %>
+        <div>
+          <label for="prefixo" class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">Prefixo da plaqueta</label>
+          <input id="prefixo" name="prefixo" value="<%= prefixo %>" required maxlength="6" pattern="[A-Za-z][A-Za-z0-9]{1,5}" class="input-field font-mono uppercase">
+          <p class="mt-1 text-xs text-muted">Próxima plaqueta: <span class="font-mono font-semibold text-ink"><%= proximaPlaqueta %></span>. Mudar o prefixo vale só para os próximos cadastros; a sequência é única e nunca reaproveita números.</p>
+        </div>
+        <div>
+          <label for="etiqueta_titulo" class="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">Título da etiqueta</label>
+          <input id="etiqueta_titulo" name="etiqueta_titulo" value="<%= tituloEtiqueta %>" required maxlength="40" class="input-field">
+          <p class="mt-1 text-xs text-muted">Primeira linha da etiqueta de 50 × 25 mm.</p>
+        </div>
+        <div class="flex items-end"><button type="submit" class="btn-primary">Salvar</button></div>
+      </form>
+    </section>
+    <% } %>
+
+    <section class="panel" id="categorias" aria-labelledby="t-cat">
+      <div class="panel-head">
+        <div>
+          <h2 id="t-cat" class="panel-title">Categorias</h2>
+          <p class="text-xs text-muted">Padrões usados no cadastro (cada bem pode ter os seus). Parâmetros a validar pela Contabilidade (ITG 2002 e NBC TG 27).</p>
+        </div>
+      </div>
+      <div class="hidden grid-cols-12 gap-3 border-y border-line bg-raised px-5 py-2 text-xs font-medium text-muted md:grid">
+        <span class="col-span-4">Nome</span><span class="col-span-2">Vida útil (meses)</span><span class="col-span-2">Residual (%)</span><span class="col-span-2">Conta contábil (código)</span><span class="col-span-2"></span>
+      </div>
+      <div class="divide-y divide-line">
+        <% categorias.forEach(function (c) { %>
+          <div class="grid grid-cols-2 items-center gap-3 px-5 py-3 md:grid-cols-12 <%= c.ativo ? '' : 'opacity-60' %>">
+            <form method="POST" action="/patrimonio/configuracoes/categorias/<%= c.id %>" id="cat-<%= c.id %>" class="contents">
+              <%- csrf %>
+              <div class="col-span-2 md:col-span-4">
+                <% if (pc) { %>
+                  <input name="nome" value="<%= c.nome %>" required maxlength="120" class="input-field" aria-label="Nome da categoria">
+                <% } else { %>
+                  <span class="font-medium text-ink"><%= c.nome %></span>
+                <% } %>
+                <span class="mt-1 block text-xs text-muted"><%= c.total_bens %> bem(ns)<%= c.ativo ? '' : ' · inativa' %></span>
+              </div>
+              <label class="md:col-span-2"><span class="text-xs text-muted md:sr-only">Vida útil (meses)</span>
+                <input name="vida_util_meses" type="number" min="1" max="1200" required value="<%= c.vida_util_meses %>" class="input-field tabular-nums"></label>
+              <label class="md:col-span-2"><span class="text-xs text-muted md:sr-only">Residual (%)</span>
+                <input name="valor_residual_pct" inputmode="decimal" required value="<%= Number(c.valor_residual_pct).toLocaleString('pt-BR') %>" class="input-field tabular-nums"></label>
+              <label class="md:col-span-2"><span class="text-xs text-muted md:sr-only">Conta contábil (código)</span>
+                <input name="conta_contabil_codigo" maxlength="50" value="<%= c.conta_contabil_codigo || '' %>" class="input-field font-mono" placeholder="Ex.: 1.2.3.01"></label>
+            </form>
+            <div class="col-span-2 flex items-center gap-2 md:justify-end">
+              <button type="submit" form="cat-<%= c.id %>" class="btn-secondary">Salvar</button>
+              <% if (pc) { %>
+                <form method="POST" action="/patrimonio/configuracoes/categorias/<%= c.id %>/alternar">
+                  <%- csrf %>
+                  <button type="submit" class="px-2 text-sm text-muted hover:text-ink"><%= c.ativo ? 'Desativar' : 'Reativar' %></button>
+                </form>
+              <% } %>
+            </div>
+          </div>
+        <% }); %>
+      </div>
+      <% if (pc) { %>
+        <form method="POST" action="/patrimonio/configuracoes/categorias" class="grid grid-cols-2 items-end gap-3 border-t border-line bg-raised/50 px-5 py-4 md:grid-cols-12">
+          <%- csrf %>
+          <label class="col-span-2 md:col-span-4"><span class="mb-1 block text-xs font-medium text-muted">Nova categoria</span><input name="nome" required maxlength="120" class="input-field" placeholder="Ex.: Instrumental cirúrgico"></label>
+          <label class="md:col-span-2"><span class="mb-1 block text-xs font-medium text-muted md:sr-only">Vida útil (meses)</span><input name="vida_util_meses" type="number" min="1" max="1200" required value="120" class="input-field"></label>
+          <label class="md:col-span-2"><span class="mb-1 block text-xs font-medium text-muted md:sr-only">Residual (%)</span><input name="valor_residual_pct" inputmode="decimal" required value="10" class="input-field"></label>
+          <label class="md:col-span-2"><span class="mb-1 block text-xs font-medium text-muted md:sr-only">Conta contábil</span><input name="conta_contabil_codigo" maxlength="50" class="input-field font-mono" placeholder="Código"></label>
+          <div class="col-span-2 md:text-right"><button type="submit" class="btn-primary">Adicionar</button></div>
+        </form>
+      <% } %>
+    </section>
+
+    <% if (pc) { %>
+    <section class="panel" id="setores" aria-labelledby="t-set">
+      <div class="panel-head flex-wrap">
+        <div>
+          <h2 id="t-set" class="panel-title">Setores / salas por unidade</h2>
+          <p class="text-xs text-muted">Também dá para criar um setor direto no cadastro do bem ou pela importação.</p>
+        </div>
+        <form method="GET" action="/patrimonio/configuracoes#setores" class="flex items-center gap-2">
+          <label for="unSetores" class="text-sm text-muted">Unidade</label>
+          <select id="unSetores" name="unidade_id" class="input-field w-56" data-auto>
+            <% unidades.forEach(function (u) { %><option value="<%= u.id %>" <%= unidadeId === u.id ? 'selected' : '' %>><%= u.nome %></option><% }); %>
+          </select>
+          <noscript><button class="btn-secondary">Ver</button></noscript>
+        </form>
+      </div>
+      <% if (!setores.length) { %><p class="panel-empty">Nenhum setor cadastrado nesta unidade.</p><% } %>
+      <ul class="divide-y divide-line">
+        <% setores.forEach(function (s) { %>
+          <li class="flex flex-wrap items-center gap-3 px-5 py-2.5 <%= s.ativo ? '' : 'opacity-60' %>">
+            <form method="POST" action="/patrimonio/configuracoes/setores/<%= s.id %>" class="flex min-w-0 flex-1 items-center gap-2">
+              <%- csrf %>
+              <input type="hidden" name="unidade_id" value="<%= unidadeId %>">
+              <input name="nome" value="<%= s.nome %>" required maxlength="120" class="input-field max-w-sm" aria-label="Nome do setor">
+              <button type="submit" class="btn-secondary">Renomear</button>
+            </form>
+            <span class="text-xs text-muted"><%= s.total_bens %> bem(ns)<%= s.ativo ? '' : ' · inativo' %></span>
+            <form method="POST" action="/patrimonio/configuracoes/setores/<%= s.id %>/alternar">
+              <%- csrf %>
+              <input type="hidden" name="unidade_id" value="<%= unidadeId %>">
+              <button type="submit" class="px-2 text-sm text-muted hover:text-ink"><%= s.ativo ? 'Desativar' : 'Reativar' %></button>
+            </form>
+          </li>
+        <% }); %>
+      </ul>
+      <form method="POST" action="/patrimonio/configuracoes/setores" class="flex flex-wrap items-end gap-2 border-t border-line bg-raised/50 px-5 py-4">
+        <%- csrf %>
+        <input type="hidden" name="unidade_id" value="<%= unidadeId %>">
+        <label class="min-w-[14rem] flex-1"><span class="mb-1 block text-xs font-medium text-muted">Novo setor nesta unidade</span><input name="nome" required maxlength="120" class="input-field max-w-sm" placeholder="Ex.: UTI adulto"></label>
+        <button type="submit" class="btn-primary">Adicionar</button>
+      </form>
+    </section>
+    <% } %>
+
+    <section class="panel" id="papeis" aria-labelledby="t-pap">
+      <div class="panel-head">
+        <div>
+          <h2 id="t-pap" class="panel-title">Quem faz o quê</h2>
+          <p class="text-xs text-muted">Os papéis são dados por grupo (cadastro de Grupos). Gestor de unidade é quem tem perfil gestor ou é líder de um grupo da unidade; o responsável vê os bens sob sua guarda.</p>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 gap-4 px-5 pb-5 md:grid-cols-3">
+        <% Object.keys(regras.PAPEIS).forEach(function (p) { var lista = papeis.filter(function (x) { return x.papel === p; }); %>
+          <div class="rounded-md border border-line p-4">
+            <p class="font-semibold text-ink"><%= regras.PAPEIS[p] %></p>
+            <p class="mb-2 text-xs text-muted">
+              <%= p === 'patrimonio' ? 'Cadastra, edita, importa, imprime etiquetas e configura o módulo. Vê todas as unidades.' : (p === 'contabilidade' ? 'Vê todas as unidades; edita só dados contábeis e os padrões das categorias.' : 'Vê todas as unidades. Aprovará as baixas (fase 2).') %>
+            </p>
+            <% if (!lista.length) { %><p class="text-sm text-muted">Nenhum grupo.</p><% } %>
+            <ul class="flex flex-col gap-1.5 text-sm">
+              <% lista.forEach(function (x) { %>
+                <li class="flex items-center justify-between gap-2">
+                  <span><span class="text-ink"><%= x.grupo_nome %></span> <span class="text-xs text-muted">· <%= x.unidade_nome %> · <%= x.membros %> membro(s)</span></span>
+                  <% if (ctxPat.podeGerenciarPapeis) { %>
+                    <form method="POST" action="/patrimonio/configuracoes/papeis/<%= x.id %>/excluir" data-confirmar="Tirar o grupo <%= x.grupo_nome %> deste papel?">
+                      <%- csrf %>
+                      <button type="submit" class="text-xs text-muted hover:text-red-600" aria-label="Remover <%= x.grupo_nome %>">Remover</button>
+                    </form>
+                  <% } %>
+                </li>
+              <% }); %>
+            </ul>
+          </div>
+        <% }); %>
+      </div>
+      <% if (ctxPat.podeGerenciarPapeis) { %>
+        <form method="POST" action="/patrimonio/configuracoes/papeis" class="flex flex-wrap items-end gap-2 border-t border-line bg-raised/50 px-5 py-4">
+          <%- csrf %>
+          <label><span class="mb-1 block text-xs font-medium text-muted">Papel</span>
+            <select name="papel" required class="input-field w-60">
+              <% Object.keys(regras.PAPEIS).forEach(function (p) { %><option value="<%= p %>"><%= regras.PAPEIS[p] %></option><% }); %>
+            </select></label>
+          <label class="min-w-[16rem] flex-1"><span class="mb-1 block text-xs font-medium text-muted">Grupo</span>
+            <select name="grupo_id" required class="input-field">
+              <option value="">Selecione…</option>
+              <% var un = null; grupos.forEach(function (g) { if (g.unidade_nome !== un) { if (un !== null) { %></optgroup><% } un = g.unidade_nome; %><optgroup label="<%= g.unidade_nome %>"><% } %>
+                <option value="<%= g.id %>"><%= g.nome %></option>
+              <% }); if (un !== null) { %></optgroup><% } %>
+            </select></label>
+          <button type="submit" class="btn-primary">Vincular</button>
+        </form>
+      <% } else { %>
+        <p class="border-t border-line px-5 py-3 text-xs text-muted">Só o administrador do sistema altera os papéis.</p>
+      <% } %>
+    </section>
+  </div>
+</div>
+
+<script>
+  document.querySelectorAll('select[data-auto]').forEach(function (s) {
+    s.addEventListener('change', function () { s.form.submit(); });
+  });
+</script>
+<%- include('../partials/footer') %>
