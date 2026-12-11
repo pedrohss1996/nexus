@@ -133,7 +133,7 @@
           </thead>
           <tbody class="divide-y divide-line">
             <% dados.porUnidade.forEach(function (u) { %>
-              <tr class="row-link">
+              <tr data-href="/patrimonio/bens?unidade_id=<%= u.id %>">
                 <td class="px-5 py-2.5"><a href="/patrimonio/bens?unidade_id=<%= u.id %>" class="font-medium text-ink hover:underline"><%= u.nome %></a></td>
                 <td class="px-5 py-2.5 text-right tabular-nums"><%= u.total.toLocaleString('pt-BR') %></td>
                 <td class="px-5 py-2.5 text-right tabular-nums"><%= fmt.moeda(u.liquido) %></td>

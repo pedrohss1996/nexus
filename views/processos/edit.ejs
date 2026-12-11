@@ -15,7 +15,7 @@
 <div class="dash">
   <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
     <div class="min-w-0">
-      <a href="/processos/<%= p.id %>" class="text-sm text-primary-600 dark:text-primary-300 hover:underline">← Voltar ao processo</a>
+      <a href="/processos/<%= p.id %>" class="btn-voltar"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12.5 15l-5-5 5-5"/></svg>Voltar ao processo</a>
       <h1 class="text-2xl font-semibold tracking-tight text-ink mt-1">Editar processo</h1>
       <p class="mt-1 text-sm text-muted font-mono"><%= p.numero_processo || '—' %></p>
     </div>

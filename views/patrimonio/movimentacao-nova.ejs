@@ -15,7 +15,7 @@
 <div class="dash">
   <%- include('_topo') %>
 
-  <a href="<%= bens.length === 1 ? '/patrimonio/bens/' + encodeURIComponent(bens[0].plaqueta) : '/patrimonio/bens' %>" class="text-sm text-muted hover:text-ink">← <%= bens.length === 1 ? bens[0].plaqueta : 'Bens patrimoniais' %></a>
+  <a href="<%= bens.length === 1 ? '/patrimonio/bens/' + encodeURIComponent(bens[0].plaqueta) : '/patrimonio/bens' %>" class="btn-voltar"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12.5 15l-5-5 5-5"/></svg><%= bens.length === 1 ? bens[0].plaqueta : 'Bens patrimoniais' %></a>
   <h1 class="mt-2 text-2xl font-semibold tracking-tight text-ink">Nova movimentação</h1>
 
   <nav class="mt-4 flex flex-wrap gap-2" aria-label="Tipo de movimentação">

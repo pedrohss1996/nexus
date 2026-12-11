@@ -60,7 +60,7 @@
       </thead>
       <tbody class="divide-y divide-line">
         <% inventarios.forEach(function (i) { var pct = i.total_itens ? Math.round(i.conferidos * 100 / i.total_itens) : 0; %>
-          <tr class="row-link">
+          <tr data-href="/patrimonio/inventarios/<%= i.id %>">
             <td class="whitespace-nowrap px-3 py-3"><a href="/patrimonio/inventarios/<%= i.id %>" class="font-mono text-[13px] font-semibold text-primary-700 hover:underline dark:text-primary-300"><%= i.numero %></a></td>
             <td class="px-3 py-3 text-ink"><%= i.unidade_nome %></td>
             <td class="hidden px-3 py-3 text-muted sm:table-cell"><%= fmt.data(i.data_referencia_iso) %></td>

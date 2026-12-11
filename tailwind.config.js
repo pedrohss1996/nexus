@@ -1,4 +1,11 @@
 /** @type {import('tailwindcss').Config} */
+// Paleta da marca, reaproveitada para unificar os azuis antigos
+function brand() {
+  return {
+    50: '#eef3fc', 100: '#dce6f9', 200: '#b8cdf3', 300: '#8fa9e9', 400: '#6f8fe0',
+    500: '#2860AB', 600: '#215099', 700: '#1c4087', 800: '#173075', 900: '#122063', 950: '#0c1640',
+  };
+}
 module.exports = {
   darkMode: 'class', // Habilita dark mode com classe 'dark'
   content: [
@@ -8,13 +15,23 @@ module.exports = {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ['"Inter Variable"', 'Inter', 'system-ui', '-apple-system', '"Segoe UI"', 'Roboto', 'sans-serif'],
+      },
       colors: {
+        // Um só azul no sistema: cyan/blue/indigo/sky das telas antigas viram a
+        // cor da marca (sobrescritos abaixo). Verde, âmbar e vermelho ficam para
+        // estados (ok, atenção, erro).
+        cyan: brand(),
+        blue: brand(),
+        indigo: brand(),
+        sky: brand(),
         primary: {
           50: '#eef3fc',
           100: '#dce6f9',
           200: '#b8cdf3',
           300: '#8fa9e9',
-          400: '#5c7ed9',
+          400: '#6f8fe0', // clareado: 4,5:1 sobre o cartão escuro
           500: '#2860AB',
           600: '#215099',
           700: '#1c4087',

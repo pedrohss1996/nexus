@@ -1,7 +1,7 @@
 <%- include('../partials/header', { title: title, user: user }) %>
 <% var url = '/patrimonio/inventarios/' + inv.id; %>
 <div class="dash mx-auto max-w-xl">
-  <a href="<%= url %>" class="text-sm text-muted hover:text-ink">← <%= inv.numero %> · <%= inv.unidade_nome %></a>
+  <a href="<%= url %>" class="btn-voltar"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12.5 15l-5-5 5-5"/></svg><%= inv.numero %> · <%= inv.unidade_nome %></a>
   <div class="mt-2 flex items-end justify-between gap-3">
     <h1 class="text-xl font-semibold tracking-tight text-ink">Conferir bens</h1>
     <p class="text-sm text-muted" aria-live="polite"><span id="contConferidos" class="font-semibold tabular-nums text-ink"><%= inv.conferidos %></span> de <span id="contTotal" class="tabular-nums"><%= inv.total_itens %></span></p>

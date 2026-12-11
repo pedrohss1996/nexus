@@ -9,13 +9,34 @@
    Escuro: cinzas neutros de verdade (sem azul-marinho), elevação por
    luminosidade.
    ========================================================================== */
+/* Inter (OFL, servida localmente em /fonts/inter): leitura melhor em números
+   e telas densas, e a mesma aparência em Windows, Mac e celular. */
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('/fonts/inter/inter-latin-ext-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('/fonts/inter/inter-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
 @layer base {
   :root {
-    --ground: 249 250 251;   /* gray-50 */
+    /* Fundo um tom mais frio e escuro que o cartão: os painéis se destacam
+       da página sem precisar de sombra */
+    --ground: 243 245 248;
     --surface: 255 255 255;
-    --raised: 249 250 251;
-    --active: 243 244 246;   /* gray-100 */
-    --line: 229 231 235;     /* gray-200 */
+    --raised: 247 249 251;
+    --active: 237 240 244;
+    --line: 223 227 233;
     --ink: 17 24 39;         /* gray-900 */
     --muted: 75 85 99;       /* gray-600 */
     --negative: 220 38 38;
@@ -39,8 +60,16 @@
   body {
     background: rgb(var(--ground));
     color: rgb(var(--ink));
+    /* cv11: "a" de um andar; ss01: dígitos abertos (6, 9) mais legíveis */
     font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
+
+  /* Títulos: Inter pede tracking negativo em tamanhos grandes */
+  h1, h2, h3 { letter-spacing: -0.011em; text-wrap: balance; }
+  h1 { letter-spacing: -0.019em; }
 
   /* Números alinham coluna a coluna em tabelas e indicadores */
   td, th, .num, input[type="number"] { font-variant-numeric: tabular-nums; }
@@ -110,6 +139,27 @@
   .panel-empty { @apply mx-5 mb-5 mt-1 rounded-md border border-dashed border-line px-4 py-3 text-sm text-muted; }
 
   .row-link { @apply transition-colors hover:bg-raised; }
+  /* Linha inteira clicável: <tr data-href="...">; o script do header navega */
+  tr[data-href] { cursor: pointer; }
+  tr[data-href]:hover { background-color: rgb(var(--raised)); }
+  tr[data-href]:hover td:first-child { box-shadow: inset 3px 0 0 #2860AB; }
+  .dark tr[data-href]:hover td:first-child { box-shadow: inset 3px 0 0 #8fa9e9; }
+
+  /* Voltar: botão de verdade, no topo da tela, antes do título */
+  .btn-voltar {
+    @apply mb-3 inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface pl-2 pr-3 text-sm font-medium text-ink shadow-sm transition-colors hover:border-gray-300 hover:bg-active dark:hover:border-slate-500;
+  }
+  .btn-voltar svg { @apply h-4 w-4 text-muted transition-transform; }
+  .btn-voltar:hover svg { @apply -translate-x-0.5 text-ink; }
+
+  /* Abas: trilho cinza com a aba ativa "levantada" em branco */
+  .abas { @apply mb-4 flex max-w-full gap-1 overflow-x-auto rounded-lg bg-active p-1; }
+  .aba {
+    @apply inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-4 text-sm font-medium text-muted transition-colors hover:bg-surface/60 hover:text-ink;
+  }
+  .aba[aria-selected="true"] { @apply bg-surface font-semibold text-primary-700 shadow-sm ring-1 ring-line dark:bg-slate-600 dark:text-white; }
+  .aba-contagem { @apply rounded-full bg-surface px-1.5 py-0.5 text-[11px] font-semibold text-muted ring-1 ring-line; }
+  .aba[aria-selected="true"] .aba-contagem { @apply bg-primary-50 text-primary-700 ring-primary-200 dark:bg-primary-900 dark:text-primary-100 dark:ring-primary-700; }
 
   /* Indicadores: um contêiner dividido por linhas finas, rótulo sobre valor */
   .dash-kpis {

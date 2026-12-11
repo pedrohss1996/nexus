@@ -1,8 +1,11 @@
 <style>
   /* Estilos locais da tela de unidade; cores vêm dos tokens do tema */
-  .tab-btn { transition: color .15s, border-color .15s; border-bottom: 2px solid transparent; }
-  .tab-btn.active { border-bottom-color: #2860AB; color: rgb(var(--ink)); font-weight: 600; }
-  .dark .tab-btn.active { border-bottom-color: #8fa9e9; }
+  /* Abas sublinhadas: a ativa ganha fundo, cor da marca e traço grosso */
+  .tab-btn { transition: color .15s, border-color .15s, background-color .15s; border-bottom: 3px solid transparent; font-weight: 500; border-radius: 6px 6px 0 0; }
+  .tab-btn:hover { background: rgb(var(--active)); }
+  .tab-btn.active { border-bottom-color: #2860AB; color: #1f4c8a; background: rgb(var(--surface)); font-weight: 600; }
+  .dark .tab-btn.active { border-bottom-color: #8fa9e9; color: #dbe4fa; }
+  #tab-nav { border-bottom: 1px solid rgb(var(--line)); }
   .tab-panel { display: none; }
   .tab-panel.active { display: block; }
   .progress-bar-track { background: rgb(var(--active)); border-radius: 9999px; height: 6px; overflow: hidden; }

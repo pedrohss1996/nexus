@@ -82,7 +82,7 @@
       </thead>
       <tbody class="divide-y divide-line">
         <% movs.forEach(function (m) { var url = '/patrimonio/movimentacoes/' + m.id; %>
-          <tr class="row-link">
+          <tr data-href="<%= url %>">
             <td class="whitespace-nowrap px-3 py-3"><a href="<%= url %>" class="font-mono text-[13px] font-semibold text-primary-700 hover:underline dark:text-primary-300"><%= m.numero %></a></td>
             <td class="px-3 py-3"><a href="<%= url %>" class="text-ink hover:underline"><%= regras.TIPOS_MOV[m.tipo] %></a>
               <% if (m.motivo_baixa) { %><span class="block text-xs text-muted"><%= regras.MOTIVOS_BAIXA[m.motivo_baixa] %></span><% } %>

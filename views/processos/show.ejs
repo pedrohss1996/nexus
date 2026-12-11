@@ -39,7 +39,7 @@
 
   <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-6">
     <div class="min-w-0">
-      <a href="/processos" class="text-sm text-primary-600 dark:text-primary-300 hover:underline">← Processos</a>
+      <a href="/processos" class="btn-voltar"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12.5 15l-5-5 5-5"/></svg>Processos</a>
       <h1 class="text-2xl font-semibold tracking-tight text-ink mt-1 break-words"><%= processo.titulo %></h1>
       <p class="text-sm text-muted mt-1 font-mono">
         <%= processo.numero_processo || '—' %>
@@ -48,7 +48,7 @@
     </div>
     <div class="flex flex-wrap items-center gap-2 self-start">
       <span class="px-3 py-1 rounded-full text-sm font-medium <%= corStatus[processo.status] || 'bg-gray-100 dark:bg-slate-600 text-gray-800 dark:text-gray-200' %>">
-        <%= (processo.status || 'pendente').replace('_', ' ') %>
+        <% var _st = (processo.status || 'pendente').replace('_', ' '); %><%= _st.charAt(0).toUpperCase() + _st.slice(1) %>
       </span>
       <% if (typeof podeEditar !== 'undefined' && podeEditar) { %>
         <a href="/processos/<%= processo.id %>/editar" class="btn-secondary">Editar</a>
@@ -71,12 +71,12 @@
     <!-- ── Coluna principal ──────────────────────────────────────────── -->
     <div class="lg:col-span-2 min-w-0">
 
-      <div role="tablist" aria-label="Partes do processo" id="abasProcesso" class="mb-4 flex gap-1 overflow-x-auto border-b border-line">
+      <div role="tablist" aria-label="Partes do processo" id="abasProcesso" class="abas">
         <% abas.forEach(function (a, i) { %>
           <button type="button" role="tab" id="aba-<%= a.id %>" aria-controls="painel-<%= a.id %>" aria-selected="<%= i === 0 ? 'true' : 'false' %>" tabindex="<%= i === 0 ? '0' : '-1' %>" data-aba="<%= a.id %>"
-            class="-mb-px inline-flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 border-transparent px-4 py-2.5 text-sm font-medium text-muted transition-colors hover:text-ink aria-selected:border-primary-600 aria-selected:text-primary-700 dark:aria-selected:border-primary-400 dark:aria-selected:text-primary-200">
+            class="aba">
             <%= a.label %>
-            <% if (a.extra) { %><span class="rounded-full bg-raised px-1.5 py-0.5 text-[11px] font-medium text-muted"><%= a.extra %></span><% } %>
+            <% if (a.extra) { %><span class="aba-contagem"><%= a.extra %></span><% } %>
           </button>
         <% }); %>
       </div>

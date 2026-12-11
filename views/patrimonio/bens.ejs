@@ -158,8 +158,8 @@
         </thead>
         <tbody class="divide-y divide-line">
           <% bens.forEach(function (b) { var url = '/patrimonio/bens/' + encodeURIComponent(b.plaqueta); %>
-            <tr class="row-link">
-                <td class="px-3 py-3"><% if (!regras.SITUACOES_INATIVAS.includes(b.situacao)) { %><input type="checkbox" name="ids" value="<%= b.id %>" class="sel-bem h-4 w-4 rounded border-gray-300" aria-label="Selecionar <%= b.plaqueta %>"><% } %></td>
+            <tr data-href="<%= url %>">
+                <td class="px-3 py-3" data-sem-linha><% if (!regras.SITUACOES_INATIVAS.includes(b.situacao)) { %><input type="checkbox" name="ids" value="<%= b.id %>" class="sel-bem h-4 w-4 rounded border-gray-300" aria-label="Selecionar <%= b.plaqueta %>"><% } %></td>
               <td class="whitespace-nowrap px-3 py-3"><a href="<%= url %>" class="font-mono text-[13px] font-semibold text-primary-700 hover:underline dark:text-primary-300"><%= b.plaqueta %></a>
                 <% if (b.plaqueta_anterior) { %><span class="block text-xs text-muted" title="Plaqueta anterior">ant. <%= b.plaqueta_anterior %></span><% } %>
               </td>

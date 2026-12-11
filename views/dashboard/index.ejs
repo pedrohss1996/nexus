@@ -157,7 +157,7 @@
           </thead>
           <tbody class="divide-y divide-line">
             <% protocolosRecentes.forEach(function (p) { var st = statusProtocolo[p.status] || { label: p.status, cls: 'pill-neutral' }; %>
-              <tr class="row-link">
+              <tr data-href="/protocolo/<%= p.id %>">
                 <td class="px-5 py-2.5 whitespace-nowrap"><a href="/protocolo/<%= p.id %>" class="font-medium text-ink hover:underline num"><%= p.numero_protocolo || '—' %></a></td>
                 <td class="max-w-[16rem] truncate px-3 py-2.5 text-muted"><%= p.assunto || p.tipo_documento %></td>
                 <td class="px-3 py-2.5"><span class="pill <%= st.cls %>"><%= st.label %></span></td>

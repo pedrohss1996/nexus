@@ -74,7 +74,7 @@
                  var pr = prioridadeInfo[protocolo.prioridade] || prioridadeInfo.normal;
                  var assunto = protocolo.assunto || '';
             %>
-              <tr class="hover:bg-gray-50 dark:hover:bg-slate-700/50">
+              <tr data-href="/protocolo/<%= protocolo.id %>">
                 <td class="px-5 py-3 whitespace-nowrap">
                   <a href="/protocolo/<%= protocolo.id %>" class="font-medium text-ink hover:underline"><%= protocolo.numero_protocolo %></a>
                   <p class="text-xs text-muted"><%= protocolo.tipo_documento %></p>
@@ -85,9 +85,8 @@
                 <td class="px-5 py-3"><span class="px-2 py-0.5 text-xs font-medium rounded-full <%= st.cls %>"><%= st.label %></span></td>
                 <td class="px-5 py-3 whitespace-nowrap text-muted"><%= new Date(protocolo.criado_em).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) %></td>
                 <td class="px-5 py-3 whitespace-nowrap text-right">
-                  <a href="/protocolo/<%= protocolo.id %>" class="panel-link">Abrir</a>
                   <% if (['aguardando', 'recebido', 'concluido'].indexOf(protocolo.status) >= 0) { %>
-                    <a href="/tramitacao/protocolo/<%= protocolo.id %>/tramitar" class="panel-link ml-3">Tramitar</a>
+                    <a href="/tramitacao/protocolo/<%= protocolo.id %>/tramitar" class="panel-link">Tramitar</a>
                   <% } %>
                 </td>
               </tr>

@@ -1,7 +1,7 @@
 <%- include('../partials/header') %>
 
 <div class="dash">
-  <a href="/protocolo/<%= protocolo.id %>" class="text-sm text-primary-600 dark:text-primary-300 hover:underline">← Voltar ao protocolo</a>
+  <a href="/protocolo/<%= protocolo.id %>" class="btn-voltar"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12.5 15l-5-5 5-5"/></svg>Voltar ao protocolo</a>
   <div class="mt-1 mb-6">
     <h1 class="text-2xl font-semibold tracking-tight text-ink">Tramitar protocolo</h1>
     <p class="mt-1 text-sm text-muted">Protocolo <%= protocolo.numero_protocolo %> · <%= protocolo.tipo_documento %></p>

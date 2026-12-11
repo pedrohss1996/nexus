@@ -196,7 +196,7 @@
               const fornNome = (c.fornecedor_fantasia || c.fornecedor_razao || c.empresa_contratada || '—');
               const diasRestantes = c.data_termino ? Math.ceil((new Date(c.data_termino) - new Date()) / (1000*60*60*24)) : null;
             %>
-              <tr class="row-link">
+              <tr data-href="/contratos/<%= c.id %>">
                 <td class="px-4 py-3">
                   <a href="/contratos/<%= c.id %>" class="font-mono text-sm font-medium text-primary-600 dark:text-primary-300 hover:underline"><%= c.codigo %></a>
                 </td>
@@ -227,7 +227,6 @@
                   <span class="pill <%= statusColors[c.status] || 'pill-neutral' %>"><%= statusLabels[c.status] || c.status %></span>
                 </td>
                 <td class="px-4 py-3 text-right">
-                  <a href="/contratos/<%= c.id %>" class="panel-link mr-3">Ver</a>
                   <a href="/contratos/<%= c.id %>/editar" class="text-sm font-medium text-muted hover:text-ink hover:underline">Editar</a>
                 </td>
               </tr>

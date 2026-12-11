@@ -329,6 +329,21 @@
         if (f && f.dataset && f.dataset.confirmar && !window.confirm(f.dataset.confirmar)) e.preventDefault();
       }, true);
 
+      // Linha de lista clicável: <tr data-href="/url">. Cliques em links,
+      // botões e campos dentro da linha seguem o comportamento deles; Ctrl/⌘
+      // ou botão do meio abrem em nova aba; texto selecionado não navega.
+      function abrirLinha(e) {
+        var tr = e.target.closest && e.target.closest('tr[data-href]');
+        if (!tr) return;
+        if (e.target.closest('a, button, input, select, textarea, label, summary, details, [data-sem-linha]')) return;
+        if (e.type === 'click' && window.getSelection && String(window.getSelection()).length) return;
+        var url = tr.getAttribute('data-href');
+        if (e.ctrlKey || e.metaKey || e.button === 1) window.open(url, '_blank', 'noopener');
+        else window.location.href = url;
+      }
+      document.addEventListener('click', abrirLinha);
+      document.addEventListener('auxclick', function (e) { if (e.button === 1) abrirLinha(e); });
+
       // Menu ☰ (telas menores)
       var toggle = document.getElementById('navToggle');
       var painel = document.getElementById('navPainel');
