@@ -144,6 +144,8 @@ class ProcessoController {
          COALESCE(cc.nome, cta.nome) as centro_custo_nome,
          u.nome as criado_por_nome,
          uo.nome AS unidade_origem_nome,
+         fe.nome AS etapa_atual_nome,
+         ge.nome AS etapa_atual_grupo,
          (SELECT COUNT(*)::int FROM processo_vinculos v WHERE v.processo_id = p.id) AS total_vinculos,
          COUNT(*) OVER() AS _total
          FROM processos p
@@ -151,6 +153,8 @@ class ProcessoController {
          LEFT JOIN contas_contabeis cta ON p.conta_contabil_id = cta.id
          LEFT JOIN usuarios u ON p.criado_por = u.id
          LEFT JOIN unidades uo ON uo.id = p.unidade_id
+         LEFT JOIN fluxo_etapas fe ON fe.id = p.etapa_atual_id
+         LEFT JOIN grupos ge ON ge.id = fe.proprietario_id
          WHERE p.ativo = true
            AND (p.unidade_id = $1
                 OR EXISTS (SELECT 1 FROM processo_vinculos v WHERE v.processo_id = p.id AND v.unidade_id = $1))` +
@@ -462,9 +466,13 @@ class ProcessoController {
         FluxoEngine.documentosDoProcesso(processo.id),
         query('SELECT id, nome, tipo_documento FROM templates_pdf WHERE ativo = true ORDER BY nome')
       ]);
-      const podeAgir = situacao && situacao.etapa_atual_id
-        ? await FluxoEngine.podeAgir(req.user, situacao)
-        : false;
+      const [podeAgir, etapasPrevistas] = await Promise.all([
+        situacao && situacao.etapa_atual_id ? FluxoEngine.podeAgir(req.user, situacao) : false,
+        FluxoEngine.etapasPrevistas(situacao, historico).catch(err => {
+          console.warn('Percurso previsto indisponível:', err.message);
+          return [];
+        })
+      ]);
 
       const encerrado = concluido(processo);
       res.render('processos/show', {
@@ -477,6 +485,7 @@ class ProcessoController {
         templates: templates.rows,
         fluxo: situacao,
         historicoFluxo: historico,
+        etapasPrevistas,
         podeAgirNaEtapa: podeAgir,
         etapaDecide: situacao ? FluxoEngine.etapaDecide(situacao) : false,
         etapaExigeAssinatura: situacao ? FluxoEngine.etapaExigeAssinatura(situacao) : false,

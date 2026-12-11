@@ -246,6 +246,57 @@ async function historico(processoId) {
   return r.rows;
 }
 
+// Caminho previsto a partir de uma etapa: segue o "caminho feliz" (decisões
+// aprovadas; nas demais, a primeira saída "Sempre" pela ordem, como avancar()).
+// Para numa etapa final, numa saída "Encerrar o processo" ou ao repetir etapa.
+//   etapas      : linhas de fluxo_etapas
+//   edges       : linhas de fluxo_edges (ordenadas por ordem, id)
+//   aPartirDeId : etapa de onde partir (não entra no resultado)
+//   incluirPartida: true para incluir a própria etapa de partida
+function caminhoPrevisto(etapas, edges, aPartirDeId, { incluirPartida = false } = {}) {
+  const porId = new Map(etapas.map(e => [e.id, e]));
+  const inicio = porId.get(aPartirDeId);
+  if (!inicio) return [];
+  const caminho = incluirPartida ? [inicio] : [];
+  const vistas = new Set([inicio.id]);
+  let atual = inicio;
+  while (atual && !atual.eh_fim) {
+    const saidas = edges.filter(x => x.etapa_origem_id === atual.id);
+    const prox = transicoesValidas(saidas, etapaDecide(atual) ? 'aprovado' : null)[0];
+    if (!prox || prox.etapa_destino_id == null || vistas.has(prox.etapa_destino_id)) break;
+    atual = porId.get(prox.etapa_destino_id);
+    if (!atual) break;
+    vistas.add(atual.id);
+    caminho.push(atual);
+  }
+  return caminho;
+}
+
+// Etapas que ainda faltam no processo, para o percurso completo na tela.
+// Fluxo concluído não tem previsão; fluxo ainda sem etapa parte da inicial.
+async function etapasPrevistas(processo, historicoFeito = []) {
+  if (!processo || !processo.fluxo_id || processo.fluxo_concluido_em) return [];
+  const [etapasR, edgesR] = await Promise.all([
+    query(
+      `SELECT e.*, g.nome AS grupo_nome
+         FROM fluxo_etapas e LEFT JOIN grupos g ON g.id = e.proprietario_id
+        WHERE e.fluxo_id = $1`,
+      [processo.fluxo_id]
+    ),
+    query('SELECT * FROM fluxo_edges WHERE fluxo_id = $1 ORDER BY ordem, id', [processo.fluxo_id])
+  ]);
+  const etapas = etapasR.rows.map(e => ({ ...e, tipo_acao: normalizarTipoAcao(e.tipo_acao) }));
+  if (processo.etapa_atual_id) {
+    return caminhoPrevisto(etapas, edgesR.rows, processo.etapa_atual_id);
+  }
+  // Sem etapa atual e sem histórico: o fluxo nem começou
+  if (historicoFeito.length === 0) {
+    const inicial = etapas.find(e => e.eh_inicio);
+    return inicial ? caminhoPrevisto(etapas, edgesR.rows, inicial.id, { incluirPartida: true }) : [];
+  }
+  return [];
+}
+
 // Tarefas abertas endereçadas ao usuário (grupos a que pertence).
 //
 // A unidade ativa entra pelos dois lados: processos da unidade OU tarefas cujo
@@ -743,6 +794,8 @@ module.exports = {
   CONDICOES,
   situacao,
   historico,
+  caminhoPrevisto,
+  etapasPrevistas,
   tarefasDoUsuario,
   documentosDoProcesso,
   podeAgir,

@@ -11,7 +11,7 @@ const assert = require('node:assert');
 
 const {
   transicoesValidas, analisarDesenho, normalizarCondicao, normalizarTipoAcao,
-  rotuloDaCondicao, etapaDecide, etapaExigeAssinatura, CONDICOES
+  rotuloDaCondicao, etapaDecide, etapaExigeAssinatura, CONDICOES, caminhoPrevisto
 } = require('../services/FluxoEngine');
 
 const etapa = (id, nome, extra = {}) => ({
@@ -184,5 +184,44 @@ describe('transição "Encerrar o processo" (destino nulo)', () => {
   test('problemas apontam a etapa', () => {
     const r = analisarDesenho([etapa(1, 'A', { eh_inicio: true, proprietario_id: null })], [edge(1, null)]);
     assert.ok(r.problemas.some(p => p.etapa_id === 1 && /grupo/.test(p.mensagem)));
+  });
+});
+
+describe('caminhoPrevisto (percurso completo)', () => {
+  const nomes = (c) => c.map(e => e.nome);
+  const etapas = [
+    etapa(1, 'Solicitação', { eh_inicio: true }),
+    etapa(2, 'Aprovação', { tipo_acao: 'aprovacao' }),
+    etapa(3, 'Compra'),
+    etapa(4, 'Ajustar pedido'),
+    etapa(5, 'Arquivo', { eh_fim: true })
+  ];
+  const edges = [
+    edge(1, 2), edge(2, 3, 'aprovado'), edge(2, 4, 'reprovado'),
+    edge(4, 2), edge(3, 5)
+  ];
+
+  test('segue o caminho aprovado até a etapa final', () => {
+    assert.deepStrictEqual(nomes(caminhoPrevisto(etapas, edges, 1)), ['Aprovação', 'Compra', 'Arquivo']);
+  });
+  test('incluirPartida põe a etapa inicial', () => {
+    assert.deepStrictEqual(nomes(caminhoPrevisto(etapas, edges, 1, { incluirPartida: true })), ['Solicitação', 'Aprovação', 'Compra', 'Arquivo']);
+  });
+  test('etapa final não tem próximas', () => {
+    assert.deepStrictEqual(caminhoPrevisto(etapas, edges, 5), []);
+  });
+  test('para em "Encerrar o processo"', () => {
+    assert.deepStrictEqual(nomes(caminhoPrevisto(etapas, [edge(1, 2), edge(2, null, 'aprovado'), edge(2, 1, 'reprovado')], 1)), ['Aprovação']);
+  });
+  test('não entra em ciclo', () => {
+    const c = caminhoPrevisto([etapa(1, 'A'), etapa(2, 'B')], [edge(1, 2), edge(2, 1)], 1);
+    assert.deepStrictEqual(nomes(c), ['B']);
+  });
+  test('etapa desconhecida devolve vazio', () => {
+    assert.deepStrictEqual(caminhoPrevisto(etapas, edges, 99), []);
+  });
+  test('sem decisão, segue a primeira saída "Sempre" pela ordem', () => {
+    const c = caminhoPrevisto(etapas, [edge(1, 3, 'sempre', 0), edge(1, 4, 'sempre', 1)], 1);
+    assert.deepStrictEqual(nomes(c), ['Compra']);
   });
 });
