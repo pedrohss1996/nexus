@@ -1,0 +1,96 @@
+<%- include('../partials/header', { title: title, user: user }) %>
+<% var d = dados || {}; %>
+<div class="dash">
+  <%- include('_topo') %>
+
+  <a href="/patrimonio/inventarios" class="text-sm text-muted hover:text-ink">← Inventários</a>
+  <h1 class="mt-2 text-2xl font-semibold tracking-tight text-ink">Abrir inventário</h1>
+  <p class="mt-1 max-w-3xl text-sm text-muted">Ao abrir, o sistema registra a lista de bens da unidade e avisa a comissão. Enquanto o inventário estiver aberto, as transferências da unidade ficam bloqueadas.</p>
+
+  <% if (erro) { %><div class="alerta alerta-erro mt-4" role="alert"><%= erro %></div><% } %>
+
+  <form method="POST" action="/patrimonio/inventarios" id="formInv" class="mt-5 grid max-w-4xl grid-cols-1 gap-4">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <section class="panel grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">
+      <label class="flex flex-col gap-1 text-xs font-medium text-gray-700 dark:text-gray-300">Unidade
+        <select name="unidade_id" id="unidade" class="input-field" required>
+          <option value="">Escolha…</option>
+          <% unidades.forEach(function (u) { %>
+            <option value="<%= u.id %>" <%= String(d.unidade_id) === String(u.id) ? 'selected' : '' %> <%= u.aberto ? 'disabled' : '' %>><%= u.nome %> — <%= u.bens %> bens<%= u.aberto ? ' (inventário ' + u.aberto + ' aberto)' : '' %></option>
+          <% }); %>
+        </select>
+      </label>
+      <label class="flex flex-col gap-1 text-xs font-medium text-gray-700 dark:text-gray-300">Data de referência
+        <input type="date" name="data_referencia" value="<%= d.data_referencia || '' %>" class="input-field" required>
+        <span class="font-normal text-muted">Em geral, 31/12 (inventário anual).</span>
+      </label>
+    </section>
+
+    <section class="panel p-5" aria-labelledby="t-com">
+      <h2 id="t-com" class="text-[15px] font-semibold text-ink">Comissão <span class="text-xs font-normal text-muted">(mínimo 2 pessoas)</span></h2>
+      <p class="mt-1 text-sm text-muted">Quem vai conferir os bens. Só a comissão consegue registrar a conferência.</p>
+      <div id="comissao" class="mt-3 grid max-h-72 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
+        <% if (!pessoas.length) { %><p class="text-sm text-muted" data-vazio>Escolha a unidade.</p><% } %>
+        <% pessoas.forEach(function (p) { %>
+          <label class="flex items-center gap-2 rounded-md border border-line px-3 py-2 text-sm"><input type="checkbox" name="comissao" value="<%= p.id %>" <%= d.comissao.indexOf(String(p.id)) >= 0 ? 'checked' : '' %>> <%= p.nome %><% if (p.cargo) { %><span class="text-xs text-muted"><%= p.cargo %></span><% } %></label>
+        <% }); %>
+      </div>
+      <p class="mt-2 text-xs text-muted" id="qtdComissao" aria-live="polite"></p>
+    </section>
+
+    <section class="panel grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">
+      <label class="flex flex-col gap-1 text-xs font-medium text-gray-700 dark:text-gray-300">Gestor da unidade (assina o relatório)
+        <select name="gestor_id" id="gestor" class="input-field" required>
+          <option value=""><%= pessoas.length ? 'Escolha…' : 'Escolha a unidade' %></option>
+          <% pessoas.forEach(function (p) { %><option value="<%= p.id %>" <%= String(d.gestor_id) === String(p.id) ? 'selected' : '' %>><%= p.nome %></option><% }); %>
+        </select>
+      </label>
+      <label class="flex flex-col gap-1 text-xs font-medium text-gray-700 dark:text-gray-300 sm:col-span-2">Observações
+        <textarea name="observacoes" rows="2" maxlength="2000" class="input-field" placeholder="Ex.: inventário anual; começar pelo almoxarifado"><%= d.observacoes || '' %></textarea>
+      </label>
+    </section>
+
+    <div><button type="submit" class="btn-primary" id="btnAbrir">Abrir inventário</button></div>
+  </form>
+</div>
+
+<script>
+  (function () {
+    var un = document.getElementById('unidade');
+    var box = document.getElementById('comissao');
+    var gestor = document.getElementById('gestor');
+    var qtd = document.getElementById('qtdComissao');
+    function contar() {
+      var n = box.querySelectorAll('input[type=checkbox]:checked').length;
+      qtd.textContent = n ? n + ' selecionada(s)' + (n < 2 ? ' — escolha pelo menos 2' : '') : '';
+    }
+    box.addEventListener('change', contar);
+    un.addEventListener('change', function () {
+      box.innerHTML = '<p class="text-sm text-muted">Carregando…</p>';
+      gestor.innerHTML = '<option value="">Escolha…</option>';
+      if (!un.value) { box.innerHTML = '<p class="text-sm text-muted">Escolha a unidade.</p>'; return; }
+      fetch('/patrimonio/api/pessoas?unidade_id=' + encodeURIComponent(un.value), { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          box.innerHTML = '';
+          (j.pessoas || []).forEach(function (p) {
+            var l = document.createElement('label');
+            l.className = 'flex items-center gap-2 rounded-md border border-line px-3 py-2 text-sm';
+            var c = document.createElement('input'); c.type = 'checkbox'; c.name = 'comissao'; c.value = p.id;
+            l.appendChild(c); l.appendChild(document.createTextNode(' ' + p.nome));
+            if (p.cargo) { var s = document.createElement('span'); s.className = 'text-xs text-muted'; s.textContent = p.cargo; l.appendChild(s); }
+            box.appendChild(l);
+            var o = document.createElement('option'); o.value = p.id; o.textContent = p.nome; gestor.appendChild(o);
+          });
+          if (!(j.pessoas || []).length) box.innerHTML = '<p class="text-sm text-muted">Ninguém com acesso a esta unidade.</p>';
+          contar();
+        });
+    });
+    document.getElementById('formInv').addEventListener('submit', function (e) {
+      if (box.querySelectorAll('input[type=checkbox]:checked').length < 2) { e.preventDefault(); qtd.textContent = 'Escolha pelo menos 2 pessoas para a comissão.'; qtd.focus(); return; }
+      document.getElementById('btnAbrir').disabled = true;
+    });
+    contar();
+  })();
+</script>
+<%- include('../partials/footer') %>

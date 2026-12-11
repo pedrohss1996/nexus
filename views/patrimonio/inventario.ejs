@@ -1,0 +1,201 @@
+<%- include('../partials/header', { title: title, user: user }) %>
+<%
+  var url = '/patrimonio/inventarios/' + inv.id;
+  var PILL = { aberto: 'pill-info', encerrado: 'pill-ok', cancelado: 'pill-neutral' };
+  var ROT = { aberto: 'Aberto', encerrado: 'Encerrado', cancelado: 'Cancelado' };
+  var pct = inv.total_itens ? Math.round(inv.conferidos * 100 / inv.total_itens) : 0;
+  var r = inv.resumo || null;
+  var resultado = function (x) {
+    if (!x.conferido_em) {
+      if (['manutencao', 'cedido'].indexOf(x.situacao_esperada) >= 0) return { t: 'Fora (' + regras.SITUACOES[x.situacao_esperada].toLowerCase() + ')', c: 'pill-neutral' };
+      return inv.status === 'aberto' ? { t: 'Pendente', c: 'pill-warn' } : { t: 'Não localizado', c: 'pill-bad' };
+    }
+    if (x.setor_encontrado_id !== x.setor_esperado_id) return { t: 'Outro setor: ' + x.setor_encontrado_nome, c: 'pill-info' };
+    if (x.estado_encontrado && x.estado_encontrado !== x.estado_esperado) return { t: 'Conferido — ' + regras.ESTADOS[x.estado_encontrado].toLowerCase(), c: 'pill-ok' };
+    return { t: 'Conferido', c: 'pill-ok' };
+  };
+%>
+<div class="dash">
+  <%- include('_topo') %>
+
+  <a href="/patrimonio/inventarios" class="text-sm text-muted hover:text-ink">← Inventários</a>
+  <div class="mt-2 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+    <div>
+      <p class="font-mono text-sm font-bold text-primary-700 dark:text-primary-300"><%= inv.numero %></p>
+      <h1 class="mt-0.5 text-2xl font-semibold tracking-tight text-ink">Inventário — <%= inv.unidade_nome %></h1>
+      <p class="mt-1 text-sm text-muted">Referência <%= fmt.data(inv.data_referencia_iso) %> · aberto em <%= fmt.dataHora(inv.aberto_em) %> por <%= inv.aberto_por_nome %><%= inv.encerrado_em ? ' · encerrado em ' + fmt.dataHora(inv.encerrado_em) : '' %></p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="pill <%= PILL[inv.status] %> text-sm"><%= ROT[inv.status] %></span>
+      <a href="/patrimonio/relatorios/inventario?inventario_id=<%= inv.id %>&formato=pdf" target="_blank" rel="noopener" class="btn-secondary">Relatório PDF</a>
+      <a href="/patrimonio/relatorios/inventario?inventario_id=<%= inv.id %>&formato=xlsx" class="btn-secondary">Excel</a>
+      <% if (pode.conferir) { %><a href="<%= url %>/conferir" class="btn-primary">Conferir bens</a><% } %>
+    </div>
+  </div>
+
+  <% if (inv.status === 'cancelado') { %><div class="alerta alerta-aviso mt-4" role="note"><p>Cancelado em <%= fmt.dataHora(inv.cancelado_em) %>: <%= inv.cancelamento_motivo %></p></div><% } %>
+  <% if (inv.observacoes) { %><p class="mt-3 text-sm text-ink"><span class="text-muted">Observações:</span> <%= inv.observacoes %></p><% } %>
+
+  <!-- Números -->
+  <div class="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
+    <div class="panel p-4"><p class="text-xs text-muted">Conferidos</p><p class="mt-1 text-2xl font-semibold tabular-nums text-ink"><%= inv.conferidos %><span class="text-base font-normal text-muted">/<%= inv.total_itens %></span></p>
+      <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden="true"><div class="h-full bg-primary-600" style="width: <%= pct %>%"></div></div></div>
+    <% if (r) { %>
+      <div class="panel p-4"><p class="text-xs text-muted">Não localizados</p><p class="mt-1 text-2xl font-semibold tabular-nums <%= r.naoLocalizados ? 'text-red-700 dark:text-red-300' : 'text-ink' %>"><%= r.naoLocalizados %></p></div>
+      <div class="panel p-4"><p class="text-xs text-muted">Em local diferente</p><p class="mt-1 text-2xl font-semibold tabular-nums text-ink"><%= r.localDiferente %></p><% if (r.regularizados) { %><p class="text-xs text-muted"><%= r.regularizados %> regularizado(s)</p><% } %></div>
+      <div class="panel p-4"><p class="text-xs text-muted">Sem registro / outra unidade</p><p class="mt-1 text-2xl font-semibold tabular-nums text-ink"><%= r.semRegistro %> / <%= r.outraUnidade %></p></div>
+    <% } else { %>
+      <div class="panel p-4"><p class="text-xs text-muted">Pendentes</p><p class="mt-1 text-2xl font-semibold tabular-nums text-ink"><%= inv.total_itens - inv.conferidos %></p></div>
+      <div class="panel p-4"><p class="text-xs text-muted">Achados</p><p class="mt-1 text-2xl font-semibold tabular-nums text-ink"><%= inv.achados %></p></div>
+      <div class="panel p-4"><p class="text-xs text-muted">Comissão</p><p class="mt-1 text-sm font-medium text-ink"><%= comissao.map(function (c) { return c.nome; }).join(', ') %></p><p class="text-xs text-muted">Gestor: <%= inv.gestor_nome %></p></div>
+    <% } %>
+  </div>
+
+  <div class="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-3">
+    <div class="flex min-w-0 flex-col gap-4 lg:col-span-2">
+      <section class="panel overflow-x-auto" aria-labelledby="t-itens">
+        <div class="flex flex-col gap-3 px-5 pt-5 sm:flex-row sm:items-center sm:justify-between">
+          <h2 id="t-itens" class="text-[15px] font-semibold text-ink">Bens da unidade</h2>
+          <form method="GET" action="<%= url %>" class="flex gap-2">
+            <input type="hidden" name="filtro" value="<%= filtro %>">
+            <input type="search" name="busca" value="<%= busca %>" class="input-field w-48" placeholder="Plaqueta ou descrição" aria-label="Buscar">
+          </form>
+        </div>
+        <nav class="mt-3 flex flex-wrap gap-2 px-5 text-sm" aria-label="Filtrar bens">
+          <% [['todos', 'Todos'], ['pendentes', inv.status === 'aberto' ? 'Pendentes' : 'Não conferidos'], ['conferidos', 'Conferidos'], ['diferentes', 'Setor ou estado diferente']].forEach(function (o) { var at = filtro === o[0]; %>
+            <a href="<%= url %>?filtro=<%= o[0] %><%= busca ? '&busca=' + encodeURIComponent(busca) : '' %>" <%- at ? 'aria-current="page"' : '' %> class="rounded-full border px-3 py-1 <%= at ? 'border-primary-600 bg-primary-50 text-primary-800 dark:border-primary-400 dark:bg-primary-950 dark:text-primary-100' : 'border-line text-muted hover:text-ink' %>"><%= o[1] %></a>
+          <% }); %>
+        </nav>
+        <% if (!itens.length) { %><p class="px-5 py-8 text-center text-sm text-muted">Nenhum bem neste filtro.</p><% } else { %>
+        <table class="mt-3 w-full text-sm">
+          <thead class="border-y border-line bg-raised text-xs font-medium text-muted">
+            <tr>
+              <th class="px-4 py-2 text-left">Plaqueta</th>
+              <th class="px-4 py-2 text-left">Descrição</th>
+              <th class="hidden px-4 py-2 text-left md:table-cell">Setor cadastrado</th>
+              <th class="px-4 py-2 text-left">Resultado</th>
+              <% if (pode.conferir) { %><th class="px-2 py-2"><span class="sr-only">Ações</span></th><% } %>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-line">
+            <% itens.forEach(function (x) { var res = resultado(x); %>
+              <tr>
+                <td class="whitespace-nowrap px-4 py-2"><a href="/patrimonio/bens/<%= encodeURIComponent(x.plaqueta) %>" class="font-mono text-[13px] font-semibold text-primary-700 hover:underline dark:text-primary-300"><%= x.plaqueta %></a></td>
+                <td class="px-4 py-2 text-ink"><%= x.descricao %><span class="block text-xs text-muted"><%= x.responsavel_esperado_nome %></span></td>
+                <td class="hidden px-4 py-2 text-muted md:table-cell"><%= x.setor_esperado_nome %></td>
+                <td class="px-4 py-2"><span class="pill <%= res.c %>"><%= res.t %></span>
+                  <% if (x.conferido_em) { %><span class="block text-xs text-muted"><%= fmt.dataHora(x.conferido_em) %> · <%= x.conferido_por_nome %><%= x.modo === 'qr' ? ' · QR' : '' %></span><% } %>
+                  <% if (x.foto_caminho) { %><a href="/<%= x.foto_caminho %>" target="_blank" rel="noopener" class="text-xs text-primary-700 underline dark:text-primary-300">foto</a><% } %>
+                  <% if (x.observacao) { %><span class="block text-xs text-muted"><%= x.observacao %></span><% } %>
+                </td>
+                <% if (pode.conferir) { %>
+                  <td class="px-2 py-2 text-right">
+                    <% if (x.conferido_em) { %>
+                      <form method="POST" action="<%= url %>/itens/<%= x.id %>/desfazer" data-confirmar="Desfazer a conferência de <%= x.plaqueta %>?">
+                        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                        <input type="hidden" name="voltar" value="<%= url %>?filtro=<%= filtro %>">
+                        <button type="submit" class="text-xs text-muted underline hover:text-ink">desfazer</button>
+                      </form>
+                    <% } else { %>
+                      <a href="<%= url %>/conferir?plaqueta=<%= encodeURIComponent(x.plaqueta) %>" class="text-xs text-primary-700 underline dark:text-primary-300">conferir</a>
+                    <% } %>
+                  </td>
+                <% } %>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+        <% } %>
+      </section>
+
+      <section class="panel p-5" aria-labelledby="t-ach" id="achados">
+        <h2 id="t-ach" class="mb-3 text-[15px] font-semibold text-ink">Achados</h2>
+        <% if (!achados.length) { %><p class="text-sm text-muted">Nenhum bem sem registro ou de outra unidade.</p><% } %>
+        <ul class="divide-y divide-line text-sm">
+          <% achados.forEach(function (a) { %>
+            <li class="flex flex-wrap items-start justify-between gap-2 py-2">
+              <span class="min-w-0">
+                <span class="pill <%= a.tipo === 'sem_registro' ? 'pill-warn' : 'pill-info' %>"><%= a.tipo === 'sem_registro' ? 'Sem registro' : 'De ' + a.unidade_do_bem %></span>
+                <% if (a.plaqueta) { %><a href="/patrimonio/bens/<%= encodeURIComponent(a.plaqueta) %>" class="ml-1 font-mono text-[13px] font-semibold text-primary-700 hover:underline dark:text-primary-300"><%= a.plaqueta %></a><% } %>
+                <span class="ml-1 text-ink"><%= a.descricao %></span>
+                <span class="block text-xs text-muted"><%= a.setor_nome ? a.setor_nome + ' · ' : '' %><%= a.registrado_por_nome %> · <%= fmt.dataHora(a.registrado_em) %><%= a.observacao ? ' · ' + a.observacao : '' %></span>
+                <% if (a.foto_caminho) { %><a href="/<%= a.foto_caminho %>" target="_blank" rel="noopener" class="text-xs text-primary-700 underline dark:text-primary-300">foto</a><% } %>
+              </span>
+              <% if (pode.conferir) { %>
+                <form method="POST" action="<%= url %>/achados/<%= a.id %>/remover" data-confirmar="Retirar este achado?">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                  <button type="submit" class="text-xs text-muted underline hover:text-ink">retirar</button>
+                </form>
+              <% } else if (a.tipo === 'sem_registro' && ctxPat.podeCadastrar && inv.status === 'encerrado') { %>
+                <a href="/patrimonio/bens/novo" class="text-xs text-primary-700 underline dark:text-primary-300">cadastrar</a>
+              <% } %>
+            </li>
+          <% }); %>
+        </ul>
+      </section>
+    </div>
+
+    <aside class="flex min-w-0 flex-col gap-4">
+      <section class="panel p-5" aria-labelledby="t-com">
+        <h2 id="t-com" class="mb-2 text-[15px] font-semibold text-ink">Comissão</h2>
+        <ul class="text-sm text-ink"><% comissao.forEach(function (c) { %><li><%= c.nome %></li><% }); %></ul>
+        <p class="mt-2 text-xs text-muted">Gestor que assina: <%= inv.gestor_nome %></p>
+      </section>
+
+      <% if (pode.gerenciar) { %>
+        <section class="panel border-primary-200 p-5 dark:border-primary-800" aria-labelledby="t-enc">
+          <h2 id="t-enc" class="text-[15px] font-semibold text-ink">Encerrar inventário</h2>
+          <p class="mt-1 text-sm text-muted">Bens não conferidos passam a <strong>não localizado</strong> (pendência de apuração). O relatório vai para assinatura da comissão e do gestor.</p>
+          <form method="POST" action="<%= url %>/encerrar" class="mt-3 flex flex-col gap-2 text-sm" data-confirmar="Encerrar o inventário <%= inv.numero %>? <%= inv.total_itens - inv.conferidos %> bem(ns) ainda não conferido(s) ficarão como não localizados.">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <label class="flex items-start gap-2"><input type="checkbox" name="regularizar_setores" value="1" checked class="mt-0.5"> <span>Atualizar o setor dos bens encontrados em outro lugar</span></label>
+            <label class="flex items-start gap-2"><input type="checkbox" name="termos_responsabilidade" value="1" checked class="mt-0.5"> <span>Gerar novo termo de responsabilidade para cada responsável</span></label>
+            <button type="submit" class="btn-primary mt-1 justify-center">Encerrar e gerar relatório</button>
+          </form>
+          <button type="button" class="btn-secondary mt-2 w-full justify-center" data-abrir="dlgCancelarInv">Cancelar inventário</button>
+        </section>
+      <% } %>
+
+      <section class="panel p-5" aria-labelledby="t-trm">
+        <h2 id="t-trm" class="mb-3 text-[15px] font-semibold text-ink">Relatório e termos</h2>
+        <% if (!termos.length) { %><p class="text-sm text-muted">Gerados no encerramento.</p><% } %>
+        <ul class="flex flex-col gap-2 text-sm">
+          <% termos.forEach(function (t) { var ok = t.assinatura && t.assinatura.status === 'assinado'; %>
+            <li>
+              <% if (t.linkAssinar) { %><a href="<%= t.linkAssinar %>" class="font-mono text-[13px] font-semibold text-primary-700 hover:underline dark:text-primary-300"><%= t.numero %></a><% } else { %><span class="font-mono text-[13px] font-semibold"><%= t.numero %></span><% } %>
+              <span class="text-ink"><%= regras.TIPOS_TERMO[t.tipo] %><%= t.responsavel_nome ? ' — ' + t.responsavel_nome : '' %></span>
+              <span class="pill <%= ok ? 'pill-ok' : 'pill-warn' %> ml-1"><%= ok ? 'Assinado' : (t.assinatura ? t.assinatura.assinadas + '/' + t.assinatura.total : 'Pendente') %></span>
+            </li>
+          <% }); %>
+        </ul>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<% if (pode.gerenciar) { %>
+<dialog id="dlgCancelarInv" class="w-full max-w-lg rounded-lg border border-line bg-surface p-0 text-ink shadow-2xl backdrop:bg-black/50" aria-labelledby="t-canc">
+  <form method="POST" action="<%= url %>/cancelar" class="p-5">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <h2 id="t-canc" class="text-lg font-semibold">Cancelar <%= inv.numero %>?</h2>
+    <p class="mt-1 text-sm text-muted">As conferências ficam registradas, mas nenhum bem é alterado. As transferências da unidade são liberadas.</p>
+    <label for="motivoCanc" class="mt-4 block text-xs font-medium text-gray-700 dark:text-gray-300">Motivo <span class="text-red-500">*</span></label>
+    <textarea id="motivoCanc" name="motivo" required minlength="10" maxlength="1000" rows="3" class="input-field"></textarea>
+    <div class="mt-4 flex justify-end gap-2">
+      <button type="button" class="btn-secondary" data-fechar>Voltar</button>
+      <button type="submit" class="btn-primary bg-red-600 hover:bg-red-700">Cancelar inventário</button>
+    </div>
+  </form>
+</dialog>
+<% } %>
+<script>
+  (function () {
+    document.querySelectorAll('[data-abrir]').forEach(function (b) {
+      var d = document.getElementById(b.getAttribute('data-abrir'));
+      if (!d) return;
+      b.addEventListener('click', function () { d.showModal(); var t = d.querySelector('textarea'); if (t) t.focus(); });
+      d.querySelectorAll('[data-fechar]').forEach(function (x) { x.addEventListener('click', function () { d.close(); }); });
+    });
+  })();
+</script>
+<%- include('../partials/footer') %>

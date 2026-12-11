@@ -322,6 +322,22 @@ async function buscarPorId(id, db = { query }) {
   return r.rows[0] || null;
 }
 
+// Vários bens com todos os nomes (termos, relatórios)
+async function bensDetalhados(db, ids) {
+  const lista = [...new Set((ids || []).map(regras.inteiro).filter(Boolean))];
+  if (!lista.length) return [];
+  const r = await db.query(`${SELECT_BEM} WHERE b.id = ANY($1::int[]) ORDER BY b.plaqueta`, [lista]);
+  return r.rows;
+}
+
+// Log das ações do módulo que não pertencem a um bem só (imutável)
+async function registrarLog(db, { acao, descricao = null, dados = null, usuarioId = null, ip = null }) {
+  await db.query(
+    'INSERT INTO patrimonio_log (acao, descricao, dados, usuario_id, ip) VALUES ($1, $2, $3, $4, $5)',
+    [acao, descricao, dados ? JSON.stringify(dados) : null, usuarioId, ip]
+  );
+}
+
 async function historico(bemId) {
   const r = await query(
     `SELECT h.*, u.nome AS usuario_nome
@@ -349,10 +365,15 @@ const TABELAS_NOMES = {
 };
 const LISTAS = { forma_entrada: regras.FORMAS_ENTRADA, origem_recurso: regras.ORIGENS, situacao: regras.SITUACOES, estado_conservacao: regras.ESTADOS };
 
+// Eventos com antes/depois de campos (o cadastro guarda a ficha inteira em "depois")
+function temDiferenca(h) {
+  return !['cadastro', 'importacao'].includes(h.evento) && (h.antes || h.depois);
+}
+
 async function rotularHistorico(itens) {
   const ids = {};
   for (const h of itens) {
-    if (!['edicao', 'edicao_contabil', 'correcao_localizacao'].includes(h.evento)) continue;
+    if (!temDiferenca(h)) continue;
     for (const lado of [h.antes, h.depois]) {
       for (const [c, v] of Object.entries(lado || {})) {
         if (TABELAS_NOMES[c] && regras.inteiro(v)) (ids[c] = ids[c] || new Set()).add(regras.inteiro(v));
@@ -375,7 +396,7 @@ async function rotularHistorico(itens) {
   };
   for (const h of itens) {
     h.mudancas = [];
-    if (!['edicao', 'edicao_contabil', 'correcao_localizacao'].includes(h.evento)) continue;
+    if (!temDiferenca(h)) continue;
     const campos = new Set([...Object.keys(h.antes || {}), ...Object.keys(h.depois || {})]);
     for (const c of campos) {
       h.mudancas.push({ campo: regras.CAMPOS[c] || c, de: legivel(c, (h.antes || {})[c]), para: legivel(c, (h.depois || {})[c]) });
@@ -572,6 +593,9 @@ module.exports = {
   iguais,
   buscarPorPlaqueta,
   buscarPorId,
+  bensDetalhados,
+  registrarLog,
+  SELECT_BEM,
   historico,
   rotularHistorico,
   arquivos,

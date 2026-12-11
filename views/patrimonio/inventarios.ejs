@@ -1,0 +1,77 @@
+<%- include('../partials/header', { title: title, user: user }) %>
+<%
+  var PILL = { aberto: 'pill-info', encerrado: 'pill-ok', cancelado: 'pill-neutral' };
+  var ROT = { aberto: 'Aberto', encerrado: 'Encerrado', cancelado: 'Cancelado' };
+%>
+<div class="dash">
+  <%- include('_topo') %>
+
+  <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div>
+      <h1 class="text-2xl font-semibold tracking-tight text-ink">Inventários</h1>
+      <p class="mt-0.5 text-sm text-muted">Contagem física por unidade, com leitura do QR code das etiquetas pelo celular.</p>
+    </div>
+    <% if (regras.podeGerenciarInventario(ctxPat)) { %>
+      <a href="/patrimonio/inventarios/novo" class="btn-primary self-start">
+        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+        Abrir inventário
+      </a>
+    <% } %>
+  </div>
+
+  <% if (meus.length) { %>
+    <section class="mb-5 grid grid-cols-1 gap-3 md:grid-cols-2" aria-label="Inventários em que você confere">
+      <% meus.forEach(function (i) { var pct = i.total_itens ? Math.round(i.conferidos * 100 / i.total_itens) : 0; %>
+        <div class="panel flex flex-col gap-3 border-primary-200 p-5 dark:border-primary-800">
+          <div>
+            <p class="text-xs font-medium uppercase tracking-wide text-primary-700 dark:text-primary-300">Você está na comissão</p>
+            <p class="mt-1 text-lg font-semibold text-ink"><%= i.numero %> · <%= i.unidade_nome %></p>
+            <p class="text-sm text-muted"><%= i.conferidos %> de <%= i.total_itens %> bens conferidos (<%= pct %>%)</p>
+          </div>
+          <div class="h-2 overflow-hidden rounded-full bg-raised" role="progressbar" aria-valuenow="<%= pct %>" aria-valuemin="0" aria-valuemax="100" aria-label="Progresso"><div class="h-full bg-primary-600" style="width: <%= pct %>%"></div></div>
+          <a href="/patrimonio/inventarios/<%= i.id %>/conferir" class="btn-primary justify-center py-3 text-base">Conferir bens</a>
+        </div>
+      <% }); %>
+    </section>
+  <% } %>
+
+  <nav class="mb-3 flex gap-2 text-sm" aria-label="Filtrar por situação">
+    <% [['', 'Todos'], ['aberto', 'Abertos'], ['encerrado', 'Encerrados'], ['cancelado', 'Cancelados']].forEach(function (o) { var at = filtroStatus === o[0]; %>
+      <a href="/patrimonio/inventarios<%= o[0] ? '?status=' + o[0] : '' %>" <%- at ? 'aria-current="page"' : '' %> class="rounded-full border px-3 py-1 <%= at ? 'border-primary-600 bg-primary-50 text-primary-800 dark:border-primary-400 dark:bg-primary-950 dark:text-primary-100' : 'border-line text-muted hover:text-ink' %>"><%= o[1] %></a>
+    <% }); %>
+  </nav>
+
+  <div class="panel overflow-x-auto">
+    <% if (!inventarios.length) { %>
+      <div class="py-16 text-center text-muted"><p class="font-medium">Nenhum inventário</p>
+        <% if (regras.podeGerenciarInventario(ctxPat)) { %><a href="/patrimonio/inventarios/novo" class="panel-link mt-3 inline-block">Abrir o primeiro inventário</a><% } %>
+      </div>
+    <% } else { %>
+    <table class="w-full text-sm">
+      <thead class="border-b border-line bg-raised text-xs font-medium text-muted">
+        <tr>
+          <th class="px-3 py-3 text-left">Número</th>
+          <th class="px-3 py-3 text-left">Unidade</th>
+          <th class="hidden px-3 py-3 text-left sm:table-cell">Referência</th>
+          <th class="px-3 py-3 text-left">Conferência</th>
+          <th class="hidden px-3 py-3 text-left md:table-cell">Aberto</th>
+          <th class="px-3 py-3 text-left">Situação</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-line">
+        <% inventarios.forEach(function (i) { var pct = i.total_itens ? Math.round(i.conferidos * 100 / i.total_itens) : 0; %>
+          <tr class="row-link">
+            <td class="whitespace-nowrap px-3 py-3"><a href="/patrimonio/inventarios/<%= i.id %>" class="font-mono text-[13px] font-semibold text-primary-700 hover:underline dark:text-primary-300"><%= i.numero %></a></td>
+            <td class="px-3 py-3 text-ink"><%= i.unidade_nome %></td>
+            <td class="hidden px-3 py-3 text-muted sm:table-cell"><%= fmt.data(i.data_referencia_iso) %></td>
+            <td class="px-3 py-3"><span class="tabular-nums"><%= i.conferidos %>/<%= i.total_itens %></span> <span class="text-xs text-muted">(<%= pct %>%)</span><% if (i.achados) { %><span class="block text-xs text-muted"><%= i.achados %> achado(s)</span><% } %></td>
+            <td class="hidden px-3 py-3 text-muted md:table-cell"><%= fmt.data(i.aberto_em) %><span class="block text-xs"><%= i.aberto_por_nome %></span></td>
+            <td class="px-3 py-3"><span class="pill <%= PILL[i.status] %>"><%= ROT[i.status] %></span></td>
+          </tr>
+        <% }); %>
+      </tbody>
+    </table>
+    <% } %>
+  </div>
+</div>
+<%- include('../partials/footer') %>

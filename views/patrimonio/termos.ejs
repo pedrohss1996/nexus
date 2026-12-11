@@ -1,0 +1,74 @@
+<%- include('../partials/header', { title: title, user: user }) %>
+<div class="dash">
+  <%- include('_topo') %>
+
+  <div class="mb-5">
+    <h1 class="text-2xl font-semibold tracking-tight text-ink">Termos</h1>
+    <p class="mt-0.5 text-sm text-muted">Termos de responsabilidade, transferência e baixa e relatórios de inventário. A assinatura é feita no módulo <a href="/assinaturas-doc/pendentes" class="text-primary-700 underline dark:text-primary-300">Assinaturas</a>.</p>
+  </div>
+
+  <form method="GET" action="/patrimonio/termos" id="formFiltros" class="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-line bg-surface p-4">
+    <label class="flex flex-col gap-1 text-xs font-medium text-muted">Tipo
+      <select name="tipo" class="input-field" data-auto>
+        <option value="">Todos</option>
+        <% Object.keys(regras.TIPOS_TERMO).forEach(function (k) { %><option value="<%= k %>" <%= filtros.tipo === k ? 'selected' : '' %>><%= regras.TIPOS_TERMO[k] %></option><% }); %>
+      </select>
+    </label>
+    <label class="flex flex-col gap-1 text-xs font-medium text-muted">Assinatura
+      <select name="situacao" class="input-field" data-auto>
+        <option value="">Todas</option>
+        <option value="pendente" <%= filtros.situacao === 'pendente' ? 'selected' : '' %>>Aguardando assinatura</option>
+        <option value="assinado" <%= filtros.situacao === 'assinado' ? 'selected' : '' %>>Assinados</option>
+      </select>
+    </label>
+    <noscript><button type="submit" class="btn-secondary">Filtrar</button></noscript>
+  </form>
+
+  <div class="panel overflow-x-auto">
+    <% if (!termos.length) { %>
+      <div class="py-16 text-center text-muted"><p class="font-medium">Nenhum termo</p><p class="mt-1 text-sm">Os termos são gerados nas movimentações, no encerramento do inventário ou pela ficha do bem.</p></div>
+    <% } else { %>
+    <table class="w-full text-sm">
+      <thead class="border-b border-line bg-raised text-xs font-medium text-muted">
+        <tr>
+          <th class="px-3 py-3 text-left">Número</th>
+          <th class="px-3 py-3 text-left">Tipo</th>
+          <th class="hidden px-3 py-3 text-left md:table-cell">Unidade</th>
+          <th class="hidden px-3 py-3 text-left lg:table-cell">Responsável</th>
+          <th class="hidden px-3 py-3 text-right sm:table-cell">Bens</th>
+          <th class="hidden px-3 py-3 text-left sm:table-cell">Gerado</th>
+          <th class="px-3 py-3 text-left">Assinatura</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-line">
+        <% termos.forEach(function (t) { var ok = t.assinatura && t.assinatura.status === 'assinado'; %>
+          <tr>
+            <td class="whitespace-nowrap px-3 py-3">
+              <% if (t.linkAssinar) { %><a href="<%= t.linkAssinar %>" class="font-mono text-[13px] font-semibold text-primary-700 hover:underline dark:text-primary-300"><%= t.numero %></a><% } else { %><span class="font-mono text-[13px] font-semibold"><%= t.numero %></span><% } %>
+            </td>
+            <td class="px-3 py-3 text-ink"><%= regras.TIPOS_TERMO[t.tipo] %>
+              <% if (t.movimentacao_id) { %><a href="/patrimonio/movimentacoes/<%= t.movimentacao_id %>" class="block text-xs text-primary-700 hover:underline dark:text-primary-300">ver movimentação</a><% } %>
+              <% if (t.inventario_id) { %><a href="/patrimonio/inventarios/<%= t.inventario_id %>" class="block text-xs text-primary-700 hover:underline dark:text-primary-300">ver inventário</a><% } %>
+            </td>
+            <td class="hidden px-3 py-3 text-muted md:table-cell"><%= t.unidade_nome %></td>
+            <td class="hidden px-3 py-3 text-muted lg:table-cell"><%= t.responsavel_nome || '—' %></td>
+            <td class="hidden px-3 py-3 text-right tabular-nums sm:table-cell"><%= t.total_bens %></td>
+            <td class="hidden px-3 py-3 text-muted sm:table-cell"><%= fmt.data(t.criado_em) %></td>
+            <td class="px-3 py-3">
+              <span class="pill <%= ok ? 'pill-ok' : 'pill-warn' %>"><%= ok ? 'Assinado' : (t.assinatura ? t.assinatura.assinadas + '/' + t.assinatura.total : 'Pendente') %></span>
+              <% if (t.linkPdf) { %><a href="<%= t.linkPdf %>" target="_blank" rel="noopener" class="ml-1 text-xs text-primary-700 underline dark:text-primary-300">PDF</a><% } %>
+            </td>
+          </tr>
+        <% }); %>
+      </tbody>
+    </table>
+    <% } %>
+  </div>
+</div>
+<script>
+  (function () {
+    var f = document.getElementById('formFiltros');
+    f.querySelectorAll('select[data-auto]').forEach(function (s) { s.addEventListener('change', function () { f.submit(); }); });
+  })();
+</script>
+<%- include('../partials/footer') %>

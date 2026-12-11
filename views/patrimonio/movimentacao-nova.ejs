@@ -1,0 +1,239 @@
+<%- include('../partials/header', { title: title, user: user }) %>
+<%
+  var d = dados || {};
+  var sel = function (a, b) { return String(a || '') === String(b || '') ? 'selected' : ''; };
+  var idsQS = bens.map(function (b) { return b.id; }).join(',');
+  var TEXTO = {
+    transferencia: 'O gestor da origem aprova' + (parceria ? ', o Patrimônio confere a compatibilidade com o instrumento da parceria' : '') + ' e o bem fica “em trânsito” até o gestor do destino confirmar o recebimento. O termo de transferência vai para assinatura.',
+    mudanca_interna: 'Troca de setor, responsável ou centro de custo dentro da mesma unidade. O gestor da unidade aprova; não há trânsito. Novo responsável assina o termo de responsabilidade.',
+    manutencao: 'O bem fica “em manutenção” até o registro do retorno. Não pode ser movimentado enquanto isso.',
+    cessao: 'Empréstimo temporário a terceiro. O bem fica “cedido” até o registro do retorno.',
+    baixa: 'Saída definitiva do patrimônio. Precisa dos documentos do motivo e da aprovação da Diretoria' + (parceria ? '; bem de parceria exige também a autorização do órgão concedente' : '') + '. Depois da baixa o bem sai das listas ativas, mas a ficha continua disponível.'
+  };
+  var bloqueado = avisosBens.length > 0;
+%>
+<div class="dash">
+  <%- include('_topo') %>
+
+  <a href="<%= bens.length === 1 ? '/patrimonio/bens/' + encodeURIComponent(bens[0].plaqueta) : '/patrimonio/bens' %>" class="text-sm text-muted hover:text-ink">← <%= bens.length === 1 ? bens[0].plaqueta : 'Bens patrimoniais' %></a>
+  <h1 class="mt-2 text-2xl font-semibold tracking-tight text-ink">Nova movimentação</h1>
+
+  <nav class="mt-4 flex flex-wrap gap-2" aria-label="Tipo de movimentação">
+    <% Object.keys(regras.TIPOS_MOV).forEach(function (k) { var at = k === tipo; %>
+      <a href="/patrimonio/movimentacoes/nova?tipo=<%= k %>&ids=<%= idsQS %>" <%- at ? 'aria-current="page"' : '' %>
+         class="rounded-full border px-3 py-1.5 text-sm font-medium <%= at ? 'border-primary-600 bg-primary-50 text-primary-800 dark:border-primary-400 dark:bg-primary-950 dark:text-primary-100' : 'border-line text-muted hover:text-ink' %>"><%= regras.TIPOS_MOV[k] %></a>
+    <% }); %>
+  </nav>
+  <p class="mt-3 max-w-3xl text-sm text-muted"><%= TEXTO[tipo] %></p>
+
+  <% if (erro) { %><div class="alerta alerta-erro mt-4" role="alert"><%= erro %></div><% } %>
+  <% if (avisosBens.length) { %>
+    <div class="alerta alerta-aviso mt-4" role="note">
+      <div><p class="font-semibold">Não é possível pedir esta movimentação para os bens escolhidos</p>
+      <ul class="mt-1 list-disc pl-5"><% avisosBens.forEach(function (a) { %><li><%= a %></li><% }); %></ul></div>
+    </div>
+  <% } %>
+
+  <form method="POST" action="/patrimonio/movimentacoes?_csrf=<%= encodeURIComponent(csrfToken) %>" enctype="multipart/form-data" id="formMov" class="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-3">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <input type="hidden" name="tipo" value="<%= tipo %>">
+    <% bens.forEach(function (b) { %><input type="hidden" name="ids" value="<%= b.id %>"><% }); %>
+
+    <div class="flex min-w-0 flex-col gap-4 lg:col-span-2">
+      <section class="panel p-5" aria-labelledby="t-dados">
+        <h2 id="t-dados" class="mb-4 text-[15px] font-semibold text-ink"><%= regras.TIPOS_MOV[tipo] %></h2>
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+
+        <% if (tipo === 'transferencia') { %>
+          <label class="flex flex-col gap-1 text-xs font-medium text-gray-700 dark:text-gray-300 sm:col-span-2">Unidade de destino <span class="sr-only">obrigatório</span>
+            <select name="unidade_destino_id" id="unidadeDestino" class="input-field" required>
+              <option value="">Escolha…</option>
+              <% unidadesDestino.forEach(function (u) { %><option value="<%= u.id %>" <%= sel(d.unidade_destino_id, u.id) %>><%= u.nome %></option><% }); %>
+            </select>
+          </label>
+        <% } %>
+
+        <% if (tipo === 'transferencia' || tipo === 'mudanca_interna') { var obrig = tipo === 'transferencia'; %>
+          <label class="flex flex-col gap-1 text-xs font-medium text-gray-700 dark:text-gray-300"><%= obrig ? 'Setor / sala no destino' : 'Novo setor / sala' %>
+            <select name="setor_destino_id" id="setorDestino" class="input-field" data-valor="<%= d.setor_destino_id || '' %>">
+              <option value=""><%= obrig ? 'Escolha a unidade' : 'Manter o atual' %></option>
+              <% if (!obrig) opcoes.setores.forEach(function (s) { %><option value="<%= s.id %>" <%= sel(d.setor_destino_id, s.id) %>><%= s.nome %></option><% }); %>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1 text-xs font-medium text-gray-700 dark:text-gray-300">…ou cadastre um setor novo
+            <input type="text" name="setor_novo" maxlength="120" value="<%= d.setor_novo || '' %>" class="input-field" placeholder="Ex.: Sala 12 — Ambulatório">
+          </label>
+          <label class="flex flex-col gap-1 text-xs font-medium text-gray-700 dark:text-gray-300"><%= obrig ? 'Novo responsável' : 'Novo responsável' %>
+            <select name="responsavel_destino_id" id="respDestino" class="input-field" data-valor="<%= d.responsavel_destino_id || '' %>" <%= obrig ? 'required' : '' %>>
+              <option value=""><%= obrig ? 'Escolha a unidade' : 'Manter o atual' %></option>
+              <% if (!obrig) opcoes.responsaveis.forEach(function (r) { %><option value="<%= r.id %>" <%= sel(d.responsavel_destino_id, r.id) %>><%= r.nome %><%= r.cargo ? ' — ' + r.cargo : '' %></option><% }); %>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1 text-xs font-medium text-gray-700 dark:text-gray-300">Centro de custo<%= obrig ? ' no destino' : '' %>
+            <select name="centro_custo_destino_id" id="ccDestino" class="input-field" data-valor="<%= d.centro_custo_destino_id || '' %>" <%= obrig ? 'required' : '' %>>
+              <option value=""><%= obrig ? 'Escolha a unidade' : 'Manter o atual' %></option>
+              <% if (!obrig) opcoes.centros.forEach(function (c) { %><option value="<%= c.id %>" <%= sel(d.centro_custo_destino_id, c.id) %>><%= c.codigo ? c.codigo + ' — ' : '' %><%= c.nome %></option><% }); %>
+            </select>
+          </label>
+          <% if (tipo === 'transferencia' && parceria && ctxPat.podeCadastrar) { %>
+            <label class="flex flex-col gap-1 text-xs font-medium text-gray-700 dark:text-gray-300 sm:col-span-2">Compatibilidade com o instrumento da parceria (aceite do Patrimônio)
+              <textarea name="aceite_obs" rows="2" maxlength="1000" class="input-field" placeholder="Ex.: destino previsto no plano de trabalho do termo de fomento 12/2025"><%= d.aceite_obs || '' %></textarea>
+            </label>
+          <% } %>
+        <% } %>
+
+        <% if (tipo === 'manutencao') { %>
+          <label class="flex flex-col gap-1 text-xs font-medium text-gray-700 dark:text-gray-300">Fornecedor
+            <select name="fornecedor_id" class="input-field">
+              <option value="">— escolha ou informe ao lado —</option>
+              <% fornecedores.forEach(function (f) { %><option value="<%= f.id %>" <%= sel(d.fornecedor_id, f.id) %>><%= f.nome %></option><% }); %>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1 text-xs font-medium text-gray-700 dark:text-gray-300">…ou quem fará o conserto
+            <input type="text" name="terceiro" maxlength="255" value="<%= d.terceiro || '' %>" class="input-field" placeholder="Nome e CNPJ/CPF">
+          </label>
+        <% } %>
+        <% if (tipo === 'cessao') { %>
+          <label class="flex flex-col gap-1 text-xs font-medium text-gray-700 dark:text-gray-300 sm:col-span-2">Cedido para <span class="sr-only">obrigatório</span>
+            <input type="text" name="terceiro" required maxlength="255" value="<%= d.terceiro || '' %>" class="input-field" placeholder="Nome da instituição ou pessoa e CNPJ/CPF">
+          </label>
+        <% } %>
+        <% if (tipo === 'manutencao' || tipo === 'cessao') { %>
+          <label class="flex flex-col gap-1 text-xs font-medium text-gray-700 dark:text-gray-300">Data de saída
+            <input type="date" name="data_saida" value="<%= d.data_saida || hoje %>" max="<%= hoje %>" class="input-field">
+          </label>
+          <label class="flex flex-col gap-1 text-xs font-medium text-gray-700 dark:text-gray-300">Previsão de retorno
+            <input type="date" name="previsao_retorno" required value="<%= d.previsao_retorno || '' %>" min="<%= hoje %>" class="input-field">
+          </label>
+          <% if (tipo === 'manutencao') { %>
+            <label class="flex flex-col gap-1 text-xs font-medium text-gray-700 dark:text-gray-300">Custo previsto (R$)
+              <input type="text" name="custo" inputmode="decimal" value="<%= d.custo || '' %>" class="input-field" placeholder="0,00">
+            </label>
+          <% } %>
+        <% } %>
+
+        <% if (tipo === 'baixa') { %>
+          <label class="flex flex-col gap-1 text-xs font-medium text-gray-700 dark:text-gray-300">Motivo da baixa
+            <select name="motivo_baixa" id="motivoBaixa" class="input-field" required>
+              <option value="">Escolha…</option>
+              <% Object.keys(regras.MOTIVOS_BAIXA).forEach(function (k) { %><option value="<%= k %>" <%= sel(d.motivo_baixa, k) %>><%= regras.MOTIVOS_BAIXA[k] %></option><% }); %>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1 text-xs font-medium text-gray-700 dark:text-gray-300">Data da baixa
+            <input type="date" name="data_baixa" value="<%= d.data_baixa || hoje %>" max="<%= hoje %>" class="input-field">
+          </label>
+          <label class="flex flex-col gap-1 text-xs font-medium text-gray-700 dark:text-gray-300" id="campoValorVenda" hidden>Valor da venda (R$)
+            <input type="text" name="valor_baixa" inputmode="decimal" value="<%= d.valor_baixa || '' %>" class="input-field" placeholder="0,00">
+          </label>
+        <% } %>
+
+          <label class="flex flex-col gap-1 text-xs font-medium text-gray-700 dark:text-gray-300 sm:col-span-2">Motivo / justificativa
+            <textarea name="motivo" required minlength="5" maxlength="2000" rows="3" class="input-field" placeholder="<%= tipo === 'baixa' ? 'Ex.: equipamento sem conserto, conforme laudo técnico' : 'Ex.: remanejamento para o novo ambulatório' %>"><%= d.motivo || '' %></textarea>
+          </label>
+        </div>
+      </section>
+
+      <% if (tipo === 'baixa') { %>
+        <section class="panel p-5" aria-labelledby="t-docs">
+          <h2 id="t-docs" class="text-[15px] font-semibold text-ink">Documentos</h2>
+          <p class="mt-1 text-sm text-muted" id="docsExigidos">Escolha o motivo para ver os documentos exigidos.</p>
+          <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <% Object.keys(regras.TIPOS_ARQ_MOV).filter(function (k) { return ['orcamento', 'nota_servico'].indexOf(k) < 0; }).forEach(function (k) { %>
+              <label class="flex flex-col gap-1 rounded-md border border-line p-3 text-xs font-medium text-gray-700 dark:text-gray-300" data-doc="<%= k %>">
+                <span><%= regras.TIPOS_ARQ_MOV[k] %> <span class="pill pill-warn ml-1 hidden" data-exigido>exigido</span></span>
+                <input type="file" name="anexo_<%= k %>" multiple class="text-sm text-muted file:mr-2 file:rounded-md file:border-0 file:bg-primary-50 file:px-2 file:py-1.5 file:text-xs file:font-medium file:text-primary-700 dark:file:bg-primary-950 dark:file:text-primary-200">
+              </label>
+            <% }); %>
+          </div>
+        </section>
+      <% } else if (tipo === 'manutencao') { %>
+        <section class="panel p-5" aria-labelledby="t-docs">
+          <h2 id="t-docs" class="text-[15px] font-semibold text-ink">Documentos <span class="text-xs font-normal text-muted">(opcional)</span></h2>
+          <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <% ['orcamento', 'laudo', 'outro'].forEach(function (k) { %>
+              <label class="flex flex-col gap-1 rounded-md border border-line p-3 text-xs font-medium text-gray-700 dark:text-gray-300"><%= regras.TIPOS_ARQ_MOV[k] %>
+                <input type="file" name="anexo_<%= k %>" multiple class="text-sm text-muted file:mr-2 file:rounded-md file:border-0 file:bg-primary-50 file:px-2 file:py-1.5 file:text-xs file:font-medium file:text-primary-700 dark:file:bg-primary-950 dark:file:text-primary-200">
+              </label>
+            <% }); %>
+          </div>
+        </section>
+      <% } %>
+    </div>
+
+    <aside class="flex min-w-0 flex-col gap-4">
+      <section class="panel p-5" aria-labelledby="t-bens">
+        <h2 id="t-bens" class="mb-3 text-[15px] font-semibold text-ink"><%= bens.length === 1 ? 'Bem' : bens.length + ' bens' %></h2>
+        <ul class="max-h-96 divide-y divide-line overflow-y-auto text-sm">
+          <% bens.forEach(function (b) { %>
+            <li class="py-2">
+              <a href="/patrimonio/bens/<%= encodeURIComponent(b.plaqueta) %>" class="font-mono text-[13px] font-semibold text-primary-700 hover:underline dark:text-primary-300"><%= b.plaqueta %></a>
+              <span class="pill <%= regras.PILL_SITUACAO[b.situacao] %> ml-1"><%= regras.SITUACOES[b.situacao] %></span>
+              <% if (b.origem_recurso !== 'proprio') { %><span class="pill ml-1 bg-violet-50 text-violet-800 dark:bg-violet-950 dark:text-violet-200">parceria</span><% } %>
+              <span class="block text-ink"><%= b.descricao %></span>
+              <span class="block text-xs text-muted"><%= b.unidade_nome %> › <%= b.setor_nome %> · <%= b.responsavel_nome %></span>
+            </li>
+          <% }); %>
+        </ul>
+      </section>
+      <div class="flex flex-col gap-2">
+        <button type="submit" class="btn-primary justify-center" id="btnEnviar" <%= bloqueado ? 'disabled' : '' %>>
+          <%= tipo === 'manutencao' || tipo === 'cessao' ? 'Registrar saída' : 'Enviar pedido' %>
+        </button>
+        <p class="text-xs text-muted">Etapas que você mesmo pode aprovar são registradas na hora.</p>
+      </div>
+    </aside>
+  </form>
+</div>
+
+<script>
+  (function () {
+    var form = document.getElementById('formMov');
+    form.addEventListener('submit', function () { var b = document.getElementById('btnEnviar'); b.disabled = true; b.textContent = 'Enviando…'; });
+
+    // Transferência: opções do destino dependem da unidade escolhida
+    var un = document.getElementById('unidadeDestino');
+    function preencher(select, lista, vazio, rotulo) {
+      var atual = select.getAttribute('data-valor') || select.value;
+      select.innerHTML = '';
+      var o = document.createElement('option'); o.value = ''; o.textContent = vazio; select.appendChild(o);
+      lista.forEach(function (x) {
+        var op = document.createElement('option'); op.value = x.id; op.textContent = rotulo(x);
+        if (String(x.id) === String(atual)) op.selected = true;
+        select.appendChild(op);
+      });
+      select.removeAttribute('data-valor');
+    }
+    function carregarDestino() {
+      if (!un.value) return;
+      fetch('/patrimonio/api/destino?unidade_id=' + encodeURIComponent(un.value), { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          preencher(document.getElementById('setorDestino'), j.setores || [], 'Escolha o setor', function (x) { return x.nome; });
+          preencher(document.getElementById('respDestino'), j.responsaveis || [], 'Escolha o responsável', function (x) { return x.nome + (x.cargo ? ' — ' + x.cargo : ''); });
+          preencher(document.getElementById('ccDestino'), j.centros || [], 'Escolha o centro de custo', function (x) { return x.nome; });
+        });
+    }
+    if (un) { un.addEventListener('change', carregarDestino); carregarDestino(); }
+
+    // Baixa: documentos exigidos por motivo
+    var motivo = document.getElementById('motivoBaixa');
+    var docs = <%- JSON.stringify(docsBaixa || {}).replace(/</g, '\\u003c') %>;
+    var TIPOS = <%- JSON.stringify(regras.TIPOS_ARQ_MOV).replace(/</g, '\\u003c') %>;
+    function atualizarDocs() {
+      var m = motivo.value;
+      var exig = docs[m] || [];
+      var texto = document.getElementById('docsExigidos');
+      document.getElementById('campoValorVenda').hidden = m !== 'venda';
+      document.querySelectorAll('[data-doc]').forEach(function (el) {
+        var nome = TIPOS[el.getAttribute('data-doc')];
+        var e = exig.some(function (x) { return x.split(' ou ').indexOf(nome) >= 0; });
+        el.querySelector('[data-exigido]').classList.toggle('hidden', !e);
+        el.classList.toggle('border-amber-400', e);
+      });
+      texto.textContent = !m ? 'Escolha o motivo para ver os documentos exigidos.'
+        : exig.length ? 'Exigido: ' + exig.join('; ') + '.' : 'Nenhum documento obrigatório para este motivo (anexe o que tiver).';
+    }
+    if (motivo) { motivo.addEventListener('change', atualizarDocs); atualizarDocs(); }
+  })();
+</script>
+<%- include('../partials/footer') %>

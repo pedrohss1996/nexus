@@ -89,9 +89,19 @@ async function unidadesVisiveis(ctx) {
 }
 
 // Responsável por algum bem? (dá acesso ao módulo a quem não é gestor)
+// Quem não tem papel nem gestão ainda entra no módulo se: é responsável por
+// algum bem, está na comissão de um inventário aberto ou é o novo
+// responsável de uma transferência em andamento (precisa ver o pedido).
 async function ehResponsavelDeAlgum(ctx) {
   const r = await query(
-    "SELECT 1 FROM patrimonio_bens WHERE responsavel_id = $1 AND situacao <> 'cancelado' LIMIT 1",
+    `SELECT 1 FROM patrimonio_bens WHERE responsavel_id = $1 AND situacao <> 'cancelado'
+     UNION ALL
+     SELECT 1 FROM patrimonio_inventario_comissao c JOIN patrimonio_inventarios i ON i.id = c.inventario_id
+      WHERE c.usuario_id = $1 AND i.status = 'aberto'
+     UNION ALL
+     SELECT 1 FROM patrimonio_movimentacoes m
+      WHERE m.responsavel_destino_id = $1 AND m.status IN ('solicitada', 'aguardando_patrimonio', 'em_transito')
+     LIMIT 1`,
     [ctx.userId]
   );
   return r.rows.length > 0;

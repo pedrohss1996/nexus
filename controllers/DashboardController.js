@@ -85,7 +85,8 @@ class DashboardController {
            JOIN documentos_gerados dg ON dg.id = a.documento_gerado_id
            WHERE a.status = 'pendente'
              AND dg.unidade_id = $1
-             AND a.grupo_id IN (SELECT grupo_id FROM usuarios_grupos WHERE usuario_id = $2)`,
+             AND ((a.usuario_designado_id IS NULL AND a.grupo_id IN (SELECT grupo_id FROM usuarios_grupos WHERE usuario_id = $2))
+                  OR a.usuario_designado_id = $2)`,
           [unidadeId, req.user.id]
         ).catch(() => ({ rows: [{ total: 0 }] })),
         query(`

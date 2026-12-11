@@ -165,8 +165,18 @@ class PatrimonioController {
     const unidades = await acesso.unidadesVisiveis(ctx);
     const unidadeId = regras.inteiro(req.query.unidade_id);
     const filtroUn = unidadeId && unidades.some(u => u.id === unidadeId) ? unidadeId : null;
-    const dados = await Bens.painel(ctx, acesso.filtroVisibilidade, filtroUn);
+    const Mov = require('../services/patrimonio/movimentacoes');
+    const Inv = require('../services/patrimonio/inventarios');
+    const [dados, pendencias, invAbertos, transito] = await Promise.all([
+      Bens.painel(ctx, acesso.filtroVisibilidade, filtroUn),
+      Mov.pendenciasDoUsuario({ query }, ctx),
+      Inv.listar({ query }, ctx, { status: 'aberto', unidadeId: filtroUn }),
+      Mov.listar({ query }, { tipo: 'transferencia', status: 'abertas', unidade_id: filtroUn }, ctx, { porPagina: 8, offset: 0 }),
+    ]);
     res.render('patrimonio/painel', comum(req, res, {
+      pendencias,
+      invAbertos,
+      transferencias: transito,
       title: 'Patrimônio - Nexus',
       secaoPatrimonio: 'painel',
       dados,
@@ -358,12 +368,22 @@ class PatrimonioController {
     const bem = await PatrimonioController._bemVisivel(req);
     if (!bem) return naoEncontrado(req, res);
     const ctx = req.ctxPat;
-    const [historico, arquivos, qr, repetidas] = await Promise.all([
+    const Mov = require('../services/patrimonio/movimentacoes');
+    const Termos = require('../services/patrimonio/termos');
+    const Inv = require('../services/patrimonio/inventarios');
+    const [historico, arquivos, qr, repetidas, movs, termos, invConferir, invAberto] = await Promise.all([
       Bens.historico(bem.id).then(Bens.rotularHistorico),
       Bens.arquivos(bem.id),
       qrSvg(urlDoBem(urlBase(req), bem.plaqueta)),
       Bens.bensComChaveNF(bem.nf_chave, [bem.id]),
+      Mov.doBem({ query }, bem.id),
+      Termos.listar({ query }, { bemId: bem.id, limite: 20 }),
+      Inv.abertoParaConferir({ query }, bem.unidade_id, req.user.id),
+      query("SELECT numero FROM patrimonio_inventarios WHERE unidade_id = $1 AND status = 'aberto'", [bem.unidade_id]).then(r => r.rows[0] || null),
     ]);
+    const movAberta = movs.find(m => regras.STATUS_MOV_ABERTOS.includes(m.status)) || null;
+    const bloqueio = (tipo) => regras.bloqueioMovimentacao(bem, tipo, { movimentacaoAberta: movAberta && movAberta.numero, inventarioAberto: invAberto && invAberto.numero });
+    const podeMov = (tipo) => regras.podeSolicitar(ctx, bem, tipo) && !bloqueio(tipo);
     const dep = regras.depreciacao({ valor: bem.valor_aquisicao, residual: bem.valor_residual, vidaUtil: bem.vida_util_meses, dataAquisicao: bem.data_aquisicao_iso });
     const pendencias = [];
     if (!bem.etiqueta_impressa_em && !regras.SITUACOES_INATIVAS.includes(bem.situacao)) pendencias.push('Etiqueta ainda não impressa: imprima e afixe antes de colocar o bem em uso.');
@@ -382,7 +402,19 @@ class PatrimonioController {
       fotos: arquivos.filter(a => a.tipo === 'foto'),
       qr,
       pendencias,
+      movs,
+      movAberta,
+      invConferir,
+      invAberto,
+      termos: termos.map(t => ({ ...t, linkAssinar: t.assinatura && t.assinatura.token ? `/assinaturas-doc/assinar/${t.assinatura.token}` : null })),
+      motivoBloqueio: regras.podeSolicitar(ctx, bem, 'transferencia') ? bloqueio('transferencia') : null,
       pode: {
+        transferir: podeMov('transferencia'),
+        mudar: podeMov('mudanca_interna'),
+        manutencao: podeMov('manutencao'),
+        baixa: podeMov('baixa'),
+        termo: regras.podeAprovarNaUnidade(ctx, bem.unidade_id) && !regras.SITUACOES_INATIVAS.includes(bem.situacao),
+        ocorrencia: regras.podeRegistrarOcorrencia(ctx, bem) && !regras.SITUACOES_INATIVAS.includes(bem.situacao),
         editar: ctx.podeCadastrar || ctx.podeEditarContabil,
         etiqueta: regras.podeImprimirEtiqueta(ctx, bem),
         arquivos: ctx.podeCadastrar,
@@ -431,10 +463,11 @@ class PatrimonioController {
     for (const c of Bens.COLUNAS_BEM) base[c] = atual[c] instanceof Date ? fmt.dataInput(atual[c]) : atual[c];
     const { entrada: doForm, setorNovo: setorNovoForm } = entradaDoFormulario(req.body);
     let entrada;
-    let setorNovo = null;
+    const setorNovo = null;
+    void setorNovoForm;
     if (ctx.podeCadastrar) {
       entrada = { ...base, ...doForm };
-      setorNovo = setorNovoForm;
+      for (const c of regras.CAMPOS_LOCALIZACAO) entrada[c] = base[c];
     } else {
       entrada = { ...base };
       for (const c of regras.CAMPOS_CONTABEIS) if (c in req.body) entrada[c] = req.body[c];
@@ -442,15 +475,6 @@ class PatrimonioController {
 
     const { valores: v, erros: errosBase } = regras.validarBem(entrada, { estrito: !atual.importado });
     const erros = ajustarErrosSetor(errosBase, setorNovo);
-    if (v.situacao !== atual.situacao && !regras.SITUACOES_EDITAVEIS.includes(v.situacao)) {
-      erros.push('Esta situação só pode ser definida por movimentação.');
-    }
-    // Localização e situação mudam por movimentação; até lá, correção só com justificativa
-    const locMudou = regras.CAMPOS_LOCALIZACAO.some(c => !Bens.iguais(atual[c], v[c])) || !!setorNovo;
-    const justificativa = regras.texto(req.body.justificativa, 1000);
-    if (locMudou && !justificativa) {
-      erros.push('Unidade, setor, responsável, centro de custo ou situação mudaram: informe a justificativa da correção.');
-    }
     if (!erros.length) erros.push(...await Bens.conferirReferencias({ ...v, setor_id: setorNovo ? null : v.setor_id }));
     if (v.vida_util_meses == null) v.vida_util_meses = atual.vida_util_meses;
     if (v.valor_residual == null) v.valor_residual = Number(atual.valor_residual);
@@ -462,7 +486,8 @@ class PatrimonioController {
         title: `Editar ${atual.plaqueta} - Patrimônio`,
         secaoPatrimonio: 'bens',
         editando: true,
-        bem: { ...atual, ...req.body, inalienavel: ctx.podeCadastrar ? doForm.inalienavel : atual.inalienavel, id: atual.id, plaqueta: atual.plaqueta, situacao: ctx.podeCadastrar ? req.body.situacao : atual.situacao },
+        bem: { ...atual, ...req.body, inalienavel: ctx.podeCadastrar ? doForm.inalienavel : atual.inalienavel, id: atual.id, plaqueta: atual.plaqueta,
+          unidade_id: atual.unidade_id, setor_id: atual.setor_id, responsavel_id: atual.responsavel_id, centro_custo_id: atual.centro_custo_id, situacao: atual.situacao },
         erro: erros,
         ...dados,
         campos: { tudo: ctx.podeCadastrar, contabil: ctx.podeEditarContabil },
@@ -472,22 +497,13 @@ class PatrimonioController {
     await Bens.transaction(async (db) => {
       if (setorNovo) v.setor_id = await Bens.garantirSetor(db, v.unidade_id, setorNovo);
       const mudancas = {};
-      const permitidas = ctx.podeCadastrar ? Bens.COLUNAS_BEM : regras.CAMPOS_CONTABEIS;
+      const permitidas = ctx.podeCadastrar ? Bens.COLUNAS_BEM.filter(c => !regras.CAMPOS_LOCALIZACAO.includes(c)) : regras.CAMPOS_CONTABEIS;
       for (const c of permitidas) mudancas[c] = v[c];
-      const loc = {};
-      const resto = {};
-      for (const [c, val] of Object.entries(mudancas)) (regras.CAMPOS_LOCALIZACAO.includes(c) ? loc : resto)[c] = val;
-      await Bens.atualizarBem(db, atual, resto, {
+      await Bens.atualizarBem(db, atual, mudancas, {
         usuarioId: req.user.id, ip: req.ip,
         evento: ctx.podeCadastrar ? 'edicao' : 'edicao_contabil',
         descricao: ctx.podeCadastrar ? 'Edição da ficha' : 'Edição dos dados contábeis',
       });
-      if (ctx.podeCadastrar) {
-        await Bens.atualizarBem(db, atual, loc, {
-          usuarioId: req.user.id, ip: req.ip, evento: 'correcao_localizacao',
-          descricao: `Correção de localização/situação: ${justificativa || ''}`.trim(),
-        });
-      }
     });
     req.flash('success', 'Ficha atualizada.');
     res.redirect(`/patrimonio/bens/${encodeURIComponent(atual.plaqueta)}`);
@@ -912,5 +928,13 @@ class PatrimonioController {
 }
 
 PatrimonioController.fmt = fmt;
+PatrimonioController.comum = comum;
+PatrimonioController.negar = negar;
+PatrimonioController.naoEncontrado = naoEncontrado;
+PatrimonioController.urlBase = urlBase;
+PatrimonioController.arquivosEnviados = arquivosEnviados;
+PatrimonioController.descartarEnviados = descartarEnviados;
+PatrimonioController.ehImagem = ehImagem;
+PatrimonioController.DIR_PUBLICO = path.join(RAIZ, 'public', 'uploads');
 PatrimonioController.DIR_ENTRADA = DIR_ENTRADA;
 module.exports = PatrimonioController;

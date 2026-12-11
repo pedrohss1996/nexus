@@ -647,16 +647,36 @@ class ProcessoController {
       const pag = lerPaginacao(req);
       const linhas = await FluxoEngine.tarefasDoUsuario(req.user, unidadeId, pag);
       const { itens, meta } = montarMeta(pag, linhas, '/processos/tarefas', req.query);
+      const patrimonio = await ProcessoController._tarefasPatrimonio(req);
 
       res.render('processos/tarefas', {
         title: 'Minhas Tarefas - DataFlow',
         user: req.user,
         tarefas: itens,
-        meta
+        meta,
+        patrimonio
       });
     } catch (error) {
       console.error('Erro ao listar tarefas:', error);
       res.status(500).render('error', { title: 'Erro', message: 'Erro ao carregar tarefas', user: req.user });
+    }
+  }
+
+  // Aprovações do Patrimônio que esperam o usuário (movimentações) e
+  // inventários abertos em que ele está na comissão. Falha aqui não derruba
+  // a página de tarefas.
+  static async _tarefasPatrimonio(req) {
+    try {
+      const ctx = await require('../services/patrimonio/acesso').contexto(req);
+      const db = { query };
+      const [movs, inventarios] = await Promise.all([
+        require('../services/patrimonio/movimentacoes').pendenciasDoUsuario(db, ctx),
+        require('../services/patrimonio/inventarios').abertosDaComissao(db, req.user.id),
+      ]);
+      return { movs, inventarios };
+    } catch (err) {
+      console.error('Tarefas do Patrimônio indisponíveis:', err.message);
+      return { movs: [], inventarios: [] };
     }
   }
 

@@ -25,7 +25,9 @@
   var ajuda = 'mt-1 text-xs text-muted';
   var obrig = '<span class="text-red-500" aria-hidden="true">*</span>';
   var situacaoAtual = b.situacao || 'ativo';
-  var situacaoTravada = editando && !regras.SITUACOES_EDITAVEIS.includes(situacaoAtual);
+  // Na edição, localização e situação só mudam por movimentação (regra 10.3)
+  var situacaoTravada = editando;
+  var travaLoc = editando ? 'disabled' : '';
 %>
 <div class="dash">
   <%- include('_topo') %>
@@ -134,13 +136,13 @@
             <legend class="sr-only">Localização</legend>
             <div>
               <label for="unidade_id" class="<%= lbl %>">Unidade <%- obrig %></label>
-              <select id="unidade_id" name="unidade_id" required class="input-field" data-original="<%= b.unidade_id || '' %>">
+              <select id="unidade_id" name="unidade_id" required <%= travaLoc %> class="input-field" data-original="<%= b.unidade_id || '' %>">
                 <% unidades.forEach(function (u) { %><option value="<%= u.id %>" <%= igual(unidadeId, u.id) ? 'selected' : '' %>><%= u.nome %></option><% }); %>
               </select>
             </div>
             <div>
               <label for="setor_id" class="<%= lbl %>">Setor / sala <%- obrig %></label>
-              <select id="setor_id" name="setor_id" required class="input-field" data-original="<%= b.setor_id || '' %>">
+              <select id="setor_id" name="setor_id" required <%= travaLoc %> class="input-field" data-original="<%= b.setor_id || '' %>">
                 <option value="">Selecione…</option>
                 <% opcoes.setores.forEach(function (s) { %><option value="<%= s.id %>" <%= igual(b.setor_id, s.id) ? 'selected' : '' %>><%= s.nome %></option><% }); %>
                 <option value="novo" <%= b.setor_id === 'novo' ? 'selected' : '' %>>＋ Cadastrar novo setor…</option>
@@ -149,7 +151,7 @@
             </div>
             <div>
               <label for="responsavel_id" class="<%= lbl %>">Responsável <%- obrig %></label>
-              <select id="responsavel_id" name="responsavel_id" required class="input-field" data-original="<%= b.responsavel_id || '' %>">
+              <select id="responsavel_id" name="responsavel_id" required <%= travaLoc %> class="input-field" data-original="<%= b.responsavel_id || '' %>">
                 <option value="">Selecione…</option>
                 <% opcoes.responsaveis.forEach(function (r) { %><option value="<%= r.id %>" <%= igual(b.responsavel_id, r.id) ? 'selected' : '' %>><%= r.nome %><%= r.cargo ? ' — ' + r.cargo : '' %></option><% }); %>
               </select>
@@ -157,7 +159,7 @@
             </div>
             <div>
               <label for="centro_custo_id" class="<%= lbl %>">Centro de custo <%- obrig %></label>
-              <select id="centro_custo_id" name="centro_custo_id" required class="input-field" data-original="<%= b.centro_custo_id || '' %>">
+              <select id="centro_custo_id" name="centro_custo_id" required <%= travaLoc %> class="input-field" data-original="<%= b.centro_custo_id || '' %>">
                 <option value="">Selecione…</option>
                 <% opcoes.centros.forEach(function (c) { %><option value="<%= c.id %>" <%= igual(b.centro_custo_id, c.id) ? 'selected' : '' %>><%= c.codigo ? c.codigo + ' — ' : '' %><%= c.nome %><%= c.unidade_id ? '' : ' (geral)' %></option><% }); %>
               </select>
@@ -165,9 +167,7 @@
             <div>
               <label for="situacao" class="<%= lbl %>">Situação <%- obrig %></label>
               <% if (situacaoTravada) { %>
-                <input type="hidden" name="situacao" value="<%= situacaoAtual %>">
                 <p class="py-2 text-sm"><span class="pill <%= regras.PILL_SITUACAO[situacaoAtual] %>"><%= regras.SITUACOES[situacaoAtual] %></span></p>
-                <p class="<%= ajuda %>">Definida por movimentação; não muda aqui.</p>
               <% } else { %>
                 <select id="situacao" name="situacao" class="input-field" data-original="<%= editando ? situacaoAtual : '' %>">
                   <% regras.SITUACOES_EDITAVEIS.forEach(function (k) { %><option value="<%= k %>" <%= situacaoAtual === k ? 'selected' : '' %>><%= regras.SITUACOES[k] %></option><% }); %>
@@ -175,12 +175,8 @@
               <% } %>
             </div>
             <% if (editando) { %>
-              <div id="blocoJustificativa" class="sm:col-span-2 <%= b.justificativa ? '' : 'hidden' %>">
-                <div class="alerta alerta-aviso mb-2">
-                  <p>Mudança de unidade, setor, responsável, centro de custo ou situação é feita por <strong>movimentação</strong>. Aqui ela só serve para <strong>corrigir um cadastro errado</strong>, e fica registrada no histórico com a justificativa.</p>
-                </div>
-                <label for="justificativa" class="<%= lbl %>">Justificativa da correção <%- obrig %></label>
-                <textarea id="justificativa" name="justificativa" rows="2" maxlength="1000" class="input-field" placeholder="Ex.: setor digitado errado na importação"><%= b.justificativa || '' %></textarea>
+              <div class="alerta alerta-info sm:col-span-2" role="note">
+                <p>Unidade, setor, responsável, centro de custo e situação mudam só por <strong>movimentação</strong> (transferência, mudança de setor/responsável, manutenção, cessão ou baixa), que fica registrada e, quando preciso, assinada. Use os botões da ficha do bem.</p>
               </div>
             <% } %>
           </fieldset>
@@ -436,19 +432,6 @@
     $('setor_novo').required = novo;
     if (novo) $('setor_novo').focus();
   });
-
-  // ── Correção de localização exige justificativa (edição) ──
-  var bloco = $('blocoJustificativa');
-  if (bloco) {
-    var locais = ['unidade_id', 'setor_id', 'responsavel_id', 'centro_custo_id', 'situacao'].map($).filter(Boolean);
-    var verificar = function () {
-      var mudou = locais.some(function (el) { return el.dataset.original !== undefined && String(el.value) !== String(el.dataset.original); });
-      bloco.classList.toggle('hidden', !mudou);
-      $('justificativa').required = mudou;
-    };
-    locais.forEach(function (el) { el.addEventListener('change', verificar); });
-    verificar();
-  }
 
   // ── Opções da unidade (setores, responsáveis, centros, contas, contratos, emendas) ──
   function preencher(sel, itens, vazio, rotulo, extra) {

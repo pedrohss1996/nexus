@@ -72,7 +72,173 @@ const EVENTOS = Object.freeze({
   anexo: 'Anexo incluído',
   anexo_removido: 'Anexo retirado da ficha',
   cancelamento: 'Cadastro cancelado',
+  transferencia_solicitada: 'Transferência solicitada',
+  transferencia_aprovada: 'Transferência aprovada — em trânsito',
+  transferencia_recebida: 'Transferência recebida',
+  transferencia_recusada: 'Recebimento recusado — volta à origem',
+  mudanca_interna: 'Mudança de setor / responsável',
+  manutencao_saida: 'Saída para manutenção',
+  manutencao_retorno: 'Retorno da manutenção',
+  cessao_saida: 'Cessão temporária',
+  cessao_retorno: 'Retorno da cessão',
+  baixa_solicitada: 'Baixa solicitada',
+  baixa: 'Baixa aprovada',
+  movimentacao_reprovada: 'Movimentação reprovada',
+  movimentacao_cancelada: 'Movimentação cancelada',
+  termo: 'Termo gerado para assinatura',
+  ocorrencia: 'Ocorrência registrada',
+  inventario_conferido: 'Conferido no inventário',
+  inventario_nao_localizado: 'Não localizado no inventário',
+  inventario_localizado: 'Localizado no inventário',
 });
+
+// ── Movimentações (fase 2) ─────────────────────────────────────────────────
+const TIPOS_MOV = Object.freeze({
+  transferencia: 'Transferência entre unidades',
+  mudanca_interna: 'Mudança de setor / responsável',
+  manutencao: 'Manutenção',
+  cessao: 'Cessão temporária',
+  baixa: 'Baixa',
+});
+
+const STATUS_MOV = Object.freeze({
+  solicitada: 'Solicitada',
+  aguardando_patrimonio: 'Aguardando o Patrimônio',
+  em_transito: 'Em trânsito',
+  em_andamento: 'Fora (aguardando retorno)',
+  concluida: 'Concluída',
+  recusada: 'Recusada no recebimento',
+  reprovada: 'Reprovada',
+  cancelada: 'Cancelada',
+});
+const STATUS_MOV_ABERTOS = Object.freeze(['solicitada', 'aguardando_patrimonio', 'em_transito', 'em_andamento']);
+
+const PILL_MOV = Object.freeze({
+  solicitada: 'pill-warn',
+  aguardando_patrimonio: 'pill-warn',
+  em_transito: 'pill-info',
+  em_andamento: 'pill-info',
+  concluida: 'pill-ok',
+  recusada: 'pill-bad',
+  reprovada: 'pill-bad',
+  cancelada: 'pill-neutral',
+});
+
+const MOTIVOS_BAIXA = Object.freeze({
+  doacao: 'Doação',
+  venda: 'Venda',
+  descarte: 'Descarte por inservibilidade',
+  furto_roubo: 'Furto / roubo',
+  extravio: 'Extravio',
+  sinistro: 'Sinistro',
+  devolucao_concedente: 'Devolução ao concedente',
+});
+
+const TIPOS_ARQ_MOV = Object.freeze({
+  laudo: 'Laudo de inservibilidade',
+  boletim_ocorrencia: 'Boletim de ocorrência',
+  termo_doacao: 'Termo de doação',
+  nf_venda: 'Nota fiscal de venda',
+  autorizacao_concedente: 'Autorização do órgão concedente',
+  orcamento: 'Orçamento',
+  nota_servico: 'Nota fiscal do serviço',
+  outro: 'Outro documento',
+});
+
+// Anexos exigidos na baixa: cada item é uma lista de tipos aceitos (basta um).
+// Bem de parceria exige ainda a autorização do concedente (art. 40 do
+// Estatuto e Lei 13.019/2014) — sem ela o sistema bloqueia a baixa.
+const DOCS_BAIXA = Object.freeze({
+  doacao: [['termo_doacao']],
+  venda: [['nf_venda']],
+  descarte: [['laudo']],
+  furto_roubo: [['boletim_ocorrencia']],
+  extravio: [['boletim_ocorrencia']],
+  sinistro: [['boletim_ocorrencia', 'laudo']],
+  devolucao_concedente: [],
+});
+
+function documentosFaltantesBaixa(motivo, tiposAnexados, parceria) {
+  const tem = new Set(tiposAnexados || []);
+  const exigidos = [...(DOCS_BAIXA[motivo] || [])];
+  if (parceria || motivo === 'devolucao_concedente') exigidos.push(['autorizacao_concedente']);
+  return exigidos
+    .filter(alternativas => !alternativas.some(t => tem.has(t)))
+    .map(alternativas => alternativas.map(t => TIPOS_ARQ_MOV[t]).join(' ou '));
+}
+
+const TIPOS_TERMO = Object.freeze({
+  transferencia: 'Termo de transferência',
+  responsabilidade: 'Termo de responsabilidade',
+  baixa: 'Termo de baixa',
+  inventario: 'Relatório de inventário',
+});
+
+const OCORRENCIAS = Object.freeze({
+  avaria: 'Avaria / dano',
+  nao_localizado: 'Bem não localizado',
+  localizado: 'Bem localizado',
+  observacao: 'Observação',
+});
+
+// Por que este bem não pode entrar numa nova movimentação (ou null).
+// Regra 10.4: em trânsito, em manutenção (ou cedido) ou em inventário aberto
+// não se movimenta de novo; baixado e cancelado também não.
+function bloqueioMovimentacao(bem, tipo, { movimentacaoAberta = null, inventarioAberto = null } = {}) {
+  if (!bem) return 'Bem não encontrado.';
+  if (bem.situacao === 'cancelado') return `${bem.plaqueta}: cadastro cancelado.`;
+  if (bem.situacao === 'baixado') return `${bem.plaqueta}: bem já baixado.`;
+  if (movimentacaoAberta) return `${bem.plaqueta}: já está na movimentação ${movimentacaoAberta} em andamento.`;
+  if (inventarioAberto) return `${bem.plaqueta}: a unidade está com o inventário ${inventarioAberto} aberto.`;
+  if (bem.situacao === 'transito') return `${bem.plaqueta}: está em trânsito.`;
+  if (bem.situacao === 'manutencao') return `${bem.plaqueta}: está em manutenção.`;
+  if (bem.situacao === 'cedido') return `${bem.plaqueta}: está cedido.`;
+  if (bem.situacao === 'nao_localizado' && tipo !== 'baixa') return `${bem.plaqueta}: não localizado — só pode ser baixado ou reencontrado.`;
+  return null;
+}
+
+// Primeiro status de uma transferência, pulando as etapas que o próprio
+// solicitante já cumpre (gestor da origem aprova; Patrimônio dá o aceite).
+function statusInicialTransferencia({ parceria, solicitanteAprovaOrigem, solicitanteEhPatrimonio }) {
+  if (!solicitanteAprovaOrigem) return 'solicitada';
+  if (parceria && !solicitanteEhPatrimonio) return 'aguardando_patrimonio';
+  return 'em_transito';
+}
+
+// Competência (1º dia do mês) a partir de 'AAAA-MM' ou data
+function lerCompetencia(v) {
+  const s = String(v || '').trim();
+  const r = /^(\d{4})-(\d{2})(?:-\d{2})?$/.exec(s);
+  if (!r) throw new ErroPatrimonio('Competência inválida: use AAAA-MM.');
+  const a = +r[1];
+  const m = +r[2];
+  if (a < 1900 || a > 2200 || m < 1 || m > 12) throw new ErroPatrimonio('Competência inválida.');
+  return `${a}-${String(m).padStart(2, '0')}-01`;
+}
+
+// Último dia do mês da competência 'AAAA-MM-01'
+function fimDaCompetencia(comp) {
+  const [a, m] = comp.split('-').map(Number);
+  const d = new Date(Date.UTC(a, m, 0));
+  return d.toISOString().slice(0, 10);
+}
+
+// Depreciação do mês da competência: acumulada no fim do mês menos a do fim
+// do mês anterior. Bem baixado para de depreciar na data da baixa.
+function depreciacaoDoMes(bem, comp) {
+  const fim = fimDaCompetencia(comp);
+  const [a, m] = comp.split('-').map(Number);
+  const fimAnterior = new Date(Date.UTC(a, m - 1, 0)).toISOString().slice(0, 10);
+  const limite = (ref) => (bem.baixado_em && String(bem.baixado_em).slice(0, 10) < ref ? String(bem.baixado_em).slice(0, 10) : ref);
+  const base = { valor: bem.valor_aquisicao, residual: bem.valor_residual, vidaUtil: bem.vida_util_meses, dataAquisicao: bem.data_aquisicao };
+  const ate = depreciacao(base, limite(fim));
+  const antes = depreciacao(base, limite(fimAnterior));
+  return {
+    valorMes: Math.round((ate.acumulada - antes.acumulada) * 100) / 100,
+    acumulada: ate.acumulada,
+    liquido: ate.liquido,
+  };
+}
 
 const CAMPOS = Object.freeze({
   plaqueta_anterior: 'Plaqueta anterior', descricao: 'Descrição', categoria_id: 'Categoria', marca: 'Marca', modelo: 'Modelo',
@@ -429,6 +595,52 @@ function acessoAmplo(ctx) {
   return verTudo(ctx) || (!!ctx && ctx.unidadesGestor.size > 0);
 }
 
+function ehResponsavelPelo(ctx, bem) {
+  return !!ctx && !!bem && bem.responsavel_id === ctx.userId;
+}
+
+// Item 8: solicitar transferência — Patrimônio, gestor e responsável.
+// Manutenção, cessão e baixa — Patrimônio e gestor da unidade.
+function podeSolicitar(ctx, bem, tipo) {
+  if (!ctx || !bem) return false;
+  const base = podeCadastrar(ctx) || ehGestorDa(ctx, bem.unidade_id);
+  if (tipo === 'transferencia' || tipo === 'mudanca_interna') return base || ehResponsavelPelo(ctx, bem);
+  return base;
+}
+
+// Aprovar na origem / receber no destino: Patrimônio ou gestor da unidade
+function podeAprovarNaUnidade(ctx, unidadeId) {
+  return podeCadastrar(ctx) || ehGestorDa(ctx, unidadeId);
+}
+
+// Aceite de bem de parceria: setor de Patrimônio
+function podeAceitarParceria(ctx) {
+  return podeCadastrar(ctx);
+}
+
+// Baixa: só a Diretoria Estatutária aprova (o admin do sistema também, para
+// não travar enquanto o grupo da Diretoria não estiver configurado)
+function podeAprovarBaixa(ctx) {
+  return !!ctx && (ctx.admin || ctx.papeis.has('diretoria'));
+}
+
+function podeGerenciarInventario(ctx) {
+  return podeCadastrar(ctx);
+}
+
+// Relatórios: Patrimônio, Contabilidade e Diretoria — todos; gestor — da sua unidade
+function podeVerRelatorios(ctx) {
+  return verTudo(ctx) || (!!ctx && ctx.unidadesGestor.size > 0);
+}
+
+function podeFecharDepreciacao(ctx) {
+  return podeEditarContabil(ctx);
+}
+
+function podeRegistrarOcorrencia(ctx, bem) {
+  return podeCadastrar(ctx) || (!!bem && (ehGestorDa(ctx, bem.unidade_id) || ehResponsavelPelo(ctx, bem)));
+}
+
 // ── Campos da ficha por grupo de permissão ─────────────────────────────────
 const CAMPOS_CONTABEIS = Object.freeze(['conta_contabil_id', 'vida_util_meses', 'valor_residual']);
 const CAMPOS_LOCALIZACAO = Object.freeze(['unidade_id', 'setor_id', 'responsavel_id', 'centro_custo_id', 'situacao']);
@@ -474,4 +686,28 @@ module.exports = {
   podeConfigurar,
   podeGerenciarPapeis,
   acessoAmplo,
+  TIPOS_MOV,
+  STATUS_MOV,
+  STATUS_MOV_ABERTOS,
+  PILL_MOV,
+  MOTIVOS_BAIXA,
+  TIPOS_ARQ_MOV,
+  DOCS_BAIXA,
+  TIPOS_TERMO,
+  OCORRENCIAS,
+  documentosFaltantesBaixa,
+  bloqueioMovimentacao,
+  statusInicialTransferencia,
+  lerCompetencia,
+  fimDaCompetencia,
+  depreciacaoDoMes,
+  ehResponsavelPelo,
+  podeSolicitar,
+  podeAprovarNaUnidade,
+  podeAceitarParceria,
+  podeAprovarBaixa,
+  podeGerenciarInventario,
+  podeVerRelatorios,
+  podeFecharDepreciacao,
+  podeRegistrarOcorrencia,
 };

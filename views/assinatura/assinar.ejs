@@ -46,7 +46,7 @@
         <span class="text-lg">✍️</span>
         <div>
           <p class="font-semibold text-gray-800 dark:text-white text-sm">Assinatura requerida</p>
-          <p class="text-xs text-gray-500 dark:text-gray-400">Grupo: <strong><%= assin.grupo_nome %></strong></p>
+          <p class="text-xs text-gray-500 dark:text-gray-400"><%= assin.designado ? 'Assinante' : 'Grupo' %>: <strong><%= assin.grupo_nome %></strong></p>
         </div>
       </div>
       <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">

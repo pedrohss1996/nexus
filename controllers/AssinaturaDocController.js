@@ -74,9 +74,10 @@ class AssinaturaDocController {
 
       // Buscar assinaturas pendentes deste documento
       const assinPendentes = await query(
-        `SELECT a.*, g.nome as grupo_nome
+        `SELECT a.*, coalesce(g.nome, ud.nome) as grupo_nome, (a.usuario_designado_id IS NOT NULL) AS designado
          FROM assinaturas_documentos a
          LEFT JOIN grupos g ON a.grupo_id = g.id
+         LEFT JOIN usuarios ud ON ud.id = a.usuario_designado_id
          WHERE a.documento_gerado_id = $1
          ORDER BY a.id ASC`,
         [doc.id]
@@ -84,7 +85,7 @@ class AssinaturaDocController {
 
       // Verificar se o usuário atual pode assinar alguma pendência — query única
       const gruposPendentes = assinPendentes.rows
-        .filter(a => a.status === 'pendente')
+        .filter(a => a.status === 'pendente' && a.grupo_id)
         .map(a => a.grupo_id);
 
       let gruposDoUsuario = new Set();
@@ -97,7 +98,7 @@ class AssinaturaDocController {
       }
 
       const pendentesParaUsuario = assinPendentes.rows
-        .filter(a => a.status === 'pendente' && gruposDoUsuario.has(a.grupo_id));
+        .filter(a => a.status === 'pendente' && podeAssinarLinha(a, req.user.id, gruposDoUsuario));
 
       res.render('assinatura/assinar', {
         title: `Assinar: ${doc.titulo || doc.template_nome}`,
@@ -140,9 +141,10 @@ class AssinaturaDocController {
 
         // Verificar que a assinatura pertence ao documento e está pendente
         const assinResult = await c.query(
-          `SELECT a.*, g.nome as grupo_nome
+          `SELECT a.*, coalesce(g.nome, ud.nome) as grupo_nome, (a.usuario_designado_id IS NOT NULL) AS designado
            FROM assinaturas_documentos a
            LEFT JOIN grupos g ON a.grupo_id = g.id
+         LEFT JOIN usuarios ud ON ud.id = a.usuario_designado_id
            WHERE a.id = $1 AND a.documento_gerado_id = $2 AND a.status = 'pendente'
            FOR UPDATE OF a`,
           [assinaturaId, doc.id]
@@ -152,13 +154,19 @@ class AssinaturaDocController {
         }
         const assin = assinResult.rows[0];
 
-        // Verificar que usuário pertence ao grupo
-        const pertence = await c.query(
-          `SELECT 1 FROM usuarios_grupos WHERE grupo_id = $1 AND usuario_id = $2`,
-          [assin.grupo_id, req.user.id]
-        );
-        if (pertence.rows.length === 0) {
-          throw new ErroAssinatura(403, 'Você não pertence ao grupo responsável por esta assinatura.');
+        // Assinante designado: só a própria pessoa. Senão, membro do grupo.
+        if (assin.usuario_designado_id) {
+          if (assin.usuario_designado_id !== req.user.id) {
+            throw new ErroAssinatura(403, 'Esta assinatura foi pedida a outra pessoa.');
+          }
+        } else {
+          const pertence = await c.query(
+            `SELECT 1 FROM usuarios_grupos WHERE grupo_id = $1 AND usuario_id = $2`,
+            [assin.grupo_id, req.user.id]
+          );
+          if (pertence.rows.length === 0) {
+            throw new ErroAssinatura(403, 'Você não pertence ao grupo responsável por esta assinatura.');
+          }
         }
 
         // Buscar dados completos do usuário (CPF, cargo, etc.)
@@ -175,7 +183,9 @@ class AssinaturaDocController {
         const usu = usuResult.rows[0] || {};
 
         // Cargo: preferir do cadastro, fallback para "membro do grupo"
-        const cargoAssinante = usu.cargo
+        const cargoAssinante = assin.usuario_designado_id
+          ? (usu.cargo || 'Assinante designado')
+          : usu.cargo
           ? usu.cargo + (usu.is_lider ? ' (Líder de ' + (usu.grupo_nome || '') + ')' : '')
           : (usu.is_lider ? 'Líder de ' + (usu.grupo_nome || '') : 'Membro de ' + (usu.grupo_nome || ''));
 
@@ -262,7 +272,8 @@ class AssinaturaDocController {
       const result = await query(
         `SELECT a.*,
                 u.nome  as usuario_nome, u.email as usuario_email,
-                g.nome  as grupo_nome,
+                coalesce(g.nome, ud.nome) as grupo_nome,
+                (a.usuario_designado_id IS NOT NULL) AS designado,
                 d.titulo as doc_titulo,
                 d.nome_arquivo,
                 d.token_assinatura,
@@ -270,6 +281,7 @@ class AssinaturaDocController {
          FROM assinaturas_documentos a
          LEFT JOIN usuarios            u ON u.id = a.usuario_id
          LEFT JOIN grupos              g ON g.id = a.grupo_id
+         LEFT JOIN usuarios            ud ON ud.id = a.usuario_designado_id
          LEFT JOIN documentos_gerados  d ON d.id = a.documento_gerado_id
          LEFT JOIN templates_pdf       t ON t.id = a.template_id
          WHERE a.hash_assinatura = $1`,
@@ -304,7 +316,7 @@ class AssinaturaDocController {
       const grupoIds = gruposResult.rows.map(r => r.grupo_id);
 
       let documentos = [];
-      if (grupoIds.length > 0) {
+      {
         const result = await query(
           `SELECT DISTINCT d.id, d.titulo, d.nome_arquivo, d.token_assinatura, d.gerado_em,
                   t.nome as template_nome,
@@ -313,7 +325,8 @@ class AssinaturaDocController {
            FROM assinaturas_documentos a
            JOIN documentos_gerados d ON d.id = a.documento_gerado_id
            LEFT JOIN templates_pdf t ON t.id = d.template_id
-           WHERE a.grupo_id = ANY($1) AND a.status = 'pendente'
+           WHERE a.status = 'pendente'
+             AND ((a.usuario_designado_id IS NULL AND a.grupo_id = ANY($1::int[])) OR a.usuario_designado_id = $2)
              AND a.documento_gerado_id NOT IN (
                SELECT documento_gerado_id FROM assinaturas_documentos
                WHERE usuario_id = $2 AND status = 'assinado'
@@ -355,9 +368,10 @@ class AssinaturaDocController {
 
       // Buscar todas as assinaturas (assinadas) deste documento
       const assinResult = await query(
-        `SELECT a.*, g.nome as grupo_nome
+        `SELECT a.*, coalesce(g.nome, ud.nome) as grupo_nome, (a.usuario_designado_id IS NOT NULL) AS designado
          FROM assinaturas_documentos a
          LEFT JOIN grupos g ON g.id = a.grupo_id
+         LEFT JOIN usuarios ud ON ud.id = a.usuario_designado_id
          WHERE a.documento_gerado_id = $1
          ORDER BY a.id ASC`,
         [doc.id]
@@ -406,10 +420,12 @@ class AssinaturaDocController {
       const { tokenIndividual } = req.params;
 
       const assinResult = await query(
-        `SELECT a.*, g.nome as grupo_nome, d.conteudo_html, d.titulo, d.token_assinatura,
+        `SELECT a.*, coalesce(g.nome, ud.nome) as grupo_nome, (a.usuario_designado_id IS NOT NULL) AS designado,
+                d.conteudo_html, d.titulo, d.token_assinatura,
                 d.id as doc_id, t.nome as template_nome
          FROM assinaturas_documentos a
          LEFT JOIN grupos g ON g.id = a.grupo_id
+         LEFT JOIN usuarios ud ON ud.id = a.usuario_designado_id
          LEFT JOIN documentos_gerados d ON d.id = a.documento_gerado_id
          LEFT JOIN templates_pdf t ON t.id = a.template_id
          WHERE a.token_individual = $1`,
@@ -428,21 +444,28 @@ class AssinaturaDocController {
 
       // Todas as assinaturas do documento para mostrar estado atual
       const todasResult = await query(
-        `SELECT a.*, g.nome as grupo_nome
+        `SELECT a.*, coalesce(g.nome, ud.nome) as grupo_nome, (a.usuario_designado_id IS NOT NULL) AS designado
          FROM assinaturas_documentos a
          LEFT JOIN grupos g ON g.id = a.grupo_id
+         LEFT JOIN usuarios ud ON ud.id = a.usuario_designado_id
          WHERE a.documento_gerado_id = $1
          ORDER BY a.id ASC`,
         [assin.doc_id]
       );
       const todasAssinaturas = todasResult.rows;
 
-      // Verificar se o usuário é membro do grupo desta assinatura
-      const pertence = await query(
-        `SELECT 1 FROM usuarios_grupos WHERE grupo_id = $1 AND usuario_id = $2`,
-        [assin.grupo_id, req.user.id]
-      );
-      const podeAssinar = pertence.rows.length > 0 && assin.status === 'pendente';
+      // Pessoa designada, ou membro do grupo desta assinatura
+      let pertence = false;
+      if (assin.usuario_designado_id) {
+        pertence = assin.usuario_designado_id === req.user.id;
+      } else {
+        const r = await query(
+          `SELECT 1 FROM usuarios_grupos WHERE grupo_id = $1 AND usuario_id = $2`,
+          [assin.grupo_id, req.user.id]
+        );
+        pertence = r.rows.length > 0;
+      }
+      const podeAssinar = pertence && assin.status === 'pendente';
 
       const baseUrl = `${req.protocol}://${req.get('host')}`;
       const htmlEstadoAtual = _buildDocumentoEstadoAtual(assin.conteudo_html, todasAssinaturas, baseUrl);
@@ -549,9 +572,9 @@ function _blocoAssinaturaHTML(assin, baseUrl) {
   </tr>
   <tr>
     <td style="padding:0 16px 6px 0;vertical-align:top;width:55%;">
-      <p style="margin:0 0 2px;font-size:9pt;font-weight:700;">${assin.nome_assinante || ''}</p>
-      <p style="margin:0 0 2px;color:#444;">${assin.cargo_assinante || ''}</p>
-      <p style="margin:0 0 2px;color:#444;">CPF: ${cpfMask} &nbsp;|&nbsp; Grupo: ${assin.grupo_nome || ''}</p>
+      <p style="margin:0 0 2px;font-size:9pt;font-weight:700;">${esc(assin.nome_assinante)}</p>
+      <p style="margin:0 0 2px;color:#444;">${esc(assin.cargo_assinante)}</p>
+      <p style="margin:0 0 2px;color:#444;">CPF: ${esc(cpfMask)}${assin.designado ? '' : ' &nbsp;|&nbsp; Grupo: ' + esc(assin.grupo_nome)}</p>
     </td>
     <td style="padding:0 0 6px;vertical-align:top;width:45%;border-left:1px solid #ddd;padding-left:14px;">
       <p style="margin:0 0 2px;color:#333;">Data/Hora: <strong>${dataHora}</strong></p>
@@ -577,10 +600,20 @@ function _blocoPendenteHTML(assin) {
   <tr>
     <td style="padding:6px 0;">
       <p style="margin:0 0 2px;font-size:7pt;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#888;">Assinatura Eletrônica Pendente</p>
-      <p style="margin:0;color:#666;">Grupo responsável: ${assin.grupo_nome || ''}</p>
+      <p style="margin:0;color:#666;">${assin.designado ? 'Assinante' : 'Grupo responsável'}: ${esc(assin.grupo_nome)}</p>
     </td>
   </tr>
 </table>`;
+}
+
+function esc(v) {
+  return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// Pode assinar a linha: pessoa designada, ou membro do grupo (gruposDoUsuario: Set)
+function podeAssinarLinha(a, usuarioId, gruposDoUsuario) {
+  if (a.usuario_designado_id) return a.usuario_designado_id === usuarioId;
+  return gruposDoUsuario.has(a.grupo_id);
 }
 
 function escapeRegex(s) {

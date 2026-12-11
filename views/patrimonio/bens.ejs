@@ -18,6 +18,9 @@
         <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
         Exportar Excel
       </a>
+      <% if (regras.podeVerRelatorios(ctxPat)) { %>
+        <a href="/patrimonio/relatorios/bens_unidade?<%= new URLSearchParams(Object.fromEntries(['unidade_id', 'categoria_id', 'origem'].filter(function (k) { return filtros[k]; }).map(function (k) { return [k, filtros[k]]; }))).toString() %>&formato=pdf" target="_blank" rel="noopener" class="btn-secondary" title="Bens por unidade e setor, com unidade, categoria e origem filtradas">Exportar PDF</a>
+      <% } %>
       <% if (ctxPat.podeCadastrar) { %>
         <a href="/patrimonio/bens/importar" class="btn-secondary">Importar planilha</a>
         <a href="/patrimonio/bens/novo" class="btn-primary">
@@ -112,14 +115,22 @@
   <form method="POST" action="/patrimonio/etiquetas" target="_blank" id="formLote">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <input type="hidden" name="voltar" value="<%= typeof paginaAtual !== 'undefined' ? paginaAtual : '/patrimonio/bens' %>">
-    <% if (podeEtiquetaAlgum && bens.length) { %>
-      <div class="mb-2 flex flex-wrap items-center gap-3 text-sm" id="barraLote">
-        <span class="text-muted" id="qtdSelecionados" aria-live="polite">Nenhum bem selecionado</span>
+    <% if (bens.length) { %>
+      <div class="mb-2 flex flex-wrap items-center gap-2 text-sm" id="barraLote">
+        <span class="mr-1 text-muted" id="qtdSelecionados" aria-live="polite">Nenhum bem selecionado</span>
+        <button type="button" class="btn-secondary" data-mov="transferencia" disabled>Transferir</button>
+        <button type="button" class="btn-secondary" data-mov="mudanca_interna" disabled>Mudar setor / responsável</button>
+        <% if (podeEtiquetaAlgum) { %>
+          <button type="button" class="btn-secondary" data-mov="manutencao" disabled>Manutenção</button>
+          <button type="button" class="btn-secondary text-red-700 dark:text-red-300" data-mov="baixa" disabled>Baixa</button>
+        <% } %>
+        <% if (podeEtiquetaAlgum) { %>
         <button type="submit" class="btn-secondary" id="btnEtiquetas" disabled>
           <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
           Imprimir etiquetas
         </button>
-        <span class="text-xs text-muted">PDF 50 × 25 mm, uma etiqueta por página</span>
+        <span class="text-xs text-muted">PDF 50 × 25 mm</span>
+        <% } %>
       </div>
     <% } %>
 
@@ -135,7 +146,7 @@
       <table class="w-full text-sm">
         <thead class="border-b border-line bg-raised text-xs font-medium text-muted">
           <tr>
-            <% if (podeEtiquetaAlgum) { %><th class="w-10 px-3 py-3 text-left"><input type="checkbox" id="selTodos" class="h-4 w-4 rounded border-gray-300" aria-label="Selecionar todos desta página"></th><% } %>
+            <th class="w-10 px-3 py-3 text-left"><input type="checkbox" id="selTodos" class="h-4 w-4 rounded border-gray-300" aria-label="Selecionar todos desta página"></th>
             <th class="px-3 py-3 text-left">Plaqueta</th>
             <th class="px-3 py-3 text-left">Descrição</th>
             <th class="hidden px-3 py-3 text-left md:table-cell">Unidade / setor</th>
@@ -148,9 +159,7 @@
         <tbody class="divide-y divide-line">
           <% bens.forEach(function (b) { var url = '/patrimonio/bens/' + encodeURIComponent(b.plaqueta); %>
             <tr class="row-link">
-              <% if (podeEtiquetaAlgum) { %>
-                <td class="px-3 py-3"><% if (b.podeEtiqueta && !regras.SITUACOES_INATIVAS.includes(b.situacao)) { %><input type="checkbox" name="ids" value="<%= b.id %>" class="sel-bem h-4 w-4 rounded border-gray-300" aria-label="Selecionar <%= b.plaqueta %>"><% } %></td>
-              <% } %>
+                <td class="px-3 py-3"><% if (!regras.SITUACOES_INATIVAS.includes(b.situacao)) { %><input type="checkbox" name="ids" value="<%= b.id %>" class="sel-bem h-4 w-4 rounded border-gray-300" aria-label="Selecionar <%= b.plaqueta %>"><% } %></td>
               <td class="whitespace-nowrap px-3 py-3"><a href="<%= url %>" class="font-mono text-[13px] font-semibold text-primary-700 hover:underline dark:text-primary-300"><%= b.plaqueta %></a>
                 <% if (b.plaqueta_anterior) { %><span class="block text-xs text-muted" title="Plaqueta anterior">ant. <%= b.plaqueta_anterior %></span><% } %>
               </td>
@@ -200,11 +209,19 @@
     function atualizar() {
       var n = itens.filter(function (c) { return c.checked; }).length;
       if (btn) btn.disabled = n === 0;
+      document.querySelectorAll('[data-mov]').forEach(function (b) { b.disabled = n === 0; });
       if (qtd) qtd.textContent = n === 0 ? 'Nenhum bem selecionado' : (n === 1 ? '1 bem selecionado' : n + ' bens selecionados');
       if (todos) { todos.checked = n > 0 && n === itens.length; todos.indeterminate = n > 0 && n < itens.length; }
     }
     if (todos) todos.addEventListener('change', function () { itens.forEach(function (c) { c.checked = todos.checked; }); atualizar(); });
     itens.forEach(function (c) { c.addEventListener('change', atualizar); });
+    // Movimentação dos selecionados (a tela seguinte confere permissão e bloqueios)
+    document.querySelectorAll('[data-mov]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var ids = itens.filter(function (c) { return c.checked; }).map(function (c) { return c.value; });
+        if (ids.length) location.href = '/patrimonio/movimentacoes/nova?tipo=' + b.getAttribute('data-mov') + '&ids=' + ids.join(',');
+      });
+    });
     // Depois de gerar o PDF (nova aba), recarrega para mostrar as etiquetas como impressas
     var lote = document.getElementById('formLote');
     if (lote) lote.addEventListener('submit', function () { setTimeout(function () { location.reload(); }, 1500); });

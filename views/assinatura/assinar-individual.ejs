@@ -33,7 +33,7 @@
       <h1 class="text-lg font-bold text-gray-900 dark:text-white">Assinatura Eletrônica</h1>
       <p class="text-sm text-gray-500 dark:text-gray-400">
         <%= assin.titulo || assin.template_nome || 'Documento' %>
-        &nbsp;·&nbsp; Grupo: <strong class="text-gray-700 dark:text-gray-300"><%= assin.grupo_nome %></strong>
+        &nbsp;·&nbsp; <%= assin.designado ? 'Assinante' : 'Grupo' %>: <strong class="text-gray-700 dark:text-gray-300"><%= assin.grupo_nome %></strong>
       </p>
     </div>
   </div>
@@ -63,7 +63,7 @@
         <div class="text-3xl mb-2">🔒</div>
         <p class="font-semibold text-amber-800 dark:text-amber-200">Você não tem permissão para assinar</p>
         <p class="text-sm text-amber-600 dark:text-amber-400 mt-1">
-          Apenas membros do grupo <strong><%= assin.grupo_nome %></strong> podem assinar aqui.
+          <% if (assin.designado) { %>Esta assinatura foi pedida a <strong><%= assin.grupo_nome %></strong>.<% } else { %>Apenas membros do grupo <strong><%= assin.grupo_nome %></strong> podem assinar aqui.<% } %>
         </p>
       </div>
 
@@ -73,7 +73,7 @@
         <div class="px-5 py-4 border-b border-gray-100 dark:border-slate-700 flex items-center justify-between">
           <div>
             <p class="font-semibold text-gray-800 dark:text-white text-sm">Assinatura requerida</p>
-            <p class="text-xs text-gray-500 dark:text-gray-400">Grupo: <strong><%= assin.grupo_nome %></strong></p>
+            <p class="text-xs text-gray-500 dark:text-gray-400"><%= assin.designado ? 'Assinante' : 'Grupo' %>: <strong><%= assin.grupo_nome %></strong></p>
           </div>
           <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
             <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Pendente

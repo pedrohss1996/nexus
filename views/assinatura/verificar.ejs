@@ -325,7 +325,7 @@
                   CPF: <span class="mono"><%= assinatura.cpf_assinante || '***.***.***-**' %></span>
                 </p>
                 <p class="vf-assin-info">
-                  Grupo: <strong><%= assinatura.grupo_nome %></strong>
+                  <%= assinatura.designado ? 'Assinante designado' : 'Grupo' %>: <strong><%= assinatura.grupo_nome %></strong>
                 </p>
               </div>
               <div class="vf-assin-col-right">

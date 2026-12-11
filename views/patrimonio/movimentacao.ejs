@@ -1,0 +1,280 @@
+<%- include('../partials/header', { title: title, user: user }) %>
+<%
+  var url = '/patrimonio/movimentacoes/' + mov.id;
+  var e = function (v) { return v == null || v === '' ? '—' : String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+  var campo = function (rotulo, valor, extra) {
+    return '<div class="min-w-0' + (extra ? ' ' + extra : '') + '"><dt class="text-xs text-muted">' + rotulo + '</dt><dd class="mt-0.5 break-words text-sm font-medium text-ink">' + valor + '</dd></div>';
+  };
+  var quando = function (nome, data) { return data ? e(nome) + ' <span class="font-normal text-muted">· ' + fmt.dataHora(data) + '</span>' : '—'; };
+
+  // Etapas para a linha do tempo
+  var etapas = [{ rotulo: 'Pedido', feito: true, quem: mov.solicitado_por_nome, em: mov.solicitado_em }];
+  if (mov.tipo === 'transferencia') {
+    etapas.push({ rotulo: 'Aprovação na origem', feito: !!mov.aprovado_em, quem: mov.aprovado_por_nome, em: mov.aprovado_em });
+    if (mov.exige_aceite_patrimonio) etapas.push({ rotulo: 'Aceite do Patrimônio', feito: !!mov.aceite_patrimonio_em, quem: mov.aceite_patrimonio_por_nome, em: mov.aceite_patrimonio_em });
+    etapas.push({ rotulo: 'Recebimento no destino', feito: mov.status === 'concluida', quem: mov.recebido_por_nome, em: mov.recebido_em });
+  } else if (mov.tipo === 'manutencao' || mov.tipo === 'cessao') {
+    etapas.push({ rotulo: 'Saída', feito: true, quem: mov.aprovado_por_nome, em: mov.aprovado_em });
+    etapas.push({ rotulo: 'Retorno', feito: mov.status === 'concluida', quem: mov.recebido_por_nome, em: mov.recebido_em });
+  } else {
+    etapas.push({ rotulo: mov.tipo === 'baixa' ? 'Aprovação da Diretoria' : 'Aprovação do gestor', feito: mov.status === 'concluida', quem: mov.aprovado_por_nome, em: mov.aprovado_em });
+  }
+  var encerrada = ['reprovada', 'recusada', 'cancelada'].indexOf(mov.status) >= 0;
+  var arqInput = 'text-sm text-muted file:mr-2 file:rounded-md file:border-0 file:bg-primary-50 file:px-2 file:py-1.5 file:text-xs file:font-medium file:text-primary-700 dark:file:bg-primary-950 dark:file:text-primary-200';
+%>
+<div class="dash">
+  <%- include('_topo') %>
+
+  <a href="/patrimonio/movimentacoes" class="text-sm text-muted hover:text-ink">← Movimentações</a>
+  <div class="mt-2 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+    <div>
+      <p class="font-mono text-sm font-bold text-primary-700 dark:text-primary-300"><%= mov.numero %></p>
+      <h1 class="mt-0.5 text-2xl font-semibold tracking-tight text-ink"><%= regras.TIPOS_MOV[mov.tipo] %><%= mov.motivo_baixa ? ' — ' + regras.MOTIVOS_BAIXA[mov.motivo_baixa] : '' %></h1>
+      <p class="mt-1 text-sm text-muted"><%= mov.unidade_origem_nome %><%= mov.tipo === 'transferencia' ? ' → ' + mov.unidade_destino_nome : '' %> · <%= itens.length %> bem(ns)</p>
+    </div>
+    <span class="pill <%= regras.PILL_MOV[mov.status] %> self-start text-sm"><%= regras.STATUS_MOV[mov.status] %></span>
+  </div>
+
+  <!-- Linha do tempo -->
+  <ol class="mt-5 flex flex-col gap-3 sm:flex-row sm:gap-0" aria-label="Etapas">
+    <% etapas.forEach(function (et, i) { var atual = !et.feito && !encerrada && (i === 0 || etapas[i - 1].feito); %>
+      <li class="flex flex-1 items-start gap-2 sm:flex-col sm:items-stretch">
+        <div class="flex items-center gap-2">
+          <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold <%= et.feito ? 'bg-primary-600 text-white' : atual ? 'border-2 border-primary-600 text-primary-700 dark:text-primary-300' : 'border border-line text-muted' %>"><%= et.feito ? '✓' : i + 1 %></span>
+          <% if (i < etapas.length - 1) { %><span class="hidden h-px flex-1 sm:block <%= et.feito ? 'bg-primary-600' : 'bg-line' %>" aria-hidden="true"></span><% } %>
+        </div>
+        <div class="sm:mt-2 sm:pr-3">
+          <p class="text-sm font-medium <%= et.feito || atual ? 'text-ink' : 'text-muted' %>"><%= et.rotulo %><%= atual ? ' — aguardando' : '' %></p>
+          <% if (et.feito && et.quem) { %><p class="text-xs text-muted"><%= et.quem %> · <%= fmt.dataHora(et.em) %></p><% } %>
+        </div>
+      </li>
+    <% }); %>
+  </ol>
+
+  <% if (mov.status === 'reprovada') { %><div class="alerta alerta-erro mt-4" role="note"><p><strong>Reprovada</strong> por <%= mov.reprovado_por_nome %> em <%= fmt.dataHora(mov.reprovado_em) %>: <%= mov.reprovacao_motivo %></p></div><% } %>
+  <% if (mov.status === 'recusada') { %><div class="alerta alerta-erro mt-4" role="note"><p><strong>Recebimento recusado</strong> por <%= mov.recebido_por_nome %> em <%= fmt.dataHora(mov.recebido_em) %>: <%= mov.recusa_motivo %>. Os bens voltaram para <%= mov.unidade_origem_nome %>.</p></div><% } %>
+  <% if (mov.status === 'cancelada') { %><div class="alerta alerta-aviso mt-4" role="note"><p>Cancelada em <%= fmt.dataHora(mov.cancelado_em) %>.</p></div><% } %>
+  <% if (mov.tipo === 'baixa' && faltam.length && mov.status === 'solicitada') { %>
+    <div class="alerta alerta-aviso mt-4" role="note"><p><strong>Faltam documentos:</strong> <%= faltam.join('; ') %>. A baixa não pode ser aprovada sem eles.</p></div>
+  <% } %>
+  <% if (mov.status === 'em_andamento' && mov.previsao_retorno_iso && mov.previsao_retorno_iso < hoje) { %>
+    <div class="alerta alerta-aviso mt-4" role="note"><p>Retorno previsto para <%= fmt.data(mov.previsao_retorno_iso) %> — atrasado.</p></div>
+  <% } %>
+
+  <div class="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-3">
+    <div class="flex min-w-0 flex-col gap-4 lg:col-span-2">
+      <section class="panel p-5" aria-labelledby="t-det">
+        <h2 id="t-det" class="mb-3 text-[15px] font-semibold text-ink">Detalhes</h2>
+        <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <%- campo('Motivo', e(mov.motivo), 'sm:col-span-2') %>
+          <%- campo('Pedido por', quando(mov.solicitado_por_nome, mov.solicitado_em)) %>
+          <% if (mov.tipo === 'transferencia' || mov.tipo === 'mudanca_interna') { %>
+            <%- campo(mov.tipo === 'transferencia' ? 'Destino' : 'Unidade', e(mov.unidade_destino_nome)) %>
+            <%- campo('Setor / sala', e(mov.setor_destino_nome || (mov.tipo === 'mudanca_interna' ? 'mantido' : ''))) %>
+            <%- campo('Novo responsável', e(mov.responsavel_destino_nome || (mov.tipo === 'mudanca_interna' ? 'mantido' : ''))) %>
+            <%- campo('Centro de custo', e(mov.centro_custo_destino_nome || (mov.tipo === 'mudanca_interna' ? 'mantido' : ''))) %>
+          <% } %>
+          <% if (mov.tipo === 'manutencao' || mov.tipo === 'cessao') { %>
+            <%- campo(mov.tipo === 'manutencao' ? 'Fornecedor / conserto' : 'Cedido para', e(mov.fornecedor_nome || mov.terceiro)) %>
+            <%- campo('Saída', fmt.data(mov.data_saida_iso)) %>
+            <%- campo('Previsão de retorno', fmt.data(mov.previsao_retorno_iso)) %>
+            <% if (mov.data_retorno_iso) { %><%- campo('Retorno', fmt.data(mov.data_retorno_iso)) %><% } %>
+            <% if (mov.custo != null) { %><%- campo('Custo', fmt.moeda(mov.custo)) %><% } %>
+            <% if (mov.retorno_obs) { %><%- campo('Observação do retorno', e(mov.retorno_obs), 'sm:col-span-2') %><% } %>
+          <% } %>
+          <% if (mov.tipo === 'baixa') { %>
+            <%- campo('Data da baixa', fmt.data(mov.data_baixa_iso)) %>
+            <% if (mov.valor_baixa != null) { %><%- campo('Valor da venda', fmt.moeda(mov.valor_baixa)) %><% } %>
+          <% } %>
+          <% if (mov.aprovado_em && mov.tipo !== 'manutencao' && mov.tipo !== 'cessao') { %><%- campo('Aprovação', quando(mov.aprovado_por_nome, mov.aprovado_em) + (mov.aprovacao_obs ? '<span class="block text-xs font-normal text-muted">' + e(mov.aprovacao_obs) + '</span>' : '')) %><% } %>
+          <% if (mov.aceite_patrimonio_em) { %><%- campo('Aceite do Patrimônio', quando(mov.aceite_patrimonio_por_nome, mov.aceite_patrimonio_em) + (mov.aceite_patrimonio_obs ? '<span class="block text-xs font-normal text-muted">' + e(mov.aceite_patrimonio_obs) + '</span>' : '')) %><% } %>
+          <% if (mov.recebido_em && mov.tipo === 'transferencia' && mov.status === 'concluida') { %><%- campo('Recebido por', quando(mov.recebido_por_nome, mov.recebido_em)) %><% } %>
+        </dl>
+      </section>
+
+      <section class="panel overflow-x-auto" aria-labelledby="t-bens">
+        <h2 id="t-bens" class="px-5 pt-5 text-[15px] font-semibold text-ink">Bens</h2>
+        <table class="mt-3 w-full text-sm">
+          <thead class="border-y border-line bg-raised text-xs font-medium text-muted">
+            <tr>
+              <th class="px-4 py-2 text-left">Plaqueta</th>
+              <th class="px-4 py-2 text-left">Descrição</th>
+              <th class="hidden px-4 py-2 text-left md:table-cell">Estava em</th>
+              <th class="px-4 py-2 text-left">Situação atual</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-line">
+            <% itens.forEach(function (i) { %>
+              <tr>
+                <td class="whitespace-nowrap px-4 py-2"><a href="/patrimonio/bens/<%= encodeURIComponent(i.plaqueta) %>" class="font-mono text-[13px] font-semibold text-primary-700 hover:underline dark:text-primary-300"><%= i.plaqueta %></a></td>
+                <td class="px-4 py-2 text-ink"><%= i.descricao %><% if (i.origem_recurso !== 'proprio') { %><span class="block text-xs text-violet-700 dark:text-violet-300"><%= regras.ORIGENS[i.origem_recurso] %><%= i.instrumento ? ' · ' + i.instrumento : '' %></span><% } %></td>
+                <td class="hidden px-4 py-2 text-muted md:table-cell"><%= i.setor_origem_nome %><span class="block text-xs"><%= i.responsavel_origem_nome %></span></td>
+                <td class="px-4 py-2"><span class="pill <%= regras.PILL_SITUACAO[i.situacao] %>"><%= regras.SITUACOES[i.situacao] %></span><% if (i.estado_retorno) { %><span class="block text-xs text-muted">voltou <%= regras.ESTADOS[i.estado_retorno].toLowerCase() %></span><% } %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </section>
+    </div>
+
+    <aside class="flex min-w-0 flex-col gap-4">
+      <% if (pode.decidir) { var rot = mov.status === 'aguardando_patrimonio' ? 'Dar aceite' : mov.tipo === 'baixa' ? 'Aprovar baixa' : 'Aprovar'; %>
+        <section class="panel border-primary-200 p-5 dark:border-primary-800" aria-labelledby="t-dec">
+          <h2 id="t-dec" class="text-[15px] font-semibold text-ink"><%= mov.status === 'aguardando_patrimonio' ? 'Aceite do Patrimônio' : 'Sua decisão' %></h2>
+          <p class="mt-1 text-sm text-muted">
+            <% if (mov.status === 'aguardando_patrimonio') { %>Bem de parceria: confira se o destino é compatível com o instrumento (termo, contrato ou emenda).
+            <% } else if (mov.tipo === 'baixa') { %>A baixa tira os bens do patrimônio. Confira os documentos anexados.
+            <% } else if (mov.tipo === 'transferencia') { %>Aprovando, os bens ficam em trânsito até o recebimento no destino<%= mov.exige_aceite_patrimonio ? ' (antes, o Patrimônio dá o aceite da parceria)' : '' %>.
+            <% } else { %>Aprovando, o setor/responsável dos bens muda agora.<% } %>
+          </p>
+          <form method="POST" action="<%= url %>/aprovar" class="mt-3 flex flex-col gap-2">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <label for="obsAprov" class="text-xs font-medium text-muted">Observação <span class="font-normal">(opcional)</span></label>
+            <textarea id="obsAprov" name="obs" rows="2" maxlength="1000" class="input-field"></textarea>
+            <button type="submit" class="btn-primary justify-center" <%= mov.tipo === 'baixa' && faltam.length ? 'disabled title="Faltam documentos"' : '' %>><%= rot %></button>
+          </form>
+          <button type="button" class="btn-secondary mt-2 w-full justify-center text-red-700 dark:text-red-300" data-abrir="dlgReprovar">Reprovar</button>
+        </section>
+      <% } %>
+
+      <% if (pode.receber) { %>
+        <section class="panel border-primary-200 p-5 dark:border-primary-800" aria-labelledby="t-rec">
+          <h2 id="t-rec" class="text-[15px] font-semibold text-ink">Recebimento em <%= mov.unidade_destino_nome %></h2>
+          <p class="mt-1 text-sm text-muted">Confirme quando os bens chegarem. Pode ajustar setor, responsável e centro de custo.</p>
+          <form method="POST" action="<%= url %>/receber" class="mt-3 flex flex-col gap-2">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <label class="flex flex-col gap-1 text-xs font-medium text-muted">Setor / sala
+              <select name="setor_id" class="input-field"><% destino.setores.forEach(function (s) { %><option value="<%= s.id %>" <%= s.id === mov.setor_destino_id ? 'selected' : '' %>><%= s.nome %></option><% }); %></select>
+            </label>
+            <label class="flex flex-col gap-1 text-xs font-medium text-muted">Responsável
+              <select name="responsavel_id" class="input-field"><% destino.responsaveis.forEach(function (r) { %><option value="<%= r.id %>" <%= r.id === mov.responsavel_destino_id ? 'selected' : '' %>><%= r.nome %></option><% }); %></select>
+            </label>
+            <label class="flex flex-col gap-1 text-xs font-medium text-muted">Centro de custo
+              <select name="centro_custo_id" class="input-field"><% destino.centros.forEach(function (c) { %><option value="<%= c.id %>" <%= c.id === mov.centro_custo_destino_id ? 'selected' : '' %>><%= c.codigo ? c.codigo + ' — ' : '' %><%= c.nome %></option><% }); %></select>
+            </label>
+            <button type="submit" class="btn-primary justify-center">Confirmar recebimento</button>
+          </form>
+          <button type="button" class="btn-secondary mt-2 w-full justify-center text-red-700 dark:text-red-300" data-abrir="dlgRecusar">Recusar recebimento</button>
+        </section>
+      <% } %>
+
+      <% if (pode.retorno) { %>
+        <section class="panel border-primary-200 p-5 dark:border-primary-800" aria-labelledby="t-ret">
+          <h2 id="t-ret" class="text-[15px] font-semibold text-ink">Registrar retorno</h2>
+          <form method="POST" action="<%= url %>/retorno" class="mt-3 flex flex-col gap-2">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <label class="flex flex-col gap-1 text-xs font-medium text-muted">Data do retorno
+              <input type="date" name="data_retorno" value="<%= hoje %>" max="<%= hoje %>" min="<%= mov.data_saida_iso %>" class="input-field" required>
+            </label>
+            <% if (mov.tipo === 'manutencao') { %>
+              <label class="flex flex-col gap-1 text-xs font-medium text-muted">Custo final (R$)
+                <input type="text" name="custo" inputmode="decimal" class="input-field" placeholder="<%= mov.custo != null ? fmt.numero(mov.custo) : '0,00' %>">
+              </label>
+            <% } %>
+            <% itens.forEach(function (i) { %>
+              <label class="flex flex-col gap-1 text-xs font-medium text-muted">Estado de <%= i.plaqueta %>
+                <select name="estado_<%= i.bem_id %>" class="input-field">
+                  <% Object.keys(regras.ESTADOS).forEach(function (k) { %><option value="<%= k %>" <%= k === i.estado_conservacao ? 'selected' : '' %>><%= regras.ESTADOS[k] %></option><% }); %>
+                </select>
+              </label>
+            <% }); %>
+            <label class="flex flex-col gap-1 text-xs font-medium text-muted">Observação
+              <textarea name="retorno_obs" rows="2" maxlength="1000" class="input-field" placeholder="Ex.: troca da placa-mãe; garantia de 90 dias"></textarea>
+            </label>
+            <button type="submit" class="btn-primary justify-center">Registrar retorno</button>
+          </form>
+        </section>
+      <% } %>
+
+      <% if (pode.cancelar) { %>
+        <form method="POST" action="<%= url %>/cancelar" data-confirmar="Cancelar o pedido <%= mov.numero %>?">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="btn-secondary w-full justify-center">Cancelar pedido</button>
+        </form>
+      <% } %>
+
+      <section class="panel p-5" aria-labelledby="t-anx" id="anexos">
+        <h2 id="t-anx" class="mb-3 text-[15px] font-semibold text-ink">Documentos</h2>
+        <% if (!arquivos.length) { %><p class="text-sm text-muted">Nenhum documento anexado.</p><% } %>
+        <ul class="flex flex-col gap-2 text-sm">
+          <% arquivos.forEach(function (a) { %>
+            <li class="flex items-start gap-2">
+              <span class="pill pill-neutral mt-0.5"><%= regras.TIPOS_ARQ_MOV[a.tipo] %></span>
+              <a href="/<%= a.caminho %>" target="_blank" rel="noopener" class="min-w-0 flex-1 break-words text-primary-700 hover:underline dark:text-primary-300"><%= a.nome_original %></a>
+            </li>
+          <% }); %>
+        </ul>
+        <% if (pode.anexar) { %>
+          <form method="POST" action="<%= url %>/arquivos?_csrf=<%= encodeURIComponent(csrfToken) %>" enctype="multipart/form-data" class="mt-4 flex flex-col gap-2 border-t border-line pt-4">
+            <label for="tipoAnexo" class="text-xs font-medium text-muted">Anexar documento</label>
+            <select id="tipoAnexo" class="input-field">
+              <% Object.keys(regras.TIPOS_ARQ_MOV).forEach(function (k) { %><option value="<%= k %>" <%= k === 'outro' ? 'selected' : '' %>><%= regras.TIPOS_ARQ_MOV[k] %></option><% }); %>
+            </select>
+            <input type="file" name="anexo_outro" id="arqAnexo" required multiple aria-label="Arquivo" class="<%= arqInput %>">
+            <button type="submit" class="btn-secondary self-start">Enviar</button>
+          </form>
+        <% } %>
+      </section>
+
+      <section class="panel p-5" aria-labelledby="t-trm">
+        <h2 id="t-trm" class="mb-3 text-[15px] font-semibold text-ink">Termos</h2>
+        <% if (!termos.length) { %><p class="text-sm text-muted"><%= mov.tipo === 'transferencia' ? 'O termo de transferência é gerado na aprovação.' : mov.tipo === 'baixa' ? 'O termo de baixa é gerado na aprovação.' : 'Nenhum termo.' %></p><% } %>
+        <ul class="flex flex-col gap-2 text-sm">
+          <% termos.forEach(function (t) { var ok = t.assinatura && t.assinatura.status === 'assinado'; %>
+            <li>
+              <% if (t.linkAssinar) { %><a href="<%= t.linkAssinar %>" class="font-mono text-[13px] font-semibold text-primary-700 hover:underline dark:text-primary-300"><%= t.numero %></a><% } else { %><span class="font-mono text-[13px] font-semibold"><%= t.numero %></span><% } %>
+              <span class="text-ink"><%= regras.TIPOS_TERMO[t.tipo] %></span>
+              <span class="pill <%= ok ? 'pill-ok' : 'pill-warn' %> ml-1"><%= ok ? 'Assinado' : (t.assinatura ? t.assinatura.assinadas + '/' + t.assinatura.total + ' assinaturas' : 'Pendente') %></span>
+              <% if (t.linkPdf) { %><a href="<%= t.linkPdf %>" target="_blank" rel="noopener" class="ml-1 text-xs text-primary-700 underline dark:text-primary-300">PDF</a><% } %>
+            </li>
+          <% }); %>
+        </ul>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<% if (pode.decidir) { %>
+<dialog id="dlgReprovar" class="w-full max-w-lg rounded-lg border border-line bg-surface p-0 text-ink shadow-2xl backdrop:bg-black/50" aria-labelledby="t-repr">
+  <form method="POST" action="<%= url %>/reprovar" class="p-5">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <h2 id="t-repr" class="text-lg font-semibold">Reprovar <%= mov.numero %></h2>
+    <label for="motivoRepr" class="mt-4 block text-xs font-medium text-gray-700 dark:text-gray-300">Motivo <span class="text-red-500">*</span></label>
+    <textarea id="motivoRepr" name="motivo" required minlength="5" maxlength="1000" rows="3" class="input-field"></textarea>
+    <div class="mt-4 flex justify-end gap-2">
+      <button type="button" class="btn-secondary" data-fechar>Voltar</button>
+      <button type="submit" class="btn-primary bg-red-600 hover:bg-red-700">Reprovar</button>
+    </div>
+  </form>
+</dialog>
+<% } %>
+<% if (pode.receber) { %>
+<dialog id="dlgRecusar" class="w-full max-w-lg rounded-lg border border-line bg-surface p-0 text-ink shadow-2xl backdrop:bg-black/50" aria-labelledby="t-rec2">
+  <form method="POST" action="<%= url %>/recusar" class="p-5">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <h2 id="t-rec2" class="text-lg font-semibold">Recusar o recebimento</h2>
+    <p class="mt-1 text-sm text-muted">Os bens voltam para <%= mov.unidade_origem_nome %> e o pedido é encerrado.</p>
+    <label for="motivoRec" class="mt-4 block text-xs font-medium text-gray-700 dark:text-gray-300">Justificativa <span class="text-red-500">*</span></label>
+    <textarea id="motivoRec" name="motivo" required minlength="5" maxlength="1000" rows="3" class="input-field" placeholder="Ex.: equipamento chegou danificado"></textarea>
+    <div class="mt-4 flex justify-end gap-2">
+      <button type="button" class="btn-secondary" data-fechar>Voltar</button>
+      <button type="submit" class="btn-primary bg-red-600 hover:bg-red-700">Recusar</button>
+    </div>
+  </form>
+</dialog>
+<% } %>
+
+<script>
+  (function () {
+    document.querySelectorAll('[data-abrir]').forEach(function (b) {
+      var d = document.getElementById(b.getAttribute('data-abrir'));
+      if (!d) return;
+      b.addEventListener('click', function () { d.showModal(); var t = d.querySelector('textarea'); if (t) t.focus(); });
+      d.querySelectorAll('[data-fechar]').forEach(function (x) { x.addEventListener('click', function () { d.close(); }); });
+    });
+    var tipo = document.getElementById('tipoAnexo');
+    var arq = document.getElementById('arqAnexo');
+    if (tipo && arq) tipo.addEventListener('change', function () { arq.name = 'anexo_' + tipo.value; });
+  })();
+</script>
+<%- include('../partials/footer') %>

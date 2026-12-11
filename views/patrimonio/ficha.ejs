@@ -44,11 +44,57 @@
           </button>
         </form>
       <% } %>
+      <% var novaMov = function (t) { return '/patrimonio/movimentacoes/nova?tipo=' + t + '&ids=' + bem.id; }; %>
+      <% if (pode.transferir || pode.mudar || pode.manutencao || pode.baixa) { %>
+        <details class="menu-acoes relative">
+          <summary class="btn-secondary cursor-pointer list-none">
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+            Movimentar
+            <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          </summary>
+          <div class="absolute right-0 z-20 mt-1 flex w-64 flex-col rounded-lg border border-line bg-surface py-1 text-sm shadow-lg" role="menu">
+            <% if (pode.transferir) { %><a role="menuitem" class="px-4 py-2 text-ink hover:bg-raised" href="<%= novaMov('transferencia') %>">Transferir para outra unidade</a><% } %>
+            <% if (pode.mudar) { %><a role="menuitem" class="px-4 py-2 text-ink hover:bg-raised" href="<%= novaMov('mudanca_interna') %>">Mudar setor / responsável</a><% } %>
+            <% if (pode.manutencao) { %>
+              <a role="menuitem" class="px-4 py-2 text-ink hover:bg-raised" href="<%= novaMov('manutencao') %>">Enviar para manutenção</a>
+              <a role="menuitem" class="px-4 py-2 text-ink hover:bg-raised" href="<%= novaMov('cessao') %>">Ceder temporariamente</a>
+            <% } %>
+            <% if (pode.baixa) { %><a role="menuitem" class="border-t border-line px-4 py-2 text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/30" href="<%= novaMov('baixa') %>">Pedir baixa</a><% } %>
+          </div>
+        </details>
+      <% } %>
+      <% if (pode.termo) { %>
+        <button type="button" class="btn-secondary" id="btnTermo">Termo de responsabilidade</button>
+      <% } %>
+      <% if (pode.ocorrencia) { %>
+        <button type="button" class="btn-secondary hidden sm:inline-flex" data-abrir-ocorrencia>Registrar ocorrência</button>
+      <% } %>
       <% if (pode.cancelar) { %>
         <button type="button" class="btn-secondary text-red-700 hover:text-red-800 dark:text-red-300" id="btnCancelar">Cancelar cadastro</button>
       <% } %>
     </div>
   </div>
+
+  <% if (invConferir || pode.transferir || pode.ocorrencia) { %>
+    <!-- Atalhos no celular (quem chega pelo QR code da etiqueta) -->
+    <div class="mt-4 grid grid-cols-1 gap-2 sm:hidden">
+      <% if (invConferir) { %>
+        <a href="/patrimonio/inventarios/<%= invConferir.id %>/conferir?plaqueta=<%= encodeURIComponent(bem.plaqueta) %>" class="btn-primary justify-center py-3 text-base">Confirmar no inventário <%= invConferir.numero %></a>
+      <% } %>
+      <% if (pode.transferir) { %><a href="<%= novaMov('transferencia') %>" class="btn-secondary justify-center py-3 text-base">Solicitar transferência</a><% } %>
+      <% if (pode.ocorrencia) { %><button type="button" class="btn-secondary justify-center py-3 text-base" data-abrir-ocorrencia>Registrar ocorrência</button><% } %>
+    </div>
+  <% } %>
+
+  <% if (movAberta) { %>
+    <div class="alerta alerta-info mt-4" role="note">
+      <p>Em movimentação: <a class="font-semibold underline" href="/patrimonio/movimentacoes/<%= movAberta.id %>"><%= movAberta.numero %></a> — <%= regras.TIPOS_MOV[movAberta.tipo] %>, <%= regras.STATUS_MOV[movAberta.status].toLowerCase() %>. Outra movimentação só depois da conclusão.</p>
+    </div>
+  <% } else if (invAberto && ativo) { %>
+    <div class="alerta alerta-info mt-4" role="note">
+      <p>A unidade está com o inventário <strong><%= invAberto.numero %></strong> aberto: transferências bloqueadas até o encerramento.</p>
+    </div>
+  <% } %>
 
   <% if (bem.situacao === 'cancelado') { %>
     <div class="alerta alerta-erro mt-4" role="note">
@@ -116,6 +162,46 @@
           <%- campo('Valor líquido', '<span class="text-base">' + fmt.moeda(dep.liquido) + '</span>') %>
         </dl>
         <p class="mt-3 text-xs text-muted">Método linear, a partir do mês seguinte à aquisição; posição em <%= fmt.data(new Date()) %>.</p>
+      </section>
+
+      <section class="panel p-5" aria-labelledby="t-movs" id="movimentacoes">
+        <h2 id="t-movs" class="mb-3 text-[15px] font-semibold text-ink">Movimentações</h2>
+        <% if (!movs.length) { %>
+          <p class="text-sm text-muted">Nenhuma movimentação. Transferências, mudanças de setor ou responsável, manutenção e baixa ficam registradas aqui.</p>
+        <% } else { %>
+          <ul class="divide-y divide-line text-sm">
+            <% movs.forEach(function (m) { %>
+              <li class="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span class="min-w-0">
+                  <a href="/patrimonio/movimentacoes/<%= m.id %>" class="font-mono text-[13px] font-semibold text-primary-700 hover:underline dark:text-primary-300"><%= m.numero %></a>
+                  <span class="ml-1 text-ink"><%= regras.TIPOS_MOV[m.tipo] %></span>
+                  <span class="block text-xs text-muted"><%= fmt.data(m.solicitado_em) %><%= m.unidade_destino_nome && m.tipo === 'transferencia' ? ' · ' + m.unidade_origem_nome + ' → ' + m.unidade_destino_nome : '' %></span>
+                </span>
+                <span class="pill <%= regras.PILL_MOV[m.status] %>"><%= regras.STATUS_MOV[m.status] %></span>
+              </li>
+            <% }); %>
+          </ul>
+        <% } %>
+      </section>
+
+      <section class="panel p-5" aria-labelledby="t-termos" id="termos">
+        <h2 id="t-termos" class="mb-3 text-[15px] font-semibold text-ink">Termos</h2>
+        <% if (!termos.length) { %>
+          <p class="text-sm text-muted">Nenhum termo. O termo de responsabilidade é gerado a cada troca de responsável e no fim de cada inventário.</p>
+        <% } else { %>
+          <ul class="divide-y divide-line text-sm">
+            <% termos.forEach(function (t) { var ok = t.assinatura && t.assinatura.status === 'assinado'; %>
+              <li class="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span class="min-w-0">
+                  <% if (t.linkAssinar) { %><a href="<%= t.linkAssinar %>" class="font-mono text-[13px] font-semibold text-primary-700 hover:underline dark:text-primary-300"><%= t.numero %></a><% } else { %><span class="font-mono text-[13px] font-semibold"><%= t.numero %></span><% } %>
+                  <span class="ml-1 text-ink"><%= regras.TIPOS_TERMO[t.tipo] %></span>
+                  <span class="block text-xs text-muted"><%= fmt.data(t.criado_em) %><%= t.responsavel_nome ? ' · ' + t.responsavel_nome : '' %></span>
+                </span>
+                <span class="pill <%= ok ? 'pill-ok' : 'pill-warn' %>"><%= ok ? 'Assinado' : 'Aguardando assinatura' + (t.assinatura ? ' (' + t.assinatura.assinadas + '/' + t.assinatura.total + ')' : '') %></span>
+              </li>
+            <% }); %>
+          </ul>
+        <% } %>
       </section>
     </div>
 
@@ -219,6 +305,68 @@
 </dialog>
 <% } %>
 
+<% if (pode.ocorrencia) { %>
+<dialog id="dlgOcorrencia" class="w-full max-w-lg rounded-lg border border-line bg-surface p-0 text-ink shadow-2xl backdrop:bg-black/50" aria-labelledby="t-ocorrencia">
+  <form method="POST" action="<%= urlFicha %>/ocorrencia" class="p-5">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <h2 id="t-ocorrencia" class="text-lg font-semibold">Registrar ocorrência — <%= bem.plaqueta %></h2>
+    <p class="mt-1 text-sm text-muted">Fica no histórico do bem e avisa o Patrimônio e o gestor da unidade.<% if (!regras.podeAprovarNaUnidade(ctxPat, bem.unidade_id)) { %> A situação do bem só muda depois da análise deles.<% } %></p>
+    <fieldset class="mt-4">
+      <legend class="text-xs font-medium text-gray-700 dark:text-gray-300">O que aconteceu? <span class="text-red-500">*</span></legend>
+      <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <% Object.keys(regras.OCORRENCIAS).forEach(function (k, i) { if (k === 'localizado' && bem.situacao !== 'nao_localizado') return; if (k === 'nao_localizado' && bem.situacao !== 'ativo') return; %>
+          <label class="flex items-center gap-2 rounded-md border border-line px-3 py-2 text-sm"><input type="radio" name="tipo" value="<%= k %>" required <%= i === 0 ? 'checked' : '' %>> <%= regras.OCORRENCIAS[k] %></label>
+        <% }); %>
+      </div>
+    </fieldset>
+    <label for="ocDescricao" class="mt-4 block text-xs font-medium text-gray-700 dark:text-gray-300">Descrição <span class="text-red-500">*</span></label>
+    <textarea id="ocDescricao" name="descricao" required minlength="5" maxlength="1000" rows="3" class="input-field" placeholder="Ex.: tela trincada após queda; aguardando avaliação"></textarea>
+    <div class="mt-4 flex justify-end gap-2">
+      <button type="button" class="btn-secondary" data-fechar>Voltar</button>
+      <button type="submit" class="btn-primary">Registrar</button>
+    </div>
+  </form>
+</dialog>
+<% } %>
+
+<% if (pode.termo) { %>
+<dialog id="dlgTermo" class="w-full max-w-lg rounded-lg border border-line bg-surface p-0 text-ink shadow-2xl backdrop:bg-black/50" aria-labelledby="t-termo">
+  <form method="POST" action="/patrimonio/termos/responsabilidade" class="p-5">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <input type="hidden" name="bem_id" value="<%= bem.id %>">
+    <h2 id="t-termo" class="text-lg font-semibold">Termo de responsabilidade</h2>
+    <p class="mt-1 text-sm text-muted">Gera o termo e envia para <strong><%= bem.responsavel_nome %></strong> assinar no módulo Assinaturas.</p>
+    <div class="mt-4 flex flex-col gap-2 text-sm">
+      <label class="flex items-start gap-2 rounded-md border border-line px-3 py-2"><input type="radio" name="modo" value="bem" checked class="mt-0.5"> <span>Só deste bem (<%= bem.plaqueta %>)</span></label>
+      <label class="flex items-start gap-2 rounded-md border border-line px-3 py-2"><input type="radio" name="modo" value="responsavel" class="mt-0.5"> <span>Todos os bens de <%= bem.responsavel_nome %> em <%= bem.unidade_nome %></span></label>
+    </div>
+    <div class="mt-4 flex justify-end gap-2">
+      <button type="button" class="btn-secondary" data-fechar>Voltar</button>
+      <button type="submit" class="btn-primary">Gerar e enviar</button>
+    </div>
+  </form>
+</dialog>
+<% } %>
+
+<script>
+  (function () {
+    // Diálogos: fecham só pelo botão (clique fora não fecha)
+    function ligar(dlgId, gatilhos) {
+      var d = document.getElementById(dlgId);
+      if (!d) return;
+      gatilhos.forEach(function (b) { b.addEventListener('click', function () { d.showModal(); var c = d.querySelector('textarea, input[type=radio]'); if (c) c.focus(); }); });
+      d.querySelectorAll('[data-fechar]').forEach(function (b) { b.addEventListener('click', function () { d.close(); }); });
+    }
+    ligar('dlgOcorrencia', Array.prototype.slice.call(document.querySelectorAll('[data-abrir-ocorrencia]')));
+    var bt = document.getElementById('btnTermo');
+    ligar('dlgTermo', bt ? [bt] : []);
+    // Menu "Movimentar": fecha ao clicar fora ou com Esc
+    document.querySelectorAll('details.menu-acoes').forEach(function (m) {
+      document.addEventListener('click', function (e) { if (!m.contains(e.target)) m.removeAttribute('open'); });
+      m.addEventListener('keydown', function (e) { if (e.key === 'Escape') { m.removeAttribute('open'); m.querySelector('summary').focus(); } });
+    });
+  })();
+</script>
 <script>
   (function () {
     var dlg = document.getElementById('dlgCancelar');

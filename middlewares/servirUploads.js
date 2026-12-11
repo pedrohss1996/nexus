@@ -173,6 +173,31 @@ async function autorizar(partes, user, req = null) {
     return r.rows.some(b => podeVerBem(ctx, b));
   }
 
+  if (categoria === 'patrimonio-mov' && partes.length === 3 && req) {
+    // Anexo de movimentação (laudo, BO, termo de doação...): quem vê a movimentação
+    const r = await query(
+      'SELECT movimentacao_id FROM patrimonio_movimentacao_arquivos WHERE caminho = $1',
+      [`uploads/patrimonio-mov/${partes[1]}/${arquivo}`]
+    );
+    if (r.rows.length === 0) return false;
+    const ctx = await require('../services/patrimonio/acesso').contexto(req);
+    return require('../services/patrimonio/movimentacoes').podeVer({ query }, ctx, r.rows[0].movimentacao_id);
+  }
+
+  if (categoria === 'patrimonio-inv' && partes.length === 3 && req) {
+    // Foto tirada no inventário: quem vê o inventário (Patrimônio, gestor, comissão)
+    const caminho = `uploads/patrimonio-inv/${partes[1]}/${arquivo}`;
+    const r = await query(
+      `SELECT inventario_id FROM patrimonio_inventario_itens WHERE foto_caminho = $1
+       UNION SELECT inventario_id FROM patrimonio_inventario_achados WHERE foto_caminho = $1 LIMIT 1`,
+      [caminho]
+    );
+    if (r.rows.length === 0) return false;
+    const Inv = require('../services/patrimonio/inventarios');
+    const ctx = await require('../services/patrimonio/acesso').contexto(req);
+    return Inv.podeVer({ query }, ctx, await Inv.buscar({ query }, r.rows[0].inventario_id));
+  }
+
   // Qualquer outra coisa (documentos gerados, diretórios desconhecidos) não é
   // servida por aqui — tem rota própria com checagem.
   return false;

@@ -278,3 +278,77 @@ describe('retorno após login', () => {
     }
   });
 });
+
+// ── Fases 2 e 3: movimentações, baixa, depreciação mensal, permissões ─────
+describe('regras de movimentação', () => {
+  const ctx = (o = {}) => ({ userId: 9, admin: false, papeis: new Set(), unidadesGestor: new Set(), ...o });
+  const bem = (o = {}) => ({ id: 1, plaqueta: 'SNG-000001', unidade_id: 1, responsavel_id: 5, situacao: 'ativo', ...o });
+
+  test('bloqueia bem em trânsito, manutenção, cedido, baixado, em outra movimentação ou inventário aberto', () => {
+    assert.match(regras.bloqueioMovimentacao(bem({ situacao: 'transito' }), 'transferencia'), /trânsito/);
+    assert.match(regras.bloqueioMovimentacao(bem({ situacao: 'manutencao' }), 'transferencia'), /manutenção/);
+    assert.match(regras.bloqueioMovimentacao(bem({ situacao: 'cedido' }), 'baixa'), /cedido/);
+    assert.match(regras.bloqueioMovimentacao(bem({ situacao: 'baixado' }), 'transferencia'), /baixado/);
+    assert.match(regras.bloqueioMovimentacao(bem(), 'transferencia', { movimentacaoAberta: 'MOV-000001' }), /MOV-000001/);
+    assert.match(regras.bloqueioMovimentacao(bem(), 'mudanca_interna', { inventarioAberto: 'INV-000001' }), /INV-000001/);
+    assert.equal(regras.bloqueioMovimentacao(bem(), 'transferencia'), null);
+  });
+
+  test('bem não localizado só pode ser baixado', () => {
+    assert.ok(regras.bloqueioMovimentacao(bem({ situacao: 'nao_localizado' }), 'transferencia'));
+    assert.equal(regras.bloqueioMovimentacao(bem({ situacao: 'nao_localizado' }), 'baixa'), null);
+  });
+
+  test('transferência pula as etapas que o solicitante já cumpre', () => {
+    assert.equal(regras.statusInicialTransferencia({ parceria: false, solicitanteAprovaOrigem: false, solicitanteEhPatrimonio: false }), 'solicitada');
+    assert.equal(regras.statusInicialTransferencia({ parceria: false, solicitanteAprovaOrigem: true, solicitanteEhPatrimonio: false }), 'em_transito');
+    assert.equal(regras.statusInicialTransferencia({ parceria: true, solicitanteAprovaOrigem: true, solicitanteEhPatrimonio: false }), 'aguardando_patrimonio');
+    assert.equal(regras.statusInicialTransferencia({ parceria: true, solicitanteAprovaOrigem: true, solicitanteEhPatrimonio: true }), 'em_transito');
+  });
+
+  test('baixa exige os documentos do motivo e, na parceria, a autorização do concedente', () => {
+    assert.deepEqual(regras.documentosFaltantesBaixa('descarte', [], false), [regras.TIPOS_ARQ_MOV.laudo]);
+    assert.deepEqual(regras.documentosFaltantesBaixa('descarte', ['laudo'], false), []);
+    assert.equal(regras.documentosFaltantesBaixa('sinistro', ['laudo'], false).length, 0);
+    assert.equal(regras.documentosFaltantesBaixa('doacao', ['termo_doacao'], true).length, 1);
+    assert.equal(regras.documentosFaltantesBaixa('doacao', ['termo_doacao', 'autorizacao_concedente'], true).length, 0);
+    assert.equal(regras.documentosFaltantesBaixa('devolucao_concedente', [], false).length, 1);
+  });
+
+  test('responsável pede transferência dos seus bens; manutenção e baixa só gestor ou Patrimônio', () => {
+    const resp = ctx({ userId: 5 });
+    assert.equal(regras.podeSolicitar(resp, bem(), 'transferencia'), true);
+    assert.equal(regras.podeSolicitar(resp, bem(), 'baixa'), false);
+    assert.equal(regras.podeSolicitar(ctx({ unidadesGestor: new Set([1]) }), bem(), 'baixa'), true);
+    assert.equal(regras.podeSolicitar(ctx(), bem(), 'transferencia'), false);
+  });
+
+  test('baixa é aprovada pela Diretoria (ou admin); aceite da parceria pelo Patrimônio', () => {
+    assert.equal(regras.podeAprovarBaixa(ctx({ papeis: new Set(['diretoria']) })), true);
+    assert.equal(regras.podeAprovarBaixa(ctx({ admin: true })), true);
+    assert.equal(regras.podeAprovarBaixa(ctx({ unidadesGestor: new Set([1]) })), false);
+    assert.equal(regras.podeAceitarParceria(ctx({ papeis: new Set(['patrimonio']) })), true);
+    assert.equal(regras.podeAceitarParceria(ctx({ papeis: new Set(['diretoria']) })), false);
+  });
+});
+
+describe('depreciação mensal', () => {
+  const bem = { valor_aquisicao: 1200, valor_residual: 0, vida_util_meses: 12, data_aquisicao: '2025-01-15' };
+
+  test('lê a competência e o último dia do mês', () => {
+    assert.equal(regras.lerCompetencia('2025-02'), '2025-02-01');
+    assert.equal(regras.fimDaCompetencia('2024-02-01'), '2024-02-29');
+    assert.throws(() => regras.lerCompetencia('02/2025'));
+  });
+
+  test('deprecia a partir do mês seguinte à aquisição', () => {
+    assert.equal(regras.depreciacaoDoMes(bem, '2025-01-01').valorMes, 0);
+    assert.deepEqual(regras.depreciacaoDoMes(bem, '2025-02-01'), { valorMes: 100, acumulada: 100, liquido: 1100 });
+  });
+
+  test('para de depreciar quando o bem é baixado e não passa do total', () => {
+    assert.equal(regras.depreciacaoDoMes({ ...bem, baixado_em: '2025-03-10' }, '2025-05-01').valorMes, 0);
+    assert.equal(regras.depreciacaoDoMes(bem, '2026-03-01').valorMes, 0);
+    assert.equal(regras.depreciacaoDoMes(bem, '2026-03-01').liquido, 0);
+  });
+});

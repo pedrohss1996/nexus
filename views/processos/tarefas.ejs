@@ -22,6 +22,33 @@
     <a href="/processos" class="text-sm text-cyan-600 dark:text-cyan-400 hover:underline self-start sm:self-auto">Ver todos os processos →</a>
   </div>
 
+  <% var pat = typeof patrimonio !== 'undefined' && patrimonio ? patrimonio : { movs: [], inventarios: [] }; %>
+  <% if (pat.movs.length || pat.inventarios.length) { %>
+    <%
+      var TIPOS_PAT = { transferencia: 'Transferência', mudanca_interna: 'Mudança de setor / responsável', manutencao: 'Manutenção', cessao: 'Cessão', baixa: 'Baixa' };
+      var ACAO_PAT = { aprovar: 'Aprovar', aprovar_baixa: 'Aprovar baixa', aceite: 'Dar aceite', receber: 'Confirmar recebimento', retorno: 'Registrar retorno' };
+    %>
+    <section class="mb-6 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-800" aria-labelledby="t-pat">
+      <h2 id="t-pat" class="border-b border-gray-200 px-4 py-3 text-sm font-semibold text-gray-900 dark:border-slate-700 dark:text-white">Patrimônio <span class="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"><%= pat.movs.length + pat.inventarios.length %></span></h2>
+      <ul class="divide-y divide-gray-200 dark:divide-slate-700">
+        <% pat.inventarios.forEach(function (i) { %>
+          <li class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+            <span class="min-w-0"><span class="font-medium text-gray-900 dark:text-white">Inventário <%= i.numero %> — <%= i.unidade_nome %></span>
+              <span class="block text-xs text-gray-500 dark:text-gray-400">Você está na comissão · <%= i.conferidos %> de <%= i.total_itens %> bens conferidos</span></span>
+            <a href="/patrimonio/inventarios/<%= i.id %>/conferir" class="text-sm font-medium text-cyan-600 hover:underline dark:text-cyan-400">Conferir bens →</a>
+          </li>
+        <% }); %>
+        <% pat.movs.forEach(function (m) { %>
+          <li class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+            <span class="min-w-0"><span class="font-mono text-[13px] font-semibold text-gray-900 dark:text-white"><%= m.numero %></span> <span class="text-gray-900 dark:text-white"><%= TIPOS_PAT[m.tipo] %></span>
+              <span class="block text-xs text-gray-500 dark:text-gray-400"><%= m.total_bens %> bem(ns) · <%= m.unidade_origem_nome %><%= m.tipo === 'transferencia' && m.unidade_destino_nome ? ' → ' + m.unidade_destino_nome : '' %> · pedido por <%= m.solicitado_por_nome %> em <%= dataBR(m.solicitado_em) %></span></span>
+            <a href="/patrimonio/movimentacoes/<%= m.id %>" class="text-sm font-medium text-cyan-600 hover:underline dark:text-cyan-400"><%= ACAO_PAT[m.acao] %> →</a>
+          </li>
+        <% }); %>
+      </ul>
+    </section>
+  <% } %>
+
   <div class="bg-white dark:bg-slate-800 rounded-xl border border-gray-200 dark:border-slate-700 shadow-sm overflow-hidden">
     <% if (!tarefas || tarefas.length === 0) { %>
       <div class="p-12 text-center text-gray-500 dark:text-gray-400">

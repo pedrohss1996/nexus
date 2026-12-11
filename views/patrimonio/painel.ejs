@@ -50,7 +50,47 @@
     </div>
   <% } %>
 
-  <div class="dash-kpis mb-6">
+  <% var ACAO = { aprovar: 'Aprovar', aprovar_baixa: 'Aprovar baixa', aceite: 'Dar aceite', receber: 'Confirmar recebimento', retorno: 'Retorno atrasado' }; %>
+  <% if (pendencias.length || invAbertos.length) { %>
+    <div class="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <% if (pendencias.length) { %>
+        <section class="panel border-amber-300 dark:border-amber-700" aria-labelledby="t-pend">
+          <div class="panel-head">
+            <h2 id="t-pend" class="panel-title">Aguardando você <span class="pill pill-warn ml-1"><%= pendencias.length %></span></h2>
+            <a href="/patrimonio/movimentacoes" class="panel-link">Movimentações</a>
+          </div>
+          <ul class="divide-y divide-line px-5 pb-3 text-sm">
+            <% pendencias.slice(0, 6).forEach(function (p) { %>
+              <li class="flex items-center justify-between gap-2 py-2">
+                <span class="min-w-0"><a href="/patrimonio/movimentacoes/<%= p.id %>" class="font-mono text-[13px] font-semibold text-primary-700 hover:underline dark:text-primary-300"><%= p.numero %></a>
+                  <span class="text-ink"><%= regras.TIPOS_MOV[p.tipo] %></span>
+                  <span class="block truncate text-xs text-muted"><%= p.total_bens %> bem(ns) · <%= p.unidade_origem_nome %><%= p.tipo === 'transferencia' && p.unidade_destino_nome ? ' → ' + p.unidade_destino_nome : '' %></span></span>
+                <a href="/patrimonio/movimentacoes/<%= p.id %>" class="shrink-0 text-sm font-medium text-primary-700 hover:underline dark:text-primary-300"><%= ACAO[p.acao] %> →</a>
+              </li>
+            <% }); %>
+          </ul>
+        </section>
+      <% } %>
+      <% if (invAbertos.length) { %>
+        <section class="panel" aria-labelledby="t-inv">
+          <div class="panel-head">
+            <h2 id="t-inv" class="panel-title">Inventários abertos</h2>
+            <a href="/patrimonio/inventarios" class="panel-link">Ver todos</a>
+          </div>
+          <ul class="divide-y divide-line px-5 pb-3 text-sm">
+            <% invAbertos.forEach(function (i) { var pct = i.total_itens ? Math.round(i.conferidos * 100 / i.total_itens) : 0; %>
+              <li class="py-2">
+                <div class="flex items-center justify-between gap-2"><a href="/patrimonio/inventarios/<%= i.id %>" class="font-medium text-ink hover:underline"><%= i.numero %> · <%= i.unidade_nome %></a><span class="text-xs tabular-nums text-muted"><%= i.conferidos %>/<%= i.total_itens %></span></div>
+                <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden="true"><div class="h-full bg-primary-600" style="width: <%= pct %>%"></div></div>
+              </li>
+            <% }); %>
+          </ul>
+        </section>
+      <% } %>
+    </div>
+  <% } %>
+
+  <div class="dash-kpis mb-6 lg:grid-cols-5">
     <a href="<%= q({}) %>" class="dash-kpi">
       <span class="dash-kpi-label">Bens ativos</span>
       <span class="dash-kpi-value"><%= dados.total.toLocaleString('pt-BR') %></span>
@@ -65,6 +105,11 @@
       <span class="dash-kpi-label">Não localizados</span>
       <span class="dash-kpi-value <%= dados.naoLocalizados ? 'text-red-600 dark:text-red-400' : '' %>"><%= dados.naoLocalizados %></span>
       <span class="text-xs text-muted">aguardando apuração</span>
+    </a>
+    <a href="/patrimonio/movimentacoes?tipo=transferencia&status=abertas" class="dash-kpi">
+      <span class="dash-kpi-label">Transferências pendentes</span>
+      <span class="dash-kpi-value <%= transferencias.length ? 'text-sky-600 dark:text-sky-400' : '' %>"><%= transferencias.length ? transferencias[0]._total : 0 %></span>
+      <span class="text-xs text-muted">aprovação, aceite ou em trânsito</span>
     </a>
     <a href="<%= q({ garantia: '30' }) %>" class="dash-kpi">
       <span class="dash-kpi-label">Garantias vencendo</span>

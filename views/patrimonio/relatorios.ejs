@@ -1,0 +1,86 @@
+<%- include('../partials/header', { title: title, user: user }) %>
+<div class="dash">
+  <%- include('_topo') %>
+
+  <div class="mb-5">
+    <h1 class="text-2xl font-semibold tracking-tight text-ink">Relatórios</h1>
+    <p class="mt-0.5 text-sm text-muted">Na tela, em Excel ou em PDF, com filtros por unidade, categoria, origem do recurso e período.<% if (!ctxPat.verTudo) { %> Você vê as unidades que gerencia.<% } %></p>
+  </div>
+
+  <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+    <% Object.keys(relatorios).forEach(function (k) { var r = relatorios[k]; %>
+      <a href="/patrimonio/relatorios/<%= k %>" class="panel group flex flex-col gap-1 p-5 transition-colors hover:border-primary-300 dark:hover:border-primary-700">
+        <span class="text-[15px] font-semibold text-ink group-hover:text-primary-700 dark:group-hover:text-primary-300"><%= r.titulo %></span>
+        <span class="text-sm text-muted"><%= r.uso %></span>
+      </a>
+    <% }); %>
+  </div>
+
+  <section class="panel mt-6 p-5" id="depreciacao" aria-labelledby="t-dep">
+    <h2 id="t-dep" class="text-[15px] font-semibold text-ink">Fechamento mensal da depreciação</h2>
+    <p class="mt-1 text-sm text-muted">Fechar a competência congela a depreciação de cada bem no mês (base do lançamento contábil). Só a última competência fechada pode ser reaberta, com justificativa.</p>
+    <% if (podeFechar) { %>
+      <form method="POST" action="/patrimonio/relatorios/depreciacao/fechar" class="mt-4 flex flex-wrap items-end gap-2" data-confirmar="Fechar a competência? Os valores do mês ficam congelados.">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label class="flex flex-col gap-1 text-xs font-medium text-muted">Competência
+          <input type="month" name="competencia" value="<%= competenciaSugerida %>" class="input-field" required>
+        </label>
+        <button type="submit" class="btn-primary">Fechar competência</button>
+      </form>
+    <% } %>
+    <% if (fechamentos.length) { %>
+      <table class="mt-4 w-full text-sm">
+        <thead class="border-b border-line text-xs font-medium text-muted">
+          <tr><th class="py-2 text-left">Competência</th><th class="py-2 text-right">Bens</th><th class="py-2 text-right">Depreciação</th><th class="hidden py-2 text-left sm:table-cell">Fechada</th><th></th></tr>
+        </thead>
+        <tbody class="divide-y divide-line">
+          <% fechamentos.forEach(function (f, i) { %>
+            <tr>
+              <td class="py-2"><a href="/patrimonio/relatorios/depreciacao?competencia=<%= f.comp %>" class="font-medium text-primary-700 hover:underline dark:text-primary-300"><%= f.comp.slice(5) %>/<%= f.comp.slice(0, 4) %></a></td>
+              <td class="py-2 text-right tabular-nums"><%= f.bens %></td>
+              <td class="py-2 text-right tabular-nums"><%= fmt.moeda(f.total) %></td>
+              <td class="hidden py-2 text-muted sm:table-cell"><%= fmt.dataHora(f.fechado_em) %> · <%= f.fechado_por_nome %></td>
+              <td class="py-2 text-right">
+                <% if (i === 0 && podeFechar) { %><button type="button" class="text-xs text-muted underline hover:text-ink" data-reabrir="<%= f.comp %>">reabrir</button><% } %>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    <% } else { %>
+      <p class="mt-3 text-sm text-muted">Nenhuma competência fechada ainda.</p>
+    <% } %>
+  </section>
+</div>
+
+<% if (podeFechar && fechamentos.length) { %>
+<dialog id="dlgReabrir" class="w-full max-w-lg rounded-lg border border-line bg-surface p-0 text-ink shadow-2xl backdrop:bg-black/50" aria-labelledby="t-reab">
+  <form method="POST" action="/patrimonio/relatorios/depreciacao/reabrir" class="p-5">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <input type="hidden" name="competencia" id="compReabrir">
+    <h2 id="t-reab" class="text-lg font-semibold">Reabrir a competência <span id="compRotulo"></span>?</h2>
+    <p class="mt-1 text-sm text-muted">Os valores congelados são descartados; feche de novo depois das correções. A reabertura fica no log do módulo.</p>
+    <label for="motivoReab" class="mt-4 block text-xs font-medium text-gray-700 dark:text-gray-300">Motivo <span class="text-red-500">*</span></label>
+    <textarea id="motivoReab" name="motivo" required minlength="10" maxlength="1000" rows="3" class="input-field"></textarea>
+    <div class="mt-4 flex justify-end gap-2">
+      <button type="button" class="btn-secondary" data-fechar>Voltar</button>
+      <button type="submit" class="btn-primary">Reabrir</button>
+    </div>
+  </form>
+</dialog>
+<script>
+  (function () {
+    var d = document.getElementById('dlgReabrir');
+    document.querySelectorAll('[data-reabrir]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var c = b.getAttribute('data-reabrir');
+        document.getElementById('compReabrir').value = c;
+        document.getElementById('compRotulo').textContent = c.slice(5) + '/' + c.slice(0, 4);
+        d.showModal(); document.getElementById('motivoReab').focus();
+      });
+    });
+    d.querySelector('[data-fechar]').addEventListener('click', function () { d.close(); });
+  })();
+</script>
+<% } %>
+<%- include('../partials/footer') %>

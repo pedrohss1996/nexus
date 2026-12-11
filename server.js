@@ -353,6 +353,15 @@ if (process.env.ENABLE_SCHEDULER !== 'false') {
   };
   setTimeout(verificarAtrasos, 60 * 1000).unref();
   setInterval(verificarAtrasos, UMA_HORA).unref();
+
+  // Patrimônio: garantias que vencem em 30 dias (um aviso por bem)
+  const avisarGarantias = () => {
+    require('./services/patrimonio/avisos').avisarGarantias()
+      .then(n => { if (n > 0) console.log(`🛡️ ${n} garantia(s) vencendo avisada(s)`); })
+      .catch(err => console.error('❌ Erro ao avisar garantias do patrimônio:', err.message));
+  };
+  setTimeout(avisarGarantias, 90 * 1000).unref();
+  setInterval(avisarGarantias, UM_DIA).unref();
 }
 
 // 404: nenhuma rota atendeu. Pedidos de API/JSON recebem JSON; o resto, a

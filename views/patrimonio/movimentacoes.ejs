@@ -1,0 +1,110 @@
+<%- include('../partials/header', { title: title, user: user }) %>
+<%
+  var ACAO = { aprovar: 'Aprovar', aprovar_baixa: 'Aprovar baixa', aceite: 'Aceite do Patrimônio', receber: 'Confirmar recebimento', retorno: 'Retorno atrasado' };
+  var filtrando = filtros.tipo || filtros.status || filtros.unidade_id || filtros.busca;
+%>
+<div class="dash">
+  <%- include('_topo') %>
+
+  <div class="mb-5 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+    <div>
+      <h1 class="text-2xl font-semibold tracking-tight text-ink">Movimentações</h1>
+      <p class="mt-0.5 text-sm text-muted">Transferências, mudanças de setor ou responsável, manutenção, cessão e baixa. Para pedir, escolha os bens na <a href="/patrimonio/bens" class="text-primary-700 underline dark:text-primary-300">lista de bens</a> ou abra a ficha do bem.</p>
+    </div>
+  </div>
+
+  <% if (pendencias.length) { %>
+    <section class="panel mb-5 p-5" aria-labelledby="t-pend">
+      <h2 id="t-pend" class="mb-3 text-[15px] font-semibold text-ink">Aguardando você <span class="pill pill-warn ml-1"><%= pendencias.length %></span></h2>
+      <ul class="divide-y divide-line text-sm">
+        <% pendencias.forEach(function (p) { %>
+          <li class="flex flex-wrap items-center justify-between gap-2 py-2">
+            <span class="min-w-0">
+              <a href="/patrimonio/movimentacoes/<%= p.id %>" class="font-mono text-[13px] font-semibold text-primary-700 hover:underline dark:text-primary-300"><%= p.numero %></a>
+              <span class="ml-1 text-ink"><%= regras.TIPOS_MOV[p.tipo] %></span>
+              <span class="block text-xs text-muted"><%= p.total_bens %> bem(ns) · <%= p.unidade_origem_nome %><%= p.unidade_destino_nome && p.tipo === 'transferencia' ? ' → ' + p.unidade_destino_nome : '' %> · pedido por <%= p.solicitado_por_nome %> em <%= fmt.data(p.solicitado_em) %></span>
+            </span>
+            <a href="/patrimonio/movimentacoes/<%= p.id %>" class="btn-primary"><%= ACAO[p.acao] %></a>
+          </li>
+        <% }); %>
+      </ul>
+    </section>
+  <% } %>
+
+  <form method="GET" action="/patrimonio/movimentacoes" id="formFiltros" class="mb-4 rounded-lg border border-line bg-surface p-4">
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <label class="flex flex-col gap-1 text-xs font-medium text-muted lg:col-span-2">Buscar
+        <input type="search" name="busca" value="<%= filtros.busca %>" class="input-field" placeholder="Número, motivo, plaqueta ou descrição do bem">
+      </label>
+      <label class="flex flex-col gap-1 text-xs font-medium text-muted">Tipo
+        <select name="tipo" class="input-field" data-auto>
+          <option value="">Todos</option>
+          <% Object.keys(regras.TIPOS_MOV).forEach(function (k) { %><option value="<%= k %>" <%= filtros.tipo === k ? 'selected' : '' %>><%= regras.TIPOS_MOV[k] %></option><% }); %>
+        </select>
+      </label>
+      <label class="flex flex-col gap-1 text-xs font-medium text-muted">Situação
+        <select name="status" class="input-field" data-auto>
+          <option value="">Todas</option>
+          <option value="abertas" <%= filtros.status === 'abertas' ? 'selected' : '' %>>Em andamento</option>
+          <% Object.keys(regras.STATUS_MOV).forEach(function (k) { %><option value="<%= k %>" <%= filtros.status === k ? 'selected' : '' %>><%= regras.STATUS_MOV[k] %></option><% }); %>
+        </select>
+      </label>
+      <label class="flex flex-col gap-1 text-xs font-medium text-muted">Unidade
+        <select name="unidade_id" class="input-field" data-auto>
+          <option value="">Todas</option>
+          <% unidades.forEach(function (u) { %><option value="<%= u.id %>" <%= String(filtros.unidade_id) === String(u.id) ? 'selected' : '' %>><%= u.nome %></option><% }); %>
+        </select>
+      </label>
+    </div>
+    <div class="mt-3 flex items-center gap-2">
+      <button type="submit" class="btn-secondary">Filtrar</button>
+      <% if (filtrando) { %><a href="/patrimonio/movimentacoes" class="px-3 py-2 text-sm text-muted hover:text-ink">Limpar filtros</a><% } %>
+    </div>
+  </form>
+
+  <div class="panel overflow-x-auto">
+    <% if (!movs.length) { %>
+      <div class="flex flex-col items-center justify-center py-16 text-center text-muted">
+        <p class="font-medium"><%= filtrando ? 'Nenhuma movimentação com esses filtros' : 'Nenhuma movimentação ainda' %></p>
+        <% if (!filtrando) { %><p class="mt-1 max-w-md text-sm">Abra a ficha de um bem e use “Movimentar”, ou selecione vários bens na lista.</p><% } %>
+      </div>
+    <% } else { %>
+    <table class="w-full text-sm">
+      <thead class="border-b border-line bg-raised text-xs font-medium text-muted">
+        <tr>
+          <th class="px-3 py-3 text-left">Número</th>
+          <th class="px-3 py-3 text-left">Tipo</th>
+          <th class="hidden px-3 py-3 text-left md:table-cell">Origem → destino</th>
+          <th class="hidden px-3 py-3 text-left lg:table-cell">Bens</th>
+          <th class="hidden px-3 py-3 text-left sm:table-cell">Pedido</th>
+          <th class="px-3 py-3 text-left">Situação</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-line">
+        <% movs.forEach(function (m) { var url = '/patrimonio/movimentacoes/' + m.id; %>
+          <tr class="row-link">
+            <td class="whitespace-nowrap px-3 py-3"><a href="<%= url %>" class="font-mono text-[13px] font-semibold text-primary-700 hover:underline dark:text-primary-300"><%= m.numero %></a></td>
+            <td class="px-3 py-3"><a href="<%= url %>" class="text-ink hover:underline"><%= regras.TIPOS_MOV[m.tipo] %></a>
+              <% if (m.motivo_baixa) { %><span class="block text-xs text-muted"><%= regras.MOTIVOS_BAIXA[m.motivo_baixa] %></span><% } %>
+            </td>
+            <td class="hidden px-3 py-3 text-muted md:table-cell"><%= m.unidade_origem_nome %><%= m.tipo === 'transferencia' && m.unidade_destino_nome ? ' → ' + m.unidade_destino_nome : '' %></td>
+            <td class="hidden px-3 py-3 lg:table-cell"><span class="font-mono text-xs"><%= m.plaquetas %></span><%= m.total_bens > 3 ? ' +' + (m.total_bens - 3) : '' %></td>
+            <td class="hidden px-3 py-3 text-muted sm:table-cell"><%= fmt.data(m.solicitado_em) %><span class="block text-xs"><%= m.solicitado_por_nome %></span></td>
+            <td class="px-3 py-3"><span class="pill <%= regras.PILL_MOV[m.status] %>"><%= regras.STATUS_MOV[m.status] %></span></td>
+          </tr>
+        <% }); %>
+      </tbody>
+    </table>
+    <% } %>
+  </div>
+
+  <%- include('../partials/paginacao', { meta: meta }) %>
+</div>
+
+<script>
+  (function () {
+    var f = document.getElementById('formFiltros');
+    f.querySelectorAll('select[data-auto]').forEach(function (s) { s.addEventListener('change', function () { f.submit(); }); });
+  })();
+</script>
+<%- include('../partials/footer') %>

@@ -5,6 +5,10 @@
     { id: 'painel', href: '/patrimonio', label: 'Painel' },
     { id: 'bens', href: '/patrimonio/bens', label: 'Bens' }
   ];
+  _secoes.push({ id: 'movimentacoes', href: '/patrimonio/movimentacoes', label: 'Movimentações' });
+  _secoes.push({ id: 'inventarios', href: '/patrimonio/inventarios', label: 'Inventários' });
+  _secoes.push({ id: 'termos', href: '/patrimonio/termos', label: 'Termos' });
+  if (ctxPat && regras.podeVerRelatorios(ctxPat)) _secoes.push({ id: 'relatorios', href: '/patrimonio/relatorios', label: 'Relatórios' });
   if (ctxPat && ctxPat.podeCadastrar) _secoes.push({ id: 'importar', href: '/patrimonio/bens/importar', label: 'Importar planilha' });
   if (ctxPat && ctxPat.podeConfigurar) _secoes.push({ id: 'configuracoes', href: '/patrimonio/configuracoes', label: 'Configurações' });
   var _f = typeof flash !== 'undefined' ? flash : {};

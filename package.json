@@ -52,6 +52,7 @@
     "htmlparser2": "^10.1.0",
     "jodit": "^4.21.1",
     "jsonwebtoken": "^9.0.2",
+    "jsqr": "^1.4.0",
     "morgan": "^1.10.0",
     "multer": "^2.5.0",
     "pdfkit": "^0.17.2",
