@@ -33,6 +33,19 @@ router.put('/:id', ProcessoController.update);
 // Formulário HTML não envia PUT: o form de edição usa POST
 router.post('/:id', ProcessoController.update);
 router.post('/:id/excluir', podeDecidir, ProcessoController.destroy);
+// Anexos depois de criado (multipart: o token CSRF vai na query, ?_csrf=)
+router.post('/:id/anexos', (req, res, next) => {
+  uploadProcessos.array('anexos', 10)(req, res, (err) => {
+    if (!err) return next();
+    // Tipo não permitido, arquivo grande demais etc.: volta à aba com o motivo
+    const msg = err.code === 'LIMIT_FILE_SIZE' ? 'Arquivo maior que 15 MB.'
+      : err.code === 'LIMIT_UNEXPECTED_FILE' ? 'Envie no máximo 10 arquivos por vez.'
+      : (err.message || 'Não foi possível enviar o arquivo.');
+    if (req.flash) req.flash('error', msg);
+    return res.redirect(`/processos/${encodeURIComponent(req.params.id)}#anexos`);
+  });
+}, ProcessoController.anexar);
+router.post('/:id/anexos/:anexoId/remover', ProcessoController.removerAnexo);
 // Processo com fluxo que ficou sem etapa atual (a checagem de admin é do motor)
 router.post('/:id/reiniciar-fluxo', requireRole(['admin']), ProcessoController.reiniciarFluxo);
 router.delete('/:id', podeDecidir, ProcessoController.destroy);

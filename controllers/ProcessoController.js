@@ -460,7 +460,8 @@ class ProcessoController {
 
       const [documentos, anexos, situacao, historico, documentosGerados, templates] = await Promise.all([
         query('SELECT * FROM documentos WHERE processo_id = $1 AND ativo = true ORDER BY criado_em DESC', [processo.id]),
-        query('SELECT * FROM anexos WHERE processo_id = $1 AND COALESCE(ativo, true) = true ORDER BY criado_em DESC', [processo.id]),
+        query(`SELECT a.*, u.nome AS enviado_por_nome FROM anexos a LEFT JOIN usuarios u ON u.id = a.criado_por
+                WHERE a.processo_id = $1 AND COALESCE(a.ativo, true) = true ORDER BY a.criado_em DESC`, [processo.id]),
         FluxoEngine.situacao(processo.id),
         FluxoEngine.historico(processo.id),
         FluxoEngine.documentosDoProcesso(processo.id),
@@ -496,7 +497,10 @@ class ProcessoController {
         unidadeOrigemNome: origem.rows[0] ? origem.rows[0].nome : '—',
         unidadesPermitidas: (req.unidadesPermitidas || []).map(n => parseInt(n, 10)),
         podeReiniciarFluxo: ehAdmin(req) && !!processo.fluxo_id && !processo.etapa_atual_id && !processo.fluxo_concluido_em,
-        podeGerarDocumento: daUnidade && !encerrado
+        podeGerarDocumento: daUnidade && !encerrado,
+        // Mesmo critério da rota de anexar: unidade de origem ou grupo da etapa atual
+        podeAnexar: !encerrado && (daUnidade || podeAgir),
+        podeRemoverQualquerAnexo: ehGestor(req)
       });
     } catch (error) {
       console.error('Erro ao buscar processo:', error);
@@ -827,6 +831,88 @@ class ProcessoController {
   // Deletar processo (soft delete). As tarefas pendentes são canceladas na
   // mesma transação: antes elas continuavam na caixa de tarefas de processo
   // excluído e travavam a exclusão da etapa no editor.
+  // Anexar arquivos depois de criado. Vale para quem tem o processo na
+  // unidade de origem ou é do grupo da etapa atual; processo encerrado não
+  // recebe mais anexos.
+  static async anexar(req, res) {
+    const files = req.files || [];
+    const id = req.params.id;
+    try {
+      if (semUnidade(req, res)) { descartarUploads(files); return; }
+      const processo = await buscarProcessoAcessivel(req, id);
+      if (!processo) {
+        descartarUploads(files);
+        return res.status(404).render('error', { title: 'Não Encontrado - DataFlow', message: 'Processo não encontrado' });
+      }
+      if (concluido(processo)) {
+        descartarUploads(files);
+        req.flash && req.flash('error', 'Processo encerrado não recebe novos anexos.');
+        return res.redirect(`/processos/${processo.id}#anexos`);
+      }
+      const validos = files.filter(f => f && f.filename);
+      if (!validos.length) {
+        req.flash && req.flash('error', 'Escolha ao menos um arquivo.');
+        return res.redirect(`/processos/${processo.id}#anexos`);
+      }
+      await transaction(async (c) => {
+        for (const file of validos) {
+          await c.query(
+            `INSERT INTO anexos (processo_id, nome_original, nome_arquivo, caminho, tipo, tamanho, criado_por)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+            [processo.id, file.originalname || file.filename, file.filename,
+             '/uploads/processos/' + file.filename, file.mimetype || null, file.size || null, req.user.id]
+          );
+        }
+      });
+      auditLog('PROCESSO_ANEXO_ADICIONADO', req.user.id, {
+        processoId: processo.id, arquivos: validos.map(f => f.originalname), ip: req.ip
+      });
+      req.flash && req.flash('success', validos.length === 1 ? 'Arquivo anexado.' : `${validos.length} arquivos anexados.`);
+      return res.redirect(`/processos/${processo.id}#anexos`);
+    } catch (error) {
+      descartarUploads(files);
+      console.error('Erro ao anexar ao processo:', error);
+      req.flash && req.flash('error', 'Não foi possível anexar o arquivo.');
+      return res.redirect(`/processos/${id}#anexos`);
+    }
+  }
+
+  // Remove (desativa) um anexo: quem enviou ou gestor, com o processo aberto.
+  // O registro fica no banco (ativo = false) para a auditoria.
+  static async removerAnexo(req, res) {
+    const id = req.params.id;
+    try {
+      if (semUnidade(req, res)) return;
+      const processo = await buscarProcessoAcessivel(req, id);
+      if (!processo) {
+        return res.status(404).render('error', { title: 'Não Encontrado - DataFlow', message: 'Processo não encontrado' });
+      }
+      const r = await query(
+        'SELECT id, criado_por, nome_original FROM anexos WHERE id = $1 AND processo_id = $2 AND COALESCE(ativo, true) = true',
+        [lerInt(req.params.anexoId), processo.id]
+      );
+      const anexo = r.rows[0];
+      if (!anexo) {
+        req.flash && req.flash('error', 'Anexo não encontrado.');
+      } else if (concluido(processo)) {
+        req.flash && req.flash('error', 'Processo encerrado: os anexos não podem mais ser removidos.');
+      } else if (anexo.criado_por !== req.user.id && !ehGestor(req)) {
+        req.flash && req.flash('error', 'Só quem enviou o arquivo ou um gestor pode removê-lo.');
+      } else {
+        await query('UPDATE anexos SET ativo = false WHERE id = $1', [anexo.id]);
+        auditLog('PROCESSO_ANEXO_REMOVIDO', req.user.id, {
+          processoId: processo.id, anexoId: anexo.id, arquivo: anexo.nome_original, ip: req.ip
+        });
+        req.flash && req.flash('success', 'Anexo removido.');
+      }
+      return res.redirect(`/processos/${processo.id}#anexos`);
+    } catch (error) {
+      console.error('Erro ao remover anexo:', error);
+      req.flash && req.flash('error', 'Não foi possível remover o anexo.');
+      return res.redirect(`/processos/${id}#anexos`);
+    }
+  }
+
   static async destroy(req, res) {
     try {
       const { id } = req.params;
