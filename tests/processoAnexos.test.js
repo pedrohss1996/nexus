@@ -34,6 +34,27 @@ describe('anexos: utilidades', () => {
   });
 });
 
+describe('anexos: onde está o arquivo', () => {
+  const path = require('path');
+  const fs = require('fs');
+  test('acha pelo caminho gravado, nas mesmas pastas do link /uploads', () => {
+    const dir = path.join(__dirname, '..', 'public', 'uploads', 'processos');
+    fs.mkdirSync(dir, { recursive: true });
+    const nome = 'teste-localizar-' + process.pid + '.pdf';
+    fs.writeFileSync(path.join(dir, nome), 'x');
+    try {
+      assert.strictEqual(A.caminhoDoArquivo({ caminho: '/uploads/processos/' + nome }), path.join(dir, nome));
+      assert.strictEqual(A.caminhoDoArquivo({ nome_arquivo: nome }), path.join(dir, nome));
+    } finally {
+      fs.unlinkSync(path.join(dir, nome));
+    }
+  });
+  test('arquivo inexistente ou caminho malicioso devolve null', () => {
+    assert.strictEqual(A.caminhoDoArquivo({ caminho: '/uploads/processos/nao-existe.pdf' }), null);
+    assert.strictEqual(A.caminhoDoArquivo({ caminho: '/uploads/../server.js', nome_arquivo: '../../server.js' }), null);
+  });
+});
+
 describe('anexos: PDF único', () => {
   test('junta PDFs e imagens na ordem e lista o que ficou de fora', async () => {
     const arquivos = { 1: await pdfCom(2), 2: PNG, 3: Buffer.from('planilha'), 4: await pdfCom(1) };

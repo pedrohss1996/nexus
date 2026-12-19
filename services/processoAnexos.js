@@ -8,8 +8,7 @@ const path = require('path');
 const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
 const { zipSync } = require('fflate');
 const { query, transaction } = require('../config/database');
-
-const DIR_UPLOADS = path.join(__dirname, '..', 'public', 'uploads', 'processos');
+const { segmentosDe, localizarArquivo } = require('../middlewares/servirUploads');
 
 class ErroAnexo extends Error {}
 
@@ -69,9 +68,20 @@ async function naOrdem(processoId, ids) {
   return escolhidos;
 }
 
-// Caminho do arquivo no disco; basename impede sair da pasta de uploads
+// Arquivo no disco, procurado do mesmo jeito que o link /uploads/... é
+// servido (public/uploads ou uploads/, que no servidor pode ser um volume).
+// Usa o caminho gravado; sem ele, processos/<nome_arquivo>.
 function caminhoDoArquivo(anexo) {
-  return path.join(DIR_UPLOADS, path.basename(anexo.nome_arquivo || ''));
+  const tentativas = [];
+  const caminho = String(anexo.caminho || '');
+  if (caminho.startsWith('/uploads/')) tentativas.push(caminho.slice('/uploads'.length));
+  if (anexo.nome_arquivo) tentativas.push('/processos/' + path.basename(anexo.nome_arquivo));
+  for (const t of tentativas) {
+    const partes = segmentosDe(t);
+    const fisico = partes && localizarArquivo(partes);
+    if (fisico) return fisico;
+  }
+  return null;
 }
 
 function extensao(anexo) {
@@ -97,7 +107,11 @@ function textoPdf(s) {
 const A4 = [595.28, 841.89];
 
 // Junta os anexos num PDF só. Devolve { buffer, incluidos, ignorados }.
-const lerDoDisco = (a) => fs.promises.readFile(caminhoDoArquivo(a));
+const lerDoDisco = (a) => {
+  const fisico = caminhoDoArquivo(a);
+  if (!fisico) return Promise.reject(new Error('arquivo não encontrado: ' + (a.caminho || a.nome_arquivo)));
+  return fs.promises.readFile(fisico);
+};
 
 async function gerarPdfUnico(anexos, { titulo, lerArquivo = lerDoDisco } = {}) {
   const saida = await PDFDocument.create();
@@ -141,7 +155,15 @@ async function gerarPdfUnico(anexos, { titulo, lerArquivo = lerDoDisco } = {}) {
   }
 
   if (!incluidos.length) {
-    throw new ErroAnexo('Nenhum anexo pode entrar no PDF: só PDFs e imagens JPG/PNG são juntados.');
+    console.warn('PDF único sem páginas:', JSON.stringify(ignorados.slice(0, 5)));
+    const motivos = new Set(ignorados.map(i => i.motivo));
+    if (motivos.size === 1 && motivos.has('arquivo não encontrado no servidor')) {
+      throw new ErroAnexo('Os arquivos dos anexos não foram encontrados no servidor.');
+    }
+    if (motivos.size === 1 && motivos.has('formato não convertido em PDF')) {
+      throw new ErroAnexo('Nenhum anexo pode entrar no PDF: só PDFs e imagens JPG/PNG são juntados.');
+    }
+    throw new ErroAnexo('Não foi possível juntar os anexos: ' + [...motivos].join('; ') + '.');
   }
 
   // Última página: o que ficou de fora, para ninguém achar que está completo
@@ -200,13 +222,13 @@ async function gerarZip(anexos, { lerArquivo = lerDoDisco } = {}) {
 
 module.exports = {
   ErroAnexo,
-  DIR_UPLOADS,
   listar,
   proximaOrdem,
   lerIds,
   reordenar,
   naOrdem,
   tipoParaPdf,
+  caminhoDoArquivo,
   nomeNoZip,
   gerarPdfUnico,
   gerarZip

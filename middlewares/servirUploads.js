@@ -250,3 +250,4 @@ async function servirUploads(req, res, next) {
 
 module.exports = servirUploads;
 module.exports.segmentosDe = segmentosDe;
+module.exports.localizarArquivo = localizarArquivo;
