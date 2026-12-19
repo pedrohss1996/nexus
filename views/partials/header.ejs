@@ -9,6 +9,8 @@
   <link rel="icon" type="image/png" href="/imgs/favicon.png" sizes="192x192">
   <link rel="icon" type="image/png" href="/imgs/favicon.png" sizes="any">
   <link rel="apple-touch-icon" href="/imgs/favicon.png">
+  <!-- Fonte principal: baixa junto com o CSS, sem esperar a página montar -->
+  <link rel="preload" href="/fonts/inter/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link href="/css/output.css?v=<%= typeof assetVersion !== 'undefined' ? assetVersion : '' %>" rel="stylesheet">
   <link href="/css/fullwidth-layout.css" rel="stylesheet">
   

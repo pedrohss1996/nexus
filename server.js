@@ -241,7 +241,8 @@ const servirPublic = express.static(path.join(__dirname, 'public'), {
   maxAge: CACHE_CURTO,
   setHeaders: (res, filePath) => {
     // Bibliotecas versionadas por diretório praticamente não mudam
-    if (filePath.includes(`${path.sep}libs${path.sep}`) || filePath.includes(`${path.sep}imgs${path.sep}`)) {
+    if (filePath.includes(`${path.sep}libs${path.sep}`) || filePath.includes(`${path.sep}imgs${path.sep}`)
+        || filePath.includes(`${path.sep}fonts${path.sep}`)) {
       res.setHeader('Cache-Control', `public, max-age=${CACHE_LONGO / 1000}`);
     }
     if (filePath.endsWith('.css')) {
