@@ -46,6 +46,9 @@ router.post('/:id/anexos', (req, res, next) => {
   });
 }, ProcessoController.anexar);
 router.post('/:id/anexos/:anexoId/remover', ProcessoController.removerAnexo);
+router.post('/:id/anexos/ordem', ProcessoController.reordenarAnexos);
+// Arquivo único com os anexos na ordem da tela: PDF (juntado) ou ZIP
+router.get('/:id/anexos/:formato(pdf|zip)', ProcessoController.baixarAnexos);
 // Processo com fluxo que ficou sem etapa atual (a checagem de admin é do motor)
 router.post('/:id/reiniciar-fluxo', requireRole(['admin']), ProcessoController.reiniciarFluxo);
 router.delete('/:id', podeDecidir, ProcessoController.destroy);

@@ -10,6 +10,7 @@ const ProcessoVinculo = require('../models/ProcessoVinculo');
 const Emenda = require('../models/Emenda');
 const escopoUnidades = require('../services/escopoUnidades');
 const acesso = require('../services/acesso');
+const Anexos = require('../services/processoAnexos');
 
 // Status em que o processo já terminou: não aceita mais edição nem decisão
 const STATUS_FINAIS = ['aprovado', 'rejeitado'];
@@ -383,11 +384,12 @@ class ProcessoController {
         );
         const processo = ins.rows[0];
 
+        let ordemAnexo = 0;
         for (const file of files) {
           if (file && file.filename) {
             await c.query(
-              `INSERT INTO anexos (processo_id, nome_original, nome_arquivo, caminho, tipo, tamanho, criado_por)
-               VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+              `INSERT INTO anexos (processo_id, nome_original, nome_arquivo, caminho, tipo, tamanho, criado_por, ordem)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
               [
                 processo.id,
                 file.originalname || file.filename,
@@ -395,7 +397,8 @@ class ProcessoController {
                 '/uploads/processos/' + file.filename,
                 file.mimetype || null,
                 file.size || null,
-                userId
+                userId,
+                ++ordemAnexo
               ]
             );
           }
@@ -460,8 +463,7 @@ class ProcessoController {
 
       const [documentos, anexos, situacao, historico, documentosGerados, templates] = await Promise.all([
         query('SELECT * FROM documentos WHERE processo_id = $1 AND ativo = true ORDER BY criado_em DESC', [processo.id]),
-        query(`SELECT a.*, u.nome AS enviado_por_nome FROM anexos a LEFT JOIN usuarios u ON u.id = a.criado_por
-                WHERE a.processo_id = $1 AND COALESCE(a.ativo, true) = true ORDER BY a.criado_em DESC`, [processo.id]),
+        Anexos.listar(processo.id).then(rows => ({ rows })),
         FluxoEngine.situacao(processo.id),
         FluxoEngine.historico(processo.id),
         FluxoEngine.documentosDoProcesso(processo.id),
@@ -481,7 +483,7 @@ class ProcessoController {
         user: req.user,
         processo,
         documentos: documentos.rows,
-        anexos: anexos.rows,
+        anexos: anexos.rows.map(a => ({ ...a, entraNoPdf: !!Anexos.tipoParaPdf(a) })),
         documentosGerados,
         templates: templates.rows,
         fluxo: situacao,
@@ -855,12 +857,15 @@ class ProcessoController {
         return res.redirect(`/processos/${processo.id}#anexos`);
       }
       await transaction(async (c) => {
+        // Trava o processo: dois envios ao mesmo tempo não repetem a posição
+        await c.query('SELECT id FROM processos WHERE id = $1 FOR UPDATE', [processo.id]);
+        let ordem = await Anexos.proximaOrdem(c, processo.id);
         for (const file of validos) {
           await c.query(
-            `INSERT INTO anexos (processo_id, nome_original, nome_arquivo, caminho, tipo, tamanho, criado_por)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+            `INSERT INTO anexos (processo_id, nome_original, nome_arquivo, caminho, tipo, tamanho, criado_por, ordem)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
             [processo.id, file.originalname || file.filename, file.filename,
-             '/uploads/processos/' + file.filename, file.mimetype || null, file.size || null, req.user.id]
+             '/uploads/processos/' + file.filename, file.mimetype || null, file.size || null, req.user.id, ordem++]
           );
         }
       });
@@ -910,6 +915,63 @@ class ProcessoController {
       console.error('Erro ao remover anexo:', error);
       req.flash && req.flash('error', 'Não foi possível remover o anexo.');
       return res.redirect(`/processos/${id}#anexos`);
+    }
+  }
+
+  // Salva a ordem arrastada na aba Anexos (JSON: { ids: [3, 1, 2] }).
+  // Quem pode anexar pode reordenar; processo encerrado fica como está.
+  static async reordenarAnexos(req, res) {
+    try {
+      if (semUnidade(req, res)) return;
+      const processo = await buscarProcessoAcessivel(req, req.params.id);
+      if (!processo) return res.status(404).json({ erro: 'Processo não encontrado.' });
+      if (concluido(processo)) return res.status(409).json({ erro: 'Processo encerrado: a ordem dos anexos não muda mais.' });
+      await Anexos.reordenar(processo.id, req.body && req.body.ids);
+      auditLog('PROCESSO_ANEXOS_REORDENADOS', req.user.id, { processoId: processo.id, ip: req.ip });
+      return res.json({ ok: true });
+    } catch (error) {
+      if (error instanceof Anexos.ErroAnexo) return res.status(409).json({ erro: error.message });
+      console.error('Erro ao reordenar anexos:', error);
+      return res.status(500).json({ erro: 'Não foi possível salvar a ordem.' });
+    }
+  }
+
+  // PDF único ou ZIP com os anexos, na ordem da tela (?ids=3,1,2).
+  // Basta poder ver o processo.
+  static async baixarAnexos(req, res) {
+    const formato = req.params.formato;
+    const id = req.params.id;
+    try {
+      if (semUnidade(req, res)) return;
+      const processo = await buscarProcessoAcessivel(req, id, { incluirVinculados: true });
+      if (!processo) {
+        return res.status(404).render('error', { title: 'Não Encontrado - DataFlow', message: 'Processo não encontrado' });
+      }
+      const anexos = await Anexos.naOrdem(processo.id, req.query.ids);
+      if (!anexos.length) throw new Anexos.ErroAnexo('Este processo não tem anexos.');
+      const base = String(processo.numero_processo || `processo-${processo.id}`).replace(/[^\w.-]+/g, '_');
+      let buffer;
+      let tipo;
+      let nome;
+      if (formato === 'pdf') {
+        const r = await Anexos.gerarPdfUnico(anexos, { titulo: `${processo.numero_processo || ''} ${processo.titulo || ''}`.trim() });
+        buffer = r.buffer; tipo = 'application/pdf'; nome = `${base}-anexos.pdf`;
+      } else {
+        buffer = await Anexos.gerarZip(anexos); tipo = 'application/zip'; nome = `${base}-anexos.zip`;
+      }
+      auditLog('PROCESSO_ANEXOS_BAIXADOS', req.user.id, { processoId: processo.id, formato, arquivos: anexos.length, ip: req.ip });
+      res.set({
+        'Content-Type': tipo,
+        'Content-Disposition': `${formato === 'pdf' ? 'inline' : 'attachment'}; filename="${nome}"`,
+        'Content-Length': buffer.length,
+        'Cache-Control': 'private, no-store'
+      });
+      return res.send(buffer);
+    } catch (error) {
+      const msg = error instanceof Anexos.ErroAnexo ? error.message : 'Não foi possível gerar o arquivo.';
+      if (!(error instanceof Anexos.ErroAnexo)) console.error('Erro ao gerar arquivo único:', error);
+      if (req.flash) req.flash('error', msg);
+      return res.redirect(`/processos/${encodeURIComponent(id)}#anexos`);
     }
   }
 

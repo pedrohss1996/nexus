@@ -264,61 +264,141 @@
         </div>
       </section>
 
-      <!-- ── Anexos e documentos enviados ─────────────────────────────── -->
+      <!-- ── Anexos: tabela ordenável (arrastar) ────────────────────── -->
+      <%
+        var podeOrdenar = typeof podeAnexar !== 'undefined' && podeAnexar && listaAnexos.length > 1;
+        var foraDoPdf = listaAnexos.filter(function (a) { return !a.entraNoPdf; }).length;
+        function tamanho(b) { return !b ? '—' : b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+      %>
       <section role="tabpanel" id="painel-anexos" aria-labelledby="aba-anexos" tabindex="0" class="panel" hidden>
-        <div class="panel-head">
+        <div class="panel-head flex-wrap">
           <h2 class="panel-title">Anexos</h2>
-          <% if (totalAnexos) { %><span class="text-xs text-muted"><%= totalAnexos %> arquivo(s)</span><% } %>
-        </div>
-        <div class="px-5 pb-5">
-          <% if (listaAnexos.length === 0 && (!documentos || documentos.length === 0)) { %>
-            <p class="text-sm text-muted">Nenhum arquivo anexado.</p>
-          <% } else { %>
-            <ul class="divide-y divide-line text-sm">
-              <% listaAnexos.forEach(function(a) {
-                   var kb = a.tamanho ? (a.tamanho >= 1048576 ? (a.tamanho / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(a.tamanho / 1024)) + ' KB') : '';
-                   var podeRemover = typeof podeAnexar !== 'undefined' && podeAnexar && (a.criado_por === user.id || (typeof podeRemoverQualquerAnexo !== 'undefined' && podeRemoverQualquerAnexo)); %>
-                <li class="flex items-center justify-between gap-3 py-2.5">
-                  <div class="min-w-0">
-                    <a href="<%= a.caminho %>" target="_blank" rel="noopener" class="block truncate font-medium text-primary-700 hover:underline dark:text-primary-300"><%= a.nome_original || a.nome_arquivo %></a>
-                    <span class="text-xs text-muted"><%= dataBR(a.criado_em) %><% if (a.enviado_por_nome) { %> · <%= a.enviado_por_nome %><% } %><% if (kb) { %> · <%= kb %><% } %></span>
-                  </div>
-                  <% if (podeRemover) { %>
-                    <form method="POST" action="/processos/<%= processo.id %>/anexos/<%= a.id %>/remover" data-confirmar="Remover o anexo &quot;<%= a.nome_original || a.nome_arquivo %>&quot;?">
-                      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                      <button type="submit" class="text-sm font-medium text-red-700 hover:underline dark:text-red-300">Remover</button>
-                    </form>
-                  <% } %>
-                </li>
-              <% }); %>
-              <% (documentos || []).forEach(function(d) { %>
-                <li class="flex items-center justify-between gap-3 py-2.5">
-                  <span class="truncate text-ink"><%= d.nome_original || d.nome_arquivo %></span>
-                  <span class="text-xs text-muted"><%= d.status || '—' %></span>
-                </li>
-              <% }); %>
-            </ul>
+          <% if (listaAnexos.length > 1) { %>
+            <div class="flex flex-wrap items-center gap-2">
+              <label for="ordenarAnexos" class="text-xs text-muted">Ordenar por</label>
+              <select id="ordenarAnexos" class="h-8 rounded-md border border-line bg-surface px-2 text-sm text-ink">
+                <option value="definida">Ordem definida</option>
+                <option value="data-desc">Data (mais recente primeiro)</option>
+                <option value="data-asc">Data (mais antiga primeiro)</option>
+                <option value="nome">Nome (A–Z)</option>
+              </select>
+              <% if (podeOrdenar) { %>
+                <button type="button" id="salvarOrdemAnexos" class="btn-secondary hidden h-8 px-3">Usar esta ordem como padrão</button>
+              <% } %>
+            </div>
           <% } %>
-
-          <% if (typeof podeAnexar !== 'undefined' && podeAnexar) { %>
-            <form method="POST" action="/processos/<%= processo.id %>/anexos?_csrf=<%= encodeURIComponent(csrfToken) %>" enctype="multipart/form-data" class="mt-4 border-t border-line pt-4" id="formAnexar">
-              <label for="anexosInput" class="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-line px-4 py-6 text-center transition-colors hover:border-primary-400 hover:bg-raised" id="zonaAnexo">
-                <svg class="h-7 w-7 text-muted" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
-                <span class="text-sm font-medium text-ink">Clique para escolher ou arraste os arquivos aqui</span>
-                <span class="text-xs text-muted" id="anexosEscolhidos">PDF, DOC, XLS, ODT/ODS, CSV, TXT, imagens ou ZIP · até 15 MB cada · até 10 por vez</span>
-              </label>
-              <input type="file" name="anexos" id="anexosInput" multiple class="sr-only">
-              <div class="mt-3 flex justify-end">
-                <button type="submit" class="btn-primary">Anexar</button>
+        </div>
+        <div class="pb-2">
+          <% if (listaAnexos.length === 0 && (!documentos || documentos.length === 0)) { %>
+            <p class="panel-empty">Nenhum arquivo anexado.<% if (typeof podeAnexar !== 'undefined' && podeAnexar) { %> Use "Anexar arquivos", ao lado.<% } %></p>
+          <% } else { %>
+            <% if (podeOrdenar) { %>
+              <p class="px-5 pb-2 text-xs text-muted" id="dicaOrdem">Arraste pela alça <span aria-hidden="true">⠿</span> para mudar a ordem (ou use as setas do teclado nela). A ordem é salva e vale para o PDF único e o ZIP.</p>
+            <% } %>
+            <p class="px-5 pb-2 text-xs font-medium" id="statusOrdem" role="status" aria-live="polite"></p>
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm" id="tabelaAnexos" data-processo="<%= processo.id %>">
+                <thead>
+                  <tr class="border-y border-line bg-raised text-left text-xs text-muted">
+                    <% if (podeOrdenar) { %><th class="py-2 pl-5 pr-1"><span class="sr-only">Mover</span></th><% } %>
+                    <th class="whitespace-nowrap py-2 pr-4 <%= podeOrdenar ? '' : 'pl-5' %> font-medium">#</th>
+                    <th class="w-full py-2 pr-3 font-medium">Arquivo</th>
+                    <th class="hidden py-2 pr-3 font-medium md:table-cell">Enviado por</th>
+                    <th class="py-2 pr-3 font-medium">Data</th>
+                    <th class="hidden py-2 pr-3 text-right font-medium sm:table-cell">Tamanho</th>
+                    <th class="py-2 pr-5"><span class="sr-only">Ações</span></th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-line">
+                  <% listaAnexos.forEach(function(a, i) {
+                       var nome = a.nome_original || a.nome_arquivo;
+                       var podeRemover = typeof podeAnexar !== 'undefined' && podeAnexar && (a.criado_por === user.id || (typeof podeRemoverQualquerAnexo !== 'undefined' && podeRemoverQualquerAnexo)); %>
+                    <tr class="linha-anexo bg-surface" data-id="<%= a.id %>" data-nome="<%= nome.toLowerCase() %>" data-data="<%= a.criado_em ? new Date(a.criado_em).getTime() : 0 %>" data-pos="<%= i %>">
+                      <% if (podeOrdenar) { %>
+                        <td class="py-2.5 pl-5 pr-1">
+                          <button type="button" class="alca-anexo flex h-7 w-7 cursor-grab touch-none items-center justify-center rounded text-muted hover:bg-active hover:text-ink active:cursor-grabbing" aria-label="Mover <%= nome %> (setas para cima e para baixo)" title="Arraste para reordenar">
+                            <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="7" cy="5" r="1.4"/><circle cx="13" cy="5" r="1.4"/><circle cx="7" cy="10" r="1.4"/><circle cx="13" cy="10" r="1.4"/><circle cx="7" cy="15" r="1.4"/><circle cx="13" cy="15" r="1.4"/></svg>
+                          </button>
+                        </td>
+                      <% } %>
+                      <td class="num-anexo whitespace-nowrap py-2.5 pr-4 text-xs tabular-nums text-muted <%= podeOrdenar ? '' : 'pl-5' %>"><%= i + 1 %></td>
+                      <td class="w-full max-w-0 py-2.5 pr-3">
+                        <a href="<%= a.caminho %>" target="_blank" rel="noopener" class="block truncate font-medium text-primary-700 hover:underline dark:text-primary-300" title="<%= nome %>"><%= nome %></a>
+                        <% if (!a.entraNoPdf) { %><span class="block truncate text-xs text-muted">fora do PDF único</span><% } %>
+                      </td>
+                      <td class="hidden whitespace-nowrap py-2.5 pr-3 text-muted md:table-cell"><%= a.enviado_por_nome || '—' %></td>
+                      <td class="whitespace-nowrap py-2.5 pr-3 text-ink"><%= dataBR(a.criado_em) %></td>
+                      <td class="hidden whitespace-nowrap py-2.5 pr-3 text-right text-muted sm:table-cell"><%= tamanho(a.tamanho) %></td>
+                      <td class="whitespace-nowrap py-2.5 pr-5 text-right">
+                        <% if (podeRemover) { %>
+                          <form method="POST" action="/processos/<%= processo.id %>/anexos/<%= a.id %>/remover" data-confirmar="Remover o anexo &quot;<%= nome %>&quot;?">
+                            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                            <button type="submit" class="text-sm font-medium text-red-700 hover:underline dark:text-red-300">Remover</button>
+                          </form>
+                        <% } %>
+                      </td>
+                    </tr>
+                  <% }); %>
+                </tbody>
+              </table>
+            </div>
+            <% if (documentos && documentos.length) { %>
+              <div class="mx-5 mt-4 border-t border-line pt-3">
+                <p class="mb-1 text-xs font-medium text-muted">Documentos do cadastro antigo</p>
+                <ul class="divide-y divide-line text-sm">
+                  <% documentos.forEach(function(d) { %>
+                    <li class="flex items-center justify-between gap-3 py-2">
+                      <span class="truncate text-ink"><%= d.nome_original || d.nome_arquivo %></span>
+                      <span class="text-xs text-muted"><%= d.status || '—' %></span>
+                    </li>
+                  <% }); %>
+                </ul>
               </div>
-            </form>
+            <% } %>
           <% } %>
         </div>
       </section>
     </div>
 
-    <!-- ── Painel lateral: etapa atual e ações ───────────────────────── -->
+    <!-- ── Painel lateral: anexar, arquivo único e etapa atual ───────── -->
     <div class="space-y-6 min-w-0">
+      <% if (typeof podeAnexar !== 'undefined' && podeAnexar) { %>
+        <div class="panel">
+          <div class="panel-head"><h2 class="panel-title">Anexar arquivos</h2></div>
+          <form method="POST" action="/processos/<%= processo.id %>/anexos?_csrf=<%= encodeURIComponent(csrfToken) %>" enctype="multipart/form-data" class="px-5 pb-5" id="formAnexar">
+            <label for="anexosInput" class="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-line px-4 py-5 text-center transition-colors hover:border-primary-400 hover:bg-raised" id="zonaAnexo">
+              <svg class="h-6 w-6 text-muted" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+              <span class="text-sm font-medium text-ink">Clique ou arraste os arquivos aqui</span>
+              <span class="text-xs text-muted" id="anexosEscolhidos">PDF, Word, Excel, imagens, ZIP… · até 15 MB cada · até 10 por vez</span>
+            </label>
+            <input type="file" name="anexos" id="anexosInput" multiple class="sr-only">
+            <button type="submit" class="btn-primary mt-3 w-full">Anexar</button>
+          </form>
+        </div>
+      <% } %>
+
+      <% if (listaAnexos.length) { %>
+        <div class="panel">
+          <div class="panel-head"><h2 class="panel-title">Gerar arquivo único</h2></div>
+          <div class="px-5 pb-5">
+            <p class="text-xs text-muted">Junta os <%= listaAnexos.length %> anexo(s) na ordem que está na aba Anexos.</p>
+            <div class="mt-3 grid grid-cols-1 gap-2">
+              <a href="/processos/<%= processo.id %>/anexos/pdf" target="_blank" rel="noopener" class="btn-secondary justify-start" data-arquivo-unico="pdf">
+                <svg class="h-4 w-4 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M7 3h7l5 5v13H7z M14 3v5h5"/></svg>
+                PDF único
+              </a>
+              <a href="/processos/<%= processo.id %>/anexos/zip" class="btn-secondary justify-start" data-arquivo-unico="zip">
+                <svg class="h-4 w-4 text-amber-600 dark:text-amber-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 4h14v16H5z M12 4v2m0 2v2m0 2v2m-1 2h2v3h-2z"/></svg>
+                Arquivo compactado (ZIP)
+              </a>
+            </div>
+            <% if (foraDoPdf) { %>
+              <p class="mt-3 text-xs text-muted"><%= foraDoPdf %> arquivo(s) em formato Word, Excel ou outro não entram no PDF: ficam listados na última página. O ZIP leva todos.</p>
+            <% } %>
+          </div>
+        </div>
+      <% } %>
+
       <div class="panel">
         <div class="panel-head"><h2 class="panel-title">Etapa atual</h2></div>
         <div class="px-5 pb-5">
@@ -468,6 +548,140 @@
       zona.addEventListener('drop', function (e) {
         if (e.dataTransfer && e.dataTransfer.files.length) { inp.files = e.dataTransfer.files; mostrarEscolhidos(); }
       });
+    }
+
+    // ── Anexos: ordenar, arrastar e salvar a ordem ───────────────────
+    var tabela = document.getElementById('tabelaAnexos');
+    if (tabela) {
+      var corpo = tabela.tBodies[0];
+      var CSRF = <%- JSON.stringify(csrfToken) %>;
+      var processoId = tabela.getAttribute('data-processo');
+      var seletor = document.getElementById('ordenarAnexos');
+      var btnSalvar = document.getElementById('salvarOrdemAnexos');
+      var status = document.getElementById('statusOrdem');
+      var dica = document.getElementById('dicaOrdem');
+      var chaveOrdem = 'nexus.anexos.ordenar';
+      // Ordem salva no servidor (posição original de cada linha)
+      var ordemSalva = Array.prototype.map.call(corpo.rows, function (tr) { return tr.getAttribute('data-id'); });
+
+      function linhas() { return Array.prototype.slice.call(corpo.rows); }
+      function idsNaTela() { return linhas().map(function (tr) { return tr.getAttribute('data-id'); }); }
+      function avisar(txt, erro) {
+        if (!status) return;
+        status.textContent = txt;
+        status.className = 'px-5 pb-2 text-xs font-medium ' + (erro ? 'text-red-700 dark:text-red-300' : 'text-green-700 dark:text-green-300');
+      }
+      // Numeração e links do arquivo único seguem a ordem da tela
+      function atualizar() {
+        linhas().forEach(function (tr, i) { var n = tr.querySelector('.num-anexo'); if (n) n.textContent = i + 1; });
+        var ids = idsNaTela().join(',');
+        document.querySelectorAll('[data-arquivo-unico]').forEach(function (a) {
+          a.href = '/processos/' + processoId + '/anexos/' + a.getAttribute('data-arquivo-unico') + '?ids=' + ids;
+        });
+      }
+      function modoDefinido() { return !seletor || seletor.value === 'definida'; }
+      function aplicarOrdenacao() {
+        var modo = seletor ? seletor.value : 'definida';
+        var lista = linhas();
+        if (modo === 'definida') {
+          lista.sort(function (a, b) { return ordemSalva.indexOf(a.getAttribute('data-id')) - ordemSalva.indexOf(b.getAttribute('data-id')); });
+        } else if (modo === 'nome') {
+          lista.sort(function (a, b) { return a.getAttribute('data-nome').localeCompare(b.getAttribute('data-nome'), 'pt-BR', { numeric: true }); });
+        } else {
+          var sinal = modo === 'data-asc' ? 1 : -1;
+          lista.sort(function (a, b) { return sinal * (Number(a.getAttribute('data-data')) - Number(b.getAttribute('data-data'))); });
+        }
+        lista.forEach(function (tr) { corpo.appendChild(tr); });
+        // Arrastar só na ordem definida; nas outras dá para fixar a ordem vista
+        tabela.classList.toggle('ordenada', !modoDefinido());
+        document.querySelectorAll('.alca-anexo').forEach(function (b) { b.disabled = !modoDefinido(); b.classList.toggle('opacity-30', !modoDefinido()); });
+        if (btnSalvar) btnSalvar.classList.toggle('hidden', modoDefinido());
+        if (dica) dica.hidden = !modoDefinido();
+        atualizar();
+      }
+      function salvar() {
+        var ids = idsNaTela();
+        if (ids.join(',') === ordemSalva.join(',')) { atualizar(); return; }
+        var anterior = ordemSalva;
+        ordemSalva = ids; // otimista: a tela já mostra a nova ordem
+        avisar('Salvando a ordem…');
+        fetch('/processos/' + processoId + '/anexos/ordem', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'x-csrf-token': CSRF },
+          body: JSON.stringify({ ids: ids })
+        }).then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; });
+        }).then(function (res) {
+          if (!res.ok) throw new Error(res.j.erro || 'Não foi possível salvar a ordem.');
+          avisar('Ordem salva.');
+        }).catch(function (e) {
+          ordemSalva = anterior;
+          avisar(e.message, true);
+          if (modoDefinido()) aplicarOrdenacao(); // volta para a última ordem salva
+        });
+      }
+
+      if (seletor) {
+        try { var guardado = localStorage.getItem(chaveOrdem); if (guardado && seletor.querySelector('option[value="' + guardado + '"]')) seletor.value = guardado; } catch (e) {}
+        seletor.addEventListener('change', function () {
+          try { localStorage.setItem(chaveOrdem, seletor.value); } catch (e) {}
+          avisar('');
+          aplicarOrdenacao();
+        });
+      }
+      if (btnSalvar) {
+        btnSalvar.addEventListener('click', function () {
+          seletor.value = 'definida';
+          try { localStorage.setItem(chaveOrdem, 'definida'); } catch (e) {}
+          salvar();
+          aplicarOrdenacao();
+        });
+      }
+
+      // Arrastar com ponteiro (mouse, caneta e toque)
+      var arrastando = null;
+      corpo.addEventListener('pointerdown', function (e) {
+        var alca = e.target.closest('.alca-anexo');
+        if (!alca || alca.disabled || e.button > 0) return;
+        e.preventDefault();
+        arrastando = alca.closest('tr');
+        arrastando.classList.add('arrastando');
+        alca.setPointerCapture(e.pointerId);
+      });
+      corpo.addEventListener('pointermove', function (e) {
+        if (!arrastando) return;
+        var alvo = document.elementFromPoint(e.clientX, e.clientY);
+        var tr = alvo && alvo.closest && alvo.closest('#tabelaAnexos tbody tr');
+        if (!tr || tr === arrastando) return;
+        var r = tr.getBoundingClientRect();
+        corpo.insertBefore(arrastando, e.clientY < r.top + r.height / 2 ? tr : tr.nextSibling);
+        atualizar();
+      });
+      function soltar() {
+        if (!arrastando) return;
+        arrastando.classList.remove('arrastando');
+        arrastando = null;
+        salvar();
+      }
+      corpo.addEventListener('pointerup', soltar);
+      corpo.addEventListener('pointercancel', soltar);
+
+      // Teclado: setas na alça movem a linha
+      corpo.addEventListener('keydown', function (e) {
+        var alca = e.target.closest('.alca-anexo');
+        if (!alca || alca.disabled || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+        e.preventDefault();
+        var tr = alca.closest('tr');
+        if (e.key === 'ArrowUp' && tr.previousElementSibling) corpo.insertBefore(tr, tr.previousElementSibling);
+        else if (e.key === 'ArrowDown' && tr.nextElementSibling) corpo.insertBefore(tr.nextElementSibling, tr);
+        else return;
+        alca.focus();
+        atualizar();
+        clearTimeout(alca._t);
+        alca._t = setTimeout(salvar, 600);
+      });
+
+      aplicarOrdenacao();
     }
 
     // "Gerar documento": abre o formulário do modelo já vinculado ao processo
