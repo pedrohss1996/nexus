@@ -268,6 +268,7 @@
       <%
         var podeOrdenar = typeof podeAnexar !== 'undefined' && podeAnexar && listaAnexos.length > 1;
         var foraDoPdf = listaAnexos.filter(function (a) { return !a.entraNoPdf; }).length;
+        var sumidos = listaAnexos.filter(function (a) { return a.noServidor === false; }).length;
         function tamanho(b) { return !b ? '—' : b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
       %>
       <section role="tabpanel" id="painel-anexos" aria-labelledby="aba-anexos" tabindex="0" class="panel" hidden>
@@ -292,6 +293,9 @@
           <% if (listaAnexos.length === 0 && (!documentos || documentos.length === 0)) { %>
             <p class="panel-empty">Nenhum arquivo anexado.<% if (typeof podeAnexar !== 'undefined' && podeAnexar) { %> Use "Anexar arquivos", ao lado.<% } %></p>
           <% } else { %>
+            <% if (sumidos) { %>
+              <div class="alerta alerta-erro mx-5 mb-3"><span><strong><%= sumidos %> de <%= listaAnexos.length %> arquivo(s) não estão no servidor.</strong> O registro existe, mas o arquivo foi perdido (por exemplo, numa atualização do sistema sem armazenamento permanente). Envie esses arquivos de novo.</span></div>
+            <% } %>
             <% if (podeOrdenar) { %>
               <p class="px-5 pb-2 text-xs text-muted" id="dicaOrdem">Arraste pela alça <span aria-hidden="true">⠿</span> para mudar a ordem (ou use as setas do teclado nela). A ordem é salva e vale para o PDF único e o ZIP.</p>
             <% } %>
@@ -324,7 +328,7 @@
                       <td class="num-anexo whitespace-nowrap py-2.5 pr-3 text-[11px] tabular-nums text-muted <%= podeOrdenar ? '' : 'pl-3' %>"><%= i + 1 %></td>
                       <td class="w-full max-w-0 py-2.5 pr-3">
                         <a href="<%= a.caminho %>" target="_blank" rel="noopener" class="block truncate font-medium text-primary-700 hover:underline dark:text-primary-300" title="<%= nome %>"><%= nome %></a>
-                        <% if (!a.entraNoPdf) { %><span class="block truncate text-xs text-muted">fora do PDF único</span><% } %>
+                        <% if (a.noServidor === false) { %><span class="block truncate text-xs font-medium text-red-700 dark:text-red-300">arquivo não está no servidor — envie de novo</span><% } else if (!a.entraNoPdf) { %><span class="block truncate text-xs text-muted">fora do PDF único</span><% } %>
                       </td>
                       <td class="hidden whitespace-nowrap py-2.5 pr-3 text-xs text-muted md:table-cell"><%= a.enviado_por_nome || '—' %></td>
                       <td class="whitespace-nowrap py-2.5 pr-3 text-xs tabular-nums text-muted"><%= dataBR(a.criado_em) %></td>

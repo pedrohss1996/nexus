@@ -483,7 +483,8 @@ class ProcessoController {
         user: req.user,
         processo,
         documentos: documentos.rows,
-        anexos: anexos.rows.map(a => ({ ...a, entraNoPdf: !!Anexos.tipoParaPdf(a) })),
+        // noServidor: o arquivo existe no disco (some se o servidor perder os uploads)
+        anexos: anexos.rows.map(a => ({ ...a, entraNoPdf: !!Anexos.tipoParaPdf(a), noServidor: !!Anexos.caminhoDoArquivo(a) })),
         documentosGerados,
         templates: templates.rows,
         fluxo: situacao,
