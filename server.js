@@ -1,4 +1,7 @@
 require('dotenv').config();
+// Pastas de arquivos enviados no volume permanente (DADOS_DIR), antes de
+// qualquer rota criar subpastas. Ver config/armazenamento.js.
+require('./config/armazenamento').prepararArmazenamento();
 
 // Validar segredos obrigatórios em produção
 if (process.env.NODE_ENV === 'production') {
