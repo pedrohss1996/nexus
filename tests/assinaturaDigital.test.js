@@ -405,7 +405,11 @@ describe('assinatura: localização do IP', () => {
     assert.strictEqual(Geo.textoLocal({}), '');
     assert.strictEqual(K.linhasCarimbo({ assinado_por_nome: 'A', ip: '200.1.2.3' }, null)[1].texto, 'IP: 200.1.2.3');
   });
-  test('em teste não consulta a rede', async () => {
-    assert.strictEqual(await Geo.localizarIp('200.1.2.3'), null);
+  test('GEOIP_DESLIGADO não consulta o serviço (e IP interno nunca é consultado)', async () => {
+    const antes = process.env.GEOIP_DESLIGADO;
+    process.env.GEOIP_DESLIGADO = 'true';
+    try { assert.strictEqual(await Geo.localizarIp('200.1.2.3'), null); }
+    finally { if (antes === undefined) delete process.env.GEOIP_DESLIGADO; else process.env.GEOIP_DESLIGADO = antes; }
+    assert.strictEqual(await Geo.localizarIp('192.168.0.10'), null);
   });
 });
