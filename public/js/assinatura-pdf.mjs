@@ -8,7 +8,19 @@ import * as pdfjs from '/libs/pdfjs/pdf.min.mjs';
 pdfjs.GlobalWorkerOptions.workerSrc = '/libs/pdfjs/pdf.worker.min.mjs';
 
 const PALETA = ['#2563eb', '#db2777', '#059669', '#d97706', '#7c3aed', '#0891b2', '#dc2626', '#4d7c0f', '#9333ea', '#0f766e'];
-const TAM_PADRAO = { w: 0.53, h: 0.13 };
+// Tamanho do carimbo em pt (igual a CARIMBO_PT em services/assinatura/carimbo.js)
+const CARIMBO_PT = { w: 326, h: 70 };
+const LEGAL = 'Assinatura eletrônica simples – Lei 14.063/2020, art. 4º, I';
+// Molde das linhas do carimbo, para ver no editor o espaço que ele ocupa
+const molde = (rotulo) => [
+  { texto: rotulo || 'Assinatura', estilo: 'negrito' },
+  { texto: 'Cargo', estilo: 'molde' },
+  { texto: 'CPF: ***.***.***-**', estilo: 'molde' },
+  { texto: 'Data/Hora: dd/mm/aaaa hh:mm:ss', estilo: 'molde' },
+  { texto: 'Código de verificação: XXXXXXXXXXXXXXXX', estilo: 'molde' },
+  { texto: LEGAL, estilo: 'molde' },
+  { texto: `Verifique em: ${location.origin}/verificar-assinatura/XXXXXXXXXXXXXXXX`, estilo: 'molde' },
+];
 const limitar = (v, min, max) => Math.min(max, Math.max(min, v));
 
 export function chaveAssinante(c) {
@@ -87,11 +99,14 @@ export async function montarVisualizador(alvo, op) {
         const r = camada.getBoundingClientRect();
         const x = (e.clientX - r.left) / r.width;
         const y = (e.clientY - r.top) / r.height;
+        // Campo do tamanho exato do carimbo nesta página
+        const w = Math.min(0.98, CARIMBO_PT.w / base.width);
+        const h = Math.min(0.98, CARIMBO_PT.h / base.height);
         estado.campos.push({
           ...pen, _id: `n${Date.now()}${estado.seq++}`, pagina: n, status: 'pendente',
-          normW: TAM_PADRAO.w, normH: TAM_PADRAO.h,
-          normX: limitar(x - TAM_PADRAO.w / 2, 0, 1 - TAM_PADRAO.w),
-          normY: limitar(y - TAM_PADRAO.h / 2, 0, 1 - TAM_PADRAO.h),
+          normW: w, normH: h,
+          normX: limitar(x - w / 2, 0, 1 - w),
+          normY: limitar(y - h / 2, 0, 1 - h),
         });
         desenharCampos();
         avisar();
@@ -159,12 +174,15 @@ export async function montarVisualizador(alvo, op) {
       el.dataset.campo = c._id;
       const assinado = c.status === 'assinado';
       const realce = destacar.has(String(c.id));
-      const previa = Array.isArray(c.previa) && c.previa.length;
+      // Prévia real (diálogo de assinar) ou molde (campo ainda não assinado)
+      const linhas = Array.isArray(c.previa) && c.previa.length ? c.previa : (!assinado ? molde(c.rotulo) : null);
+      const previa = Boolean(linhas);
       el.className = 'absolute flex select-none flex-col rounded-sm leading-tight';
       Object.assign(el.style, {
         left: `${c.normX * 100}%`, top: `${c.normY * 100}%`, width: `${c.normW * 100}%`, height: `${c.normH * 100}%`,
-        border: assinado ? 'none' : `${previa ? 1 : 2}px solid ${previa ? cor + '99' : cor}`,
-        background: assinado ? 'transparent' : previa ? 'rgba(255,255,255,.96)' : `${cor}1a`,
+        // outline fica por fora: não rouba espaço do texto
+        outline: assinado ? 'none' : `${c.previa ? 1 : 2}px solid ${c.previa ? cor + '99' : cor}`,
+        background: assinado ? 'transparent' : c.previa ? '#fff' : 'rgba(255,255,255,.94)',
         boxShadow: realce ? `0 0 0 3px ${cor}55` : '',
         cursor: op.editavel ? 'move' : 'default',
       });
@@ -172,11 +190,11 @@ export async function montarVisualizador(alvo, op) {
         // Como o carimbo vai ficar: mesmas linhas, tamanho proporcional à página
         el.classList.add('justify-center', 'overflow-hidden');
         el.dataset.previa = '1';
-        const cores = { negrito: '#111', normal: '#333', cinza: '#6b6b6b', link: '#1d4fbf', italico: '#6b6b6b' };
-        for (const l of c.previa) {
+        const cores = { negrito: c.previa ? '#111' : cor, normal: '#333', cinza: '#6b6b6b', link: '#1d4fbf', italico: '#6b6b6b', molde: '#9aa3af' };
+        for (const l of linhas) {
           const d = document.createElement('div');
           d.className = 'truncate';
-          d.style.padding = '0 0.5em';
+          d.style.padding = '0 0.27em'; // 2 pt, como no carimbo
           d.style.color = cores[l.estilo] || '#333';
           if (l.estilo === 'negrito') d.style.fontWeight = '700';
           if (l.estilo === 'italico') d.style.fontStyle = 'italic';
@@ -210,12 +228,8 @@ export async function montarVisualizador(alvo, op) {
           desenharCampos();
           avisar();
         });
-        const alca = document.createElement('div');
-        alca.className = 'absolute -bottom-1 -right-1 h-2.5 w-2.5 rounded-sm';
-        alca.style.cursor = 'nwse-resize';
-        alca.style.background = cor;
-        alca.dataset.alca = '1';
-        el.append(x, alca);
+        // Tamanho fixo (o do carimbo): o campo só se move
+        el.append(x);
         arrastavel(el, c, p);
       }
       p.camada.append(el);

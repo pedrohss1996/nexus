@@ -114,13 +114,14 @@ describe('assinatura: posição dos campos', () => {
     perto(G.rectParaPagina(pagina(-90), campo), { rot: 270 });
   });
   test('normalizarCampo limita tamanho e posição e recusa página inválida', () => {
-    const c = G.normalizarCampo({ page: 2, normX: 0.99, normY: -1, normW: 0.9, normH: 0.001 }, 3);
-    assert.deepStrictEqual(c, { pagina: 2, normX: 0.4, normY: 0, normW: 0.6, normH: 0.03 });
+    const c = G.normalizarCampo({ page: 2, normX: 0.99, normY: -1, normW: 0.75, normH: 0.001 }, 3);
+    assert.deepStrictEqual(c, { pagina: 2, normX: 0.25, normY: 0, normW: 0.75, normH: 0.03 });
+    assert.strictEqual(G.normalizarCampo({ pagina: 1, normX: 0, normY: 0, normW: 1.5, normH: 0.1 }, 1).normW, 0.98);
     assert.strictEqual(G.normalizarCampo({ pagina: 4, normX: 0, normY: 0, normW: 0.1, normH: 0.1 }, 3), null);
     assert.strictEqual(G.normalizarCampo({ pagina: 1, normX: 'a', normY: 0, normW: 0.1, normH: 0.1 }, 3), null);
   });
   test('campo padrão do link em aberto vai na última página', () => {
-    assert.deepStrictEqual(G.campoPadrao(4), { pagina: 4, normX: 0.10, normY: 0.80, normW: 0.53, normH: 0.13 });
+    assert.deepStrictEqual(G.campoPadrao(4), { pagina: 4, normX: 0.10, normY: 0.80, normW: 0.548, normH: 0.084 });
   });
 });
 

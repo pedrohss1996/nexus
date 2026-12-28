@@ -28,7 +28,7 @@ function normalizarCampo(c, paginas) {
   if (!Number.isInteger(pagina) || pagina < 1 || (paginas && pagina > paginas)) return null;
   const nums = ['normX', 'normY', 'normW', 'normH'].map(k => Number(c[k]));
   if (nums.some(n => !Number.isFinite(n))) return null;
-  const normW = limitar(nums[2], 0.05, 0.6);
+  const normW = limitar(nums[2], 0.05, 0.98);
   const normH = limitar(nums[3], 0.03, 0.3);
   const normX = limitar(nums[0], 0, Math.min(0.98, 1 - normW));
   const normY = limitar(nums[1], 0, Math.min(0.98, 1 - normH));
@@ -37,7 +37,7 @@ function normalizarCampo(c, paginas) {
 
 // Posição padrão do campo "em aberto" criado sem editor: última página
 function campoPadrao(paginas) {
-  return { pagina: Math.max(1, paginas || 1), normX: 0.10, normY: 0.80, normW: 0.53, normH: 0.13 };
+  return { pagina: Math.max(1, paginas || 1), normX: 0.10, normY: 0.80, normW: 0.548, normH: 0.084 };
 }
 
 module.exports = { rectParaPagina, rotacaoDe, normalizarCampo, campoPadrao, limitar };

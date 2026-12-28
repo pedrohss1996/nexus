@@ -13,12 +13,15 @@ const TEXTO_LEGAL = 'Assinatura eletrônica simples – Lei 14.063/2020, art. 4�
 // A posição vem do próprio PDF (exata), então a folga é pequena — uma folga
 // grande apagaria o texto vizinho.
 const FOLGA_BRANCO = 2;
-const PAD = 6;
+const PAD = 2;
 const ENTRELINHA = 1.25;
 const FONTE_MIN = 4;
 // Tamanho padrão do texto (como nos carimbos de outros sistemas): todas as
 // linhas usam este tamanho; só a que não couber na largura diminui sozinha.
 const FONTE_MAX = 7.5;
+// Tamanho do carimbo completo (7 linhas em 7,5 pt; a URL de verificação com
+// o domínio de produção é a linha mais larga): é o tamanho padrão do campo.
+const CARIMBO_PT = { w: 326, h: 70 };
 
 // As fontes padrão do PDF (Helvetica) só codificam WinAnsi. Caracteres fora
 // dele (emoji, ideogramas) fariam o pdf-lib lançar erro — viram "?".
@@ -108,11 +111,6 @@ function desenharCarimbo(pdfDoc, page, campo, fontes, urlVerificacao) {
   page.drawRectangle({
     x: r.x - FOLGA_BRANCO, y: r.y - FOLGA_BRANCO, width: r.w + 2 * FOLGA_BRANCO, height: r.h + 2 * FOLGA_BRANCO,
     color: rgb(1, 1, 1),
-  });
-  // 2. Caixa com borda cinza-clara
-  page.drawRectangle({
-    x: r.x, y: r.y, width: r.w, height: r.h, color: rgb(1, 1, 1),
-    borderColor: rgb(0.8, 0.82, 0.85), borderWidth: 0.5,
   });
 
   if (r.rot === 0) {
@@ -217,4 +215,4 @@ async function lerPdf(bytes) {
   return { paginas, bytes: Buffer.from(bytes) };
 }
 
-module.exports = { TEXTO_LEGAL, paraWinAnsi, formatarDataHora, linhasCarimbo, tamanhoFonte, tamanhoLinha, carimbarPdf, lerPdf };
+module.exports = { CARIMBO_PT, TEXTO_LEGAL, paraWinAnsi, formatarDataHora, linhasCarimbo, tamanhoFonte, tamanhoLinha, carimbarPdf, lerPdf };

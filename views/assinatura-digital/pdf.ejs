@@ -355,7 +355,7 @@ if (EDITAVEL) {
     chip.classList.toggle('flex', Boolean(p));
     if (p) document.getElementById('penaNome').textContent = p.rotulo;
     dica.classList.remove('text-red-700', 'dark:text-red-300');
-    dica.textContent = p ? 'Clique na página onde o campo deve ficar. Arraste para mover; puxe o canto para redimensionar.' : 'Escolha quem assina e clique na página onde o campo deve ficar.';
+    dica.textContent = p ? 'Clique na página onde o campo deve ficar. Arraste para mover. O campo já tem o tamanho do carimbo.' : 'Escolha quem assina e clique na página onde o campo deve ficar.';
     preencher();
   };
   const preencher = () => {

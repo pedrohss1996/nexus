@@ -18,8 +18,8 @@
 const { gerarPDF, substituirVariaveis, escaparHtml } = require('../../utils/pdfGeneratorAdvanced');
 
 const RE_MARCADOR = /\{\{\s*ASSINATURA:([^{}]*?)\s*\}\}/g;
-// 416×150 px = 312×112,5 pt: cabe o carimbo inteiro em 7,5 pt, URL incluída
-const CAIXA_PX = { w: 416, h: 150 };
+// Mesmo tamanho do carimbo (CARIMBO_PT), em px a 96 dpi: 435×94 px ≈ 326×70 pt
+const CAIXA_PX = { w: 435, h: 94 };
 const PX_PT = 0.75; // 96 dpi → 72 pt/pol
 // Distância do topo da caixa até a linha de base do texto-marca (6px, line-height 6px)
 const MARCA_TOPO_PT = 3.6;
@@ -84,7 +84,7 @@ function aplicarVariaveis(html, variaveis) {
 function caixaHtml(indice, rotulo) {
   return `<span data-assin="${indice}" style="position:relative;display:inline-block;box-sizing:border-box;`
     + `width:${CAIXA_PX.w}px;height:${CAIXA_PX.h}px;border:1px dashed #cbd5e1;border-radius:4px;`
-    + `padding:22px 10px 8px;vertical-align:top;break-inside:avoid;page-break-inside:avoid;`
+    + `padding:14px 8px 4px;vertical-align:top;break-inside:avoid;page-break-inside:avoid;`
     + `font-family:Arial,Helvetica,sans-serif;font-size:9pt;line-height:1.3;color:#94a3b8;text-align:left;">`
     + `<span style="position:absolute;left:0;top:0;font-size:6px;line-height:6px;color:#fff;white-space:nowrap;">ASSINMARK${indice}X</span>`
     + `Assinatura — ${escaparHtml(rotulo)}</span>`;
