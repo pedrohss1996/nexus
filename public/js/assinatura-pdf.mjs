@@ -28,6 +28,7 @@ export function chaveAssinante(c) {
  *   aoMudar(campos)  chamado a cada alteração
  *   destacar   ids de campo para realçar (ex.: os do usuário)
  *   paginas    números das páginas a mostrar (padrão: todas)
+ *   paginado   mostra uma página por vez, trocada por setas (botões e teclado)
  *   campo.previa  linhas [{ texto, estilo }] para mostrar como o carimbo vai ficar
  */
 export async function montarVisualizador(alvo, op) {
@@ -49,6 +50,8 @@ export async function montarVisualizador(alvo, op) {
     throw e;
   }
   alvo.innerHTML = '';
+  let atual = 0; // índice em mostrar (modo paginado)
+  let nav = null;
 
   const mostrar = (op.paginas && op.paginas.length ? op.paginas : Array.from({ length: doc.numPages }, (_, i) => i + 1))
     .filter(n => n >= 1 && n <= doc.numPages);
@@ -56,9 +59,10 @@ export async function montarVisualizador(alvo, op) {
     const page = await doc.getPage(n);
     const base = page.getViewport({ scale: 1 });
     const bloco = document.createElement('div');
-    bloco.className = 'mb-4';
+    bloco.className = op.paginado ? '' : 'mb-4';
+    bloco.dataset.bloco = String(n);
     const rotulo = document.createElement('div');
-    rotulo.className = 'mb-1 text-xs text-muted';
+    rotulo.className = op.paginado ? 'hidden' : 'mb-1 text-xs text-muted';
     rotulo.textContent = `Página ${n} de ${doc.numPages}`;
     const folha = document.createElement('div');
     folha.className = 'assin-folha relative mx-auto bg-white shadow ring-1 ring-black/10';
@@ -73,7 +77,7 @@ export async function montarVisualizador(alvo, op) {
     folha.append(canvas, camada);
     bloco.append(rotulo, folha);
     alvo.append(bloco);
-    estado.paginas[n - 1] = { n, page, base, canvas, camada, folha };
+    estado.paginas[n - 1] = { n, page, base, canvas, camada, folha, bloco };
 
     if (op.editavel) {
       camada.addEventListener('click', (e) => {
@@ -95,9 +99,45 @@ export async function montarVisualizador(alvo, op) {
     }
   }
 
-  // Renderiza cada página na largura exibida (nítido em telas de alta densidade)
+  // Modo paginado: barra com setas; só a página atual fica visível
+  const SETA = (d) => `<svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${d}"/></svg>`;
+  if (op.paginado) {
+    nav = document.createElement('div');
+    nav.className = 'sticky top-16 z-10 -mx-3 -mt-3 mb-3 flex items-center justify-center gap-3 rounded-t-lg bg-active/95 px-3 py-2 text-sm backdrop-blur sm:-mx-5 sm:-mt-5';
+    nav.innerHTML = `<button type="button" data-nav="-1" class="btn-secondary !h-9 !px-2.5" aria-label="Página anterior" title="Página anterior (←)">${SETA('M15 19l-7-7 7-7')}</button>`
+      + '<span class="min-w-[8rem] text-center font-medium text-ink" data-nav-rotulo aria-live="polite"></span>'
+      + `<button type="button" data-nav="1" class="btn-secondary !h-9 !px-2.5" aria-label="Próxima página" title="Próxima página (→)">${SETA('M9 5l7 7-7 7')}</button>`;
+    alvo.prepend(nav);
+    nav.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => irParaPagina(atual + Number(b.dataset.nav))));
+    document.addEventListener('keydown', (e) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable], dialog')) return;
+      if (document.querySelector('dialog[open]')) return;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); irParaPagina(atual - 1); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); irParaPagina(atual + 1); }
+    });
+  }
+  function mostrarPagina() {
+    if (!op.paginado) return;
+    mostrar.forEach((n, i) => { estado.paginas[n - 1].bloco.hidden = i !== atual; });
+    nav.querySelector('[data-nav-rotulo]').textContent = `Página ${mostrar[atual]} de ${doc.numPages}`;
+    nav.querySelector('[data-nav="-1"]').disabled = atual === 0;
+    nav.querySelector('[data-nav="1"]').disabled = atual === mostrar.length - 1;
+  }
+  async function irParaPagina(i) {
+    const novo = Math.max(0, Math.min(mostrar.length - 1, i));
+    if (novo === atual && nav && nav.dataset.pronto) return;
+    atual = novo;
+    if (nav) nav.dataset.pronto = '1';
+    mostrarPagina();
+    await renderizar();
+    ajustarFonte();
+  }
+
+  // Renderiza cada página visível na largura exibida (nítido em telas de alta densidade)
   async function renderizar() {
     for (const p of estado.paginas.filter(Boolean)) {
+      if (p.bloco.hidden) continue;
       const largura = p.folha.clientWidth || 800;
       const escala = (largura / p.base.width) * Math.min(window.devicePixelRatio || 1, 2);
       const vp = p.page.getViewport({ scale: escala });
@@ -223,6 +263,7 @@ export async function montarVisualizador(alvo, op) {
     });
   }
 
+  mostrarPagina();
   await renderizar();
   desenharCampos();
   let espera;
@@ -232,7 +273,9 @@ export async function montarVisualizador(alvo, op) {
     ajustar: () => renderizar().then(ajustarFonte),
     campos: () => estado.campos.map(({ _id, ...c }) => c),
     corDe,
-    irPara(id) {
+    async irPara(id) {
+      const c = estado.campos.find(k => String(k._id) === String(id) || String(k.id) === String(id));
+      if (op.paginado && c) await irParaPagina(mostrar.indexOf(c.pagina));
       const el = alvo.querySelector(`[data-campo="${CSS.escape(String(id))}"]`);
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     },

@@ -55,12 +55,13 @@
     <div class="alerta alerta-info mb-4">Todas as assinaturas foram coletadas. O selo institucional (e-CNPJ) será aplicado quando o certificado for cadastrado<%= temCertificado ? '' : ' em Assinatura digital › Certificado' %>.</div>
   <% } %>
 
-  <div class="dash-grid">
-    <div class="lg:col-span-8">
+  <div class="flex flex-col gap-5 lg:flex-row lg:items-start">
+    <div class="min-w-0 flex-1">
       <div id="visualizador" class="rounded-lg bg-active p-3 sm:p-5"></div>
     </div>
 
-    <aside class="space-y-4 lg:col-span-4 lg:sticky lg:top-4">
+    <%# Painel estreito e fixo na tela: o PDF fica com o resto da largura %>
+    <aside class="space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:w-[300px] lg:shrink-0 lg:overflow-y-auto xl:w-[320px]">
       <% if (meus.length) { %>
       <section class="panel ring-2 ring-primary-200 dark:ring-primary-800">
         <div class="panel-head"><h2 class="panel-title">Sua assinatura</h2></div>
@@ -300,6 +301,7 @@ const visualizador = await montarVisualizador(document.getElementById('visualiza
   url: `/assinatura-digital/pdf/${PDF_ID}/arquivo`,
   campos: CAMPOS,
   editavel: EDITAVEL,
+  paginado: true,
   destacar: MEUS,
   caneta: () => pena,
   semCaneta: () => { const p = document.getElementById('penaDica'); if (p) { p.textContent = 'Escolha primeiro quem assina no painel ao lado.'; p.classList.add('text-red-700', 'dark:text-red-300'); } },

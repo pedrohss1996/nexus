@@ -108,6 +108,9 @@
   .pena-aba {
     @apply inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-1.5 text-muted transition-colors hover:text-ink;
   }
+  .pena-aba svg {
+    @apply shrink-0;
+  }
   .pena-aba[aria-selected="true"] {
     @apply bg-surface text-primary-700 shadow-sm dark:text-primary-200;
   }
