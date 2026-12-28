@@ -93,6 +93,29 @@ const app = express();
 // (10 logins falhos derrubam o login de todos) e a auditoria grava IP errado.
 app.set('trust proxy', Number(process.env.TRUST_PROXY ?? 1));
 
+// No Railway a requisição passa por mais de um proxy interno: o último item do
+// X-Forwarded-For é um servidor da borda, não o cliente (a assinatura gravava
+// o IP da borda). O Railway informa o IP do cliente em X-Real-IP
+// (docs.railway.com/networking/public-networking/specs-and-limits). Fora do
+// Railway, ou com USAR_X_REAL_IP=false, vale o trust proxy acima.
+const net = require('net');
+if (process.env.RAILWAY_ENVIRONMENT_NAME || process.env.RAILWAY_PROJECT_ID) {
+  if (process.env.USAR_X_REAL_IP !== 'false') {
+    app.use((req, res, next) => {
+      const real = String(req.headers['x-real-ip'] || '').trim();
+      if (net.isIP(real)) Object.defineProperty(req, 'ip', { value: real, configurable: true, enumerable: true });
+      next();
+    });
+  }
+  // TEMPORÁRIO: confere se o X-Real-IP vem da borda (não do cliente). Remover.
+  app.get('/_diag/ip', (req, res) => {
+    res.set('Cache-Control', 'no-store').json({
+      ip: req.ip, xRealIp: req.headers['x-real-ip'] || null, xff: req.headers['x-forwarded-for'] || null,
+      remoto: req.socket && req.socket.remoteAddress,
+    });
+  });
+}
+
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
