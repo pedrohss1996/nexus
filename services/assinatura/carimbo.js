@@ -1,0 +1,189 @@
+// Assinatura digital — carimbo de cada campo assinado (pdf-lib).
+//
+// O PDF final é sempre regerado a partir do ORIGINAL: original + carimbos de
+// todos os campos assinados (+ selo, em selo.js). Nunca se carimba sobre um PDF
+// já selado — qualquer alteração depois do selo o invalida.
+
+const { PDFDocument, StandardFonts, rgb, degrees, PDFName, PDFString } = require('pdf-lib');
+const { rectParaPagina } = require('./geometria');
+const { mascararCpf } = require('./cripto');
+
+const TEXTO_LEGAL = 'Assinatura eletrônica simples – Lei 14.063/2020, art. 4º, I';
+// pt de branco em volta da caixa: cobre a borda tracejada da caixa do modelo.
+// A posição vem do próprio PDF (exata), então a folga é pequena — uma folga
+// grande apagaria o texto vizinho.
+const FOLGA_BRANCO = 2;
+const PAD = 4;
+const ENTRELINHA = 1.2;
+const FONTE_MIN = 4;
+const FONTE_MAX = 9;
+
+// As fontes padrão do PDF (Helvetica) só codificam WinAnsi. Caracteres fora
+// dele (emoji, ideogramas) fariam o pdf-lib lançar erro — viram "?".
+const EXTRA_WINANSI = new Set('€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ');
+function paraWinAnsi(texto) {
+  return Array.from(String(texto == null ? '' : texto).normalize('NFC').replace(/[\r\n\t]+/g, ' '))
+    .map(ch => {
+      const c = ch.codePointAt(0);
+      return (c >= 0x20 && c <= 0x7e) || (c >= 0xa0 && c <= 0xff) || EXTRA_WINANSI.has(ch) ? ch : '?';
+    })
+    .join('');
+}
+
+function formatarDataHora(dt) {
+  if (!dt) return '';
+  return new Date(dt).toLocaleString('pt-BR', {
+    timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+  }).replace(',', '');
+}
+
+// Linhas do carimbo, nesta ordem; linhas vazias são omitidas.
+// estilo: 'negrito' | 'normal' | 'cinza' | 'link'
+function linhasCarimbo(campo, urlVerificacao) {
+  const cpf = mascararCpf(campo.assinado_por_cpf);
+  return [
+    { texto: campo.assinado_por_nome, estilo: 'negrito' },
+    { texto: campo.assinado_por_cargo, estilo: 'normal' },
+    { texto: cpf ? `CPF: ${cpf}` : '', estilo: 'normal' },
+    { texto: campo.data_hora ? `Data/Hora: ${formatarDataHora(campo.data_hora)}` : '', estilo: 'normal' },
+    { texto: campo.codigo_verificacao ? `Código de verificação: ${campo.codigo_verificacao}` : '', estilo: 'normal' },
+    { texto: TEXTO_LEGAL, estilo: 'cinza' },
+    { texto: urlVerificacao ? `Verifique em: ${urlVerificacao}` : '', estilo: 'link' },
+  ]
+    .map(l => ({ ...l, texto: paraWinAnsi(String(l.texto || '').trim()) }))
+    .filter(l => l.texto);
+}
+
+// Tamanho de fonte que faz todas as linhas caberem na caixa (entre 4 e 9 pt)
+function tamanhoFonte(linhas, larguraUtil, alturaUtil, larguraA1pt) {
+  if (!linhas.length) return FONTE_MAX;
+  const porAltura = alturaUtil / (linhas.length * ENTRELINHA);
+  const porLargura = Math.min(...linhas.map(l => {
+    const w = larguraA1pt(l);
+    return w > 0 ? larguraUtil / w : FONTE_MAX;
+  }));
+  return Math.max(FONTE_MIN, Math.min(FONTE_MAX, porAltura, porLargura));
+}
+
+// Corta com "…" o que não couber nem no tamanho mínimo
+function caber(texto, fonte, tamanho, largura) {
+  if (fonte.widthOfTextAtSize(texto, tamanho) <= largura) return texto;
+  let t = texto;
+  while (t.length > 1 && fonte.widthOfTextAtSize(t + '…', tamanho) > largura) t = t.slice(0, -1);
+  return t + '…';
+}
+
+const CORES = {
+  negrito: rgb(0.07, 0.07, 0.07),
+  normal: rgb(0.15, 0.15, 0.15),
+  cinza: rgb(0.42, 0.42, 0.42),
+  link: rgb(0.1, 0.3, 0.75),
+};
+
+function adicionarLink(pdfDoc, page, r, url) {
+  const annot = pdfDoc.context.obj({
+    Type: 'Annot',
+    Subtype: 'Link',
+    Rect: [r.x, r.y, r.x + r.w, r.y + r.h],
+    Border: [0, 0, 0],
+    A: { Type: 'Action', S: 'URI', URI: PDFString.of(url) },
+  });
+  const ref = pdfDoc.context.register(annot);
+  const existentes = page.node.lookup(PDFName.of('Annots'));
+  if (existentes && existentes.push) existentes.push(ref);
+  else page.node.set(PDFName.of('Annots'), pdfDoc.context.obj([ref]));
+}
+
+function desenharCarimbo(pdfDoc, page, campo, fontes, urlVerificacao) {
+  const r = rectParaPagina(page, {
+    normX: Number(campo.norm_x), normY: Number(campo.norm_y), normW: Number(campo.norm_w), normH: Number(campo.norm_h),
+  });
+  const linhas = linhasCarimbo(campo, urlVerificacao);
+  const fonteDe = (l) => (l.estilo === 'negrito' ? fontes.negrito : fontes.normal);
+
+  // 1. Branco cobrindo a caixa + folga (apaga o placeholder impresso)
+  page.drawRectangle({
+    x: r.x - FOLGA_BRANCO, y: r.y - FOLGA_BRANCO, width: r.w + 2 * FOLGA_BRANCO, height: r.h + 2 * FOLGA_BRANCO,
+    color: rgb(1, 1, 1),
+  });
+  // 2. Caixa com borda cinza-clara
+  page.drawRectangle({
+    x: r.x, y: r.y, width: r.w, height: r.h, color: rgb(1, 1, 1),
+    borderColor: rgb(0.8, 0.82, 0.85), borderWidth: 0.5,
+  });
+
+  if (r.rot === 0) {
+    // 3. Fonte autoajustável, bloco centralizado na vertical
+    const lw = r.w - 2 * PAD;
+    const lh = r.h - 2 * PAD;
+    const tam = tamanhoFonte(linhas, lw, lh, l => fonteDe(l).widthOfTextAtSize(l.texto, 1));
+    const passo = tam * ENTRELINHA;
+    const alturaBloco = passo * linhas.length;
+    let y = r.y + r.h - PAD - Math.max(0, (lh - alturaBloco) / 2) - tam;
+    for (const l of linhas) {
+      const f = fonteDe(l);
+      page.drawText(caber(l.texto, f, tam, lw), { x: r.x + PAD, y, size: tam, font: f, color: CORES[l.estilo] });
+      y -= passo;
+    }
+  } else {
+    // 4. Página rotacionada: tudo numa linha, girada para ficar de pé na tela
+    const texto = linhas.map(l => l.texto).join(' · ');
+    const vertical = r.rot === 90 || r.rot === 270;
+    const comprimento = (vertical ? r.h : r.w) - 2 * PAD;
+    const espessura = (vertical ? r.w : r.h) - 2 * PAD;
+    const tam = Math.max(FONTE_MIN, Math.min(FONTE_MAX, espessura * 0.6,
+      comprimento / Math.max(1, fontes.normal.widthOfTextAtSize(texto, 1))));
+    const t = caber(texto, fontes.normal, tam, comprimento);
+    const pos = {
+      90: { x: r.x + r.w / 2 + tam / 3, y: r.y + PAD },
+      180: { x: r.x + r.w - PAD, y: r.y + r.h / 2 + tam / 3 },
+      270: { x: r.x + r.w / 2 - tam / 3, y: r.y + r.h - PAD },
+    }[r.rot];
+    page.drawText(t, { ...pos, size: tam, font: fontes.normal, color: CORES.normal, rotate: degrees(r.rot) });
+  }
+
+  // 5. Link para a verificação sobre a caixa inteira
+  if (urlVerificacao) adicionarLink(pdfDoc, page, r, urlVerificacao);
+}
+
+/**
+ * Regera o PDF: original + carimbo de cada campo assinado.
+ * @param {Buffer|Uint8Array} original
+ * @param {object[]} campos  linhas de assin_campo (só as 'assinado' são desenhadas)
+ * @param {(codigo:string)=>string} urlDe  URL pública de verificação do código
+ * @returns {Promise<Buffer>}
+ */
+async function carimbarPdf(original, campos, urlDe) {
+  const pdfDoc = await PDFDocument.load(original, { updateMetadata: false });
+  const fontes = {
+    normal: await pdfDoc.embedFont(StandardFonts.Helvetica),
+    negrito: await pdfDoc.embedFont(StandardFonts.HelveticaBold),
+  };
+  const paginas = pdfDoc.getPages();
+  for (const c of campos || []) {
+    if (c.status !== 'assinado') continue;
+    const page = paginas[Number(c.pagina) - 1];
+    if (!page) continue;
+    desenharCarimbo(pdfDoc, page, c, fontes, c.codigo_verificacao && urlDe ? urlDe(c.codigo_verificacao) : null);
+  }
+  return Buffer.from(await pdfDoc.save({ useObjectStreams: false }));
+}
+
+// Valida um PDF enviado e conta as páginas. Lança erro amigável se inválido.
+async function lerPdf(bytes) {
+  try {
+    const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+    const paginas = doc.getPageCount();
+    if (!paginas) throw new Error('vazio');
+    return { paginas };
+  } catch (e) {
+    const err = new Error(/encrypt/i.test(e.message)
+      ? 'O PDF está protegido por senha. Envie uma versão sem proteção.'
+      : 'O arquivo não é um PDF válido.');
+    err.status = 400;
+    throw err;
+  }
+}
+
+module.exports = { TEXTO_LEGAL, paraWinAnsi, formatarDataHora, linhasCarimbo, tamanhoFonte, carimbarPdf, lerPdf };
