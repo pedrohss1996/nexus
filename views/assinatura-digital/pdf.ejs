@@ -57,9 +57,6 @@
 
   <div class="dash-grid">
     <div class="lg:col-span-8">
-      <% if (editavel) { %>
-        <div class="alerta alerta-info mb-3 text-sm" id="dicaEditor">Escolha quem assina no painel ao lado e clique na página onde o campo deve ficar. Arraste para mover; puxe o canto para redimensionar.</div>
-      <% } %>
       <div id="visualizador" class="rounded-lg bg-active p-3 sm:p-5"></div>
     </div>
 
@@ -67,63 +64,65 @@
       <% if (meus.length) { %>
       <section class="panel ring-2 ring-primary-200 dark:ring-primary-800">
         <div class="panel-head"><h2 class="panel-title">Sua assinatura</h2></div>
-        <div class="space-y-4 px-5 pb-5">
-          <p class="text-sm text-muted">Confira o documento. Ao assinar, ficam registrados seu nome, CPF e cargo do cadastro, data/hora, IP e navegador.</p>
+        <ul class="space-y-2 px-5 pb-5">
           <% meus.forEach(function (c) { %>
-          <form method="POST" action="/assinatura-digital/campos/<%= c.id %>/assinar" class="space-y-2 rounded-md border border-line p-3" data-form-assinar>
-            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-            <input type="hidden" name="voltar" value="/assinatura-digital/pdf/<%= pdf.id %>">
-            <input type="hidden" name="concorda" value="true">
-            <p class="text-sm font-medium text-ink"><%= tipoNome[c.tipo] %>: <%= c.assinante_nome %> <span class="text-xs font-normal text-muted">(página <%= c.pagina %>)</span></p>
-            <% if (c.status === 'discordou') { %><p class="text-xs text-red-700 dark:text-red-300">Você registrou discordância: <%= c.observacao %></p><% } %>
-            <textarea name="observacao" rows="2" maxlength="2000" class="input-field text-sm" placeholder="Observação ou ressalva (opcional para assinar; obrigatória para não concordar)"></textarea>
-            <div class="flex flex-wrap gap-2">
-              <button type="submit" class="btn-primary" data-concorda="true">Assinar</button>
-              <button type="submit" class="btn-secondary" data-concorda="false">Não concordo</button>
-              <button type="button" class="ml-auto text-xs text-primary-700 underline dark:text-primary-300" data-ir-campo="<%= c.id %>">ver no documento</button>
+          <li class="flex items-center gap-3 rounded-lg border border-line px-3 py-2.5">
+            <div class="min-w-0 flex-1 text-sm">
+              <p class="truncate font-medium text-ink"><%= c.tipo === 'grupo' ? c.assinante_nome : 'Você' %></p>
+              <p class="text-xs text-muted">Página <%= c.pagina %><% if (c.status === 'discordou') { %> · <span class="text-red-700 dark:text-red-300">você não concordou</span><% } %></p>
             </div>
-          </form>
+            <button type="button" class="btn-primary shrink-0" data-revisar="<%= c.id %>"><svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>Revisar e assinar</button>
+          </li>
           <% }); %>
-          <p class="text-xs text-muted">Assinatura eletrônica simples – Lei 14.063/2020, art. 4º, I.</p>
-        </div>
+        </ul>
       </section>
       <% } %>
 
       <% if (editavel) { %>
-      <section class="panel">
-        <div class="panel-head"><h2 class="panel-title">Quem assina</h2></div>
-        <div class="space-y-3 px-5 pb-5">
-          <div class="abas !mb-0" role="tablist">
-            <button type="button" class="aba !px-3" data-pena="usuario" aria-selected="true">Usuário</button>
-            <button type="button" class="aba !px-3" data-pena="grupo" aria-selected="false">Grupo</button>
-            <button type="button" class="aba !px-3" data-pena="externo" aria-selected="false">Externo</button>
-            <button type="button" class="aba !px-3" data-pena="aberto" aria-selected="false">Em aberto</button>
-          </div>
-          <div data-pena-painel="usuario">
-            <input type="search" id="buscaUsuario" class="input-field mb-2" placeholder="Buscar usuário…" autocomplete="off">
-            <select id="selUsuario" class="input-field" size="6"></select>
-          </div>
-          <div data-pena-painel="grupo" class="hidden">
-            <select id="selGrupo" class="input-field" size="6">
-              <% opcoes.grupos.forEach(function (g) { %><option value="<%= g.id %>"><%= g.nome %></option><% }); %>
-            </select>
-            <p class="mt-1 text-xs text-muted">Qualquer membro do grupo pode assinar o campo.</p>
-          </div>
-          <div data-pena-painel="externo" class="hidden">
-            <select id="selExterno" class="input-field" size="6">
-              <% opcoes.externos.forEach(function (e) { %><option value="<%= e.id %>"><%= e.nome %> — <%= e.cpf %></option><% }); %>
-            </select>
-            <p class="mt-1 text-xs text-muted">Recebe um link e uma senha. <a href="/assinatura-digital/externos" target="_blank" rel="noopener" class="text-primary-700 underline dark:text-primary-300">Cadastrar externo</a></p>
-          </div>
-          <div data-pena-painel="aberto" class="hidden">
-            <p class="text-sm text-muted">Quem abrir o link informa nome, CPF e e-mail e confirma com um código enviado por e-mail.</p>
-            <% if (!emailDisponivel) { %><p class="mt-2 text-xs font-medium text-amber-800 dark:text-amber-200">O envio de e-mail ainda não está configurado: o link em aberto só poderá ser assinado depois disso.</p><% } %>
-          </div>
-          <p class="text-xs text-muted" id="penaAtual">Clique na página para inserir.</p>
-          <ul id="listaCampos" class="max-h-64 space-y-1 overflow-y-auto text-sm"></ul>
-          <button type="button" id="btnSalvar" class="btn-primary w-full">Salvar campos e enviar para assinatura</button>
-          <p id="salvarMsg" class="text-xs text-muted"></p>
+      <section class="panel space-y-4 p-4">
+        <div id="penaChip" class="hidden items-start justify-between gap-2 rounded-lg border border-primary-200 bg-primary-50 px-3 py-2 text-sm text-primary-700 dark:border-primary-800 dark:bg-primary-900/30 dark:text-primary-200">
+          <span>Adicionando para: <strong id="penaNome" class="font-semibold"></strong></span>
+          <button type="button" id="penaLimpar" class="shrink-0 rounded p-0.5 hover:bg-primary-100 dark:hover:bg-primary-900/60" aria-label="Parar de adicionar">
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
         </div>
+        <p id="penaDica" class="text-sm text-muted">Escolha quem assina e clique na página onde o campo deve ficar.</p>
+
+        <div class="grid grid-cols-4 gap-1 rounded-lg bg-raised p-1 text-xs font-medium" role="tablist">
+          <button type="button" class="pena-aba" data-pena="usuario" aria-selected="true">
+            <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>Usuário</button>
+          <button type="button" class="pena-aba" data-pena="grupo" aria-selected="false">
+            <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>Grupo</button>
+          <button type="button" class="pena-aba" data-pena="externo" aria-selected="false">
+            <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"/></svg>Externo</button>
+          <button type="button" class="pena-aba" data-pena="aberto" aria-selected="false">
+            <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>Aberto</button>
+        </div>
+
+        <div id="penaBusca">
+          <label class="relative block">
+            <span class="sr-only">Buscar</span>
+            <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+            <input type="search" id="buscaPena" class="input-field !pl-9" placeholder="Buscar usuário…" autocomplete="off">
+          </label>
+          <ul id="resultados" class="mt-2 max-h-72 divide-y divide-line overflow-y-auto"></ul>
+          <p id="penaExtra" class="mt-1 text-xs text-muted"></p>
+        </div>
+        <div id="penaAberto" class="hidden space-y-2 text-sm">
+          <p class="text-muted">Quem abrir o link informa nome, CPF e e-mail e confirma com um código enviado por e-mail.</p>
+          <% if (!emailDisponivel) { %><p class="text-xs font-medium text-amber-800 dark:text-amber-200">O envio de e-mail ainda não está configurado: o link em aberto só poderá ser assinado depois disso.</p><% } %>
+          <button type="button" id="btnAberto" class="btn-secondary w-full">Adicionar campo em aberto</button>
+        </div>
+
+        <div class="border-t border-line pt-3">
+          <p class="mb-1.5 text-xs font-medium text-muted">Campos (<span id="qtdCampos">0</span>)</p>
+          <ul id="listaCampos" class="max-h-64 space-y-0.5 overflow-y-auto text-sm"></ul>
+        </div>
+        <button type="button" id="btnSalvar" class="btn-primary !h-11 w-full text-[15px] font-semibold">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4M7 3h7l5 5v11a2 2 0 01-2 2H7a2 2 0 01-2-2V5a2 2 0 012-2z"/></svg>
+          Enviar para assinatura
+        </button>
+        <p id="salvarMsg" class="text-xs text-muted"></p>
       </section>
       <% } else if (gerenciar && pdf.campos.some(function (c) { return c.status === 'assinado'; }) && ['pendente'].includes(pdf.status)) { %>
         <div class="alerta alerta-info text-xs">Já há assinatura: os campos não podem mais ser alterados.</div>
@@ -176,6 +175,42 @@
   </div>
 </div>
 
+<% if (meus.length) { %>
+<dialog id="dlgAssinar" class="w-full max-w-3xl overflow-hidden rounded-2xl border border-line bg-surface p-0 text-ink shadow-2xl backdrop:bg-black/50" aria-labelledby="dlgAssinarTitulo">
+  <form method="POST" id="formAssinar" class="flex max-h-[92vh] flex-col">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <input type="hidden" name="voltar" value="/assinatura-digital/pendentes">
+    <input type="hidden" name="concorda" value="true">
+    <div class="flex items-start justify-between gap-3 border-b border-line px-6 py-4">
+      <div class="min-w-0">
+        <h2 id="dlgAssinarTitulo" class="text-lg font-semibold">Revisar e assinar</h2>
+        <p class="truncate text-sm text-muted"><%= pdf.titulo %> — página <span id="dlgAssinarPagina"></span></p>
+      </div>
+      <button type="button" class="rounded p-1 text-muted hover:bg-active hover:text-ink" data-fechar aria-label="Fechar">
+        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div id="dlgAssinarPdf" class="min-h-[240px] flex-1 overflow-y-auto bg-active px-4 py-4 sm:px-8"></div>
+    <div class="space-y-3 border-t border-line px-6 py-4">
+      <label class="block text-sm font-medium">Ressalva / observação
+        <textarea name="observacao" rows="2" maxlength="2000" class="input-field mt-1 text-sm" placeholder="Opcional ao assinar. Obrigatória ao marcar “Não concordo”."></textarea>
+      </label>
+      <label class="flex items-start gap-2 text-sm text-muted">
+        <input type="checkbox" id="cienciaAssinar" class="mt-0.5 h-4 w-4 rounded border-line">
+        <span>Declaro ciência do conteúdo do documento. Meu nome, cargo, CPF, IP, data/hora e um código de verificação serão registrados na assinatura.</span>
+      </label>
+      <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+        <button type="button" class="px-3 py-2 text-sm font-medium text-muted hover:text-ink" data-fechar>Cancelar</button>
+        <button type="submit" data-concorda="false" class="inline-flex h-10 items-center gap-2 rounded-lg border border-amber-300 px-4 text-sm font-semibold text-amber-700 hover:bg-amber-50 dark:border-amber-700 dark:text-amber-300 dark:hover:bg-amber-950/40">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+          Não concordo</button>
+        <button type="submit" data-concorda="true" id="btnConfirmarAssinatura" disabled class="btn-primary !h-10 font-semibold disabled:cursor-not-allowed disabled:opacity-50"><svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>Confirmar assinatura</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+<% } %>
+
 <dialog id="dlgLinks" class="w-full max-w-2xl rounded-lg border border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/40">
   <div class="flex items-center justify-between border-b border-line px-5 py-3">
     <h2 class="font-semibold">Links para os externos</h2>
@@ -209,7 +244,9 @@ const PDF_ID = <%- jsonSeguro(pdf.id) %>;
 const EDITAVEL = <%- jsonSeguro(editavel) %>;
 const CAMPOS = <%- jsonSeguro(camposJs) %>;
 const MEUS = <%- jsonSeguro(meus.map(function (c) { return c.id; })) %>;
-const OPCOES = <%- jsonSeguro(opcoes ? { usuarios: opcoes.usuarios } : null) %>;
+const OPCOES = <%- jsonSeguro(opcoes) %>;
+const PREVIA = <%- jsonSeguro(previa) %>;
+const ABRIR = <%- jsonSeguro(abrirCampo) %>;
 const CSRF = <%- jsonSeguro(csrfToken) %>;
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
@@ -218,17 +255,44 @@ document.querySelectorAll('dialog [data-fechar]').forEach(b => b.addEventListene
 const btnInativar = document.getElementById('btnInativar');
 if (btnInativar) btnInativar.addEventListener('click', () => document.getElementById('dlgInativar').showModal());
 
-// Assinar / não concordar
-document.querySelectorAll('[data-form-assinar]').forEach(f => {
-  f.querySelectorAll('button[data-concorda]').forEach(b => b.addEventListener('click', (e) => {
+// Revisar e assinar: página do campo com a prévia do carimbo
+const dlgA = document.getElementById('dlgAssinar');
+if (dlgA) {
+  const form = document.getElementById('formAssinar');
+  const ciencia = document.getElementById('cienciaAssinar');
+  const confirmar = document.getElementById('btnConfirmarAssinatura');
+  const obs = form.querySelector('textarea[name=observacao]');
+  ciencia.addEventListener('change', () => { confirmar.disabled = !ciencia.checked; });
+  obs.addEventListener('input', () => obs.setCustomValidity(''));
+  form.querySelectorAll('button[data-concorda]').forEach(b => b.addEventListener('click', (e) => {
     const concorda = b.dataset.concorda === 'true';
-    f.querySelector('input[name=concorda]').value = String(concorda);
-    const obs = f.querySelector('textarea[name=observacao]');
-    if (!concorda && !obs.value.trim()) { e.preventDefault(); obs.focus(); obs.setCustomValidity('Informe o motivo'); obs.reportValidity(); return; }
-    obs.setCustomValidity('');
-    if (concorda && !confirm('Confirmar a assinatura deste documento?')) e.preventDefault();
+    form.querySelector('input[name=concorda]').value = String(concorda);
+    if (!concorda && !obs.value.trim()) { e.preventDefault(); obs.setCustomValidity('Informe o motivo de não concordar.'); obs.reportValidity(); return; }
+    if (concorda && !ciencia.checked) { e.preventDefault(); return; }
+    form.querySelectorAll('button[type=submit]').forEach(x => { x.disabled = true; });
+    b.insertAdjacentText('beforeend', '…');
+    e.preventDefault();
+    form.submit();
   }));
-});
+  const abrirRevisao = async (campoId) => {
+    const c = CAMPOS.find(x => String(x.id) === String(campoId));
+    if (!c) return;
+    form.action = `/assinatura-digital/campos/${c.id}/assinar`;
+    document.getElementById('dlgAssinarPagina').textContent = c.pagina;
+    obs.value = ''; ciencia.checked = false; confirmar.disabled = true;
+    dlgA.showModal();
+    const alvo = document.getElementById('dlgAssinarPdf');
+    const v = await montarVisualizador(alvo, {
+      url: `/assinatura-digital/pdf/${PDF_ID}/arquivo`,
+      paginas: [c.pagina],
+      campos: [{ ...c, previa: PREVIA }],
+      editavel: false,
+    });
+    v.irPara(c.id);
+  };
+  document.querySelectorAll('[data-revisar]').forEach(b => b.addEventListener('click', () => abrirRevisao(b.dataset.revisar)));
+  if (ABRIR && MEUS.map(String).includes(String(ABRIR))) abrirRevisao(ABRIR);
+}
 
 let pena = null;
 let tipoPena = 'usuario';
@@ -238,7 +302,7 @@ const visualizador = await montarVisualizador(document.getElementById('visualiza
   editavel: EDITAVEL,
   destacar: MEUS,
   caneta: () => pena,
-  semCaneta: () => { const p = document.getElementById('penaAtual'); if (p) { p.textContent = 'Escolha primeiro quem assina.'; p.classList.add('text-red-700'); } },
+  semCaneta: () => { const p = document.getElementById('penaDica'); if (p) { p.textContent = 'Escolha primeiro quem assina no painel ao lado.'; p.classList.add('text-red-700', 'dark:text-red-300'); } },
   aoMudar: (campos) => listar(campos),
 });
 document.querySelectorAll('[data-ir-campo]').forEach(b => b.addEventListener('click', () => visualizador.irPara(b.dataset.irCampo)));
@@ -246,14 +310,17 @@ document.querySelectorAll('[data-ir-campo]').forEach(b => b.addEventListener('cl
 function listar(campos) {
   const ul = document.getElementById('listaCampos');
   if (!ul) return;
+  document.getElementById('qtdCampos').textContent = campos.length;
   ul.innerHTML = '';
   if (!campos.length) { ul.innerHTML = '<li class="text-xs text-muted">Nenhum campo ainda.</li>'; return; }
   campos.slice().sort((a, b) => a.pagina - b.pagina || a.normY - b.normY).forEach(c => {
     const li = document.createElement('li');
-    li.className = 'flex items-center gap-2 rounded px-1 py-0.5 hover:bg-raised';
-    li.innerHTML = `<span class="h-2.5 w-2.5 flex-none rounded-full" style="background:${visualizador ? visualizador.corDe(c) : '#999'}"></span>`
-      + `<button type="button" class="min-w-0 flex-1 truncate text-left" data-ir>${esc(c.rotulo)} <span class="text-xs text-muted">· p. ${c.pagina}</span></button>`
-      + `<button type="button" class="text-xs text-red-700" data-remover aria-label="Remover">remover</button>`;
+    li.className = 'group flex items-center gap-2 rounded px-1 py-1 hover:bg-raised';
+    li.innerHTML = `<span class="h-2.5 w-2.5 flex-none rounded-sm" style="background:${visualizador ? visualizador.corDe(c) : '#999'}"></span>`
+      + `<button type="button" class="min-w-0 flex-1 truncate text-left text-ink" data-ir>${esc(c.rotulo)}</button>`
+      + `<span class="text-xs text-muted">pg ${c.pagina}</span>`
+      + '<button type="button" class="rounded p-0.5 text-muted hover:text-red-600" data-remover aria-label="Remover campo" title="Remover campo">'
+      + '<svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button>';
     li.querySelector('[data-ir]').addEventListener('click', () => visualizador.irPara(c._id || c.id));
     li.querySelector('[data-remover]').addEventListener('click', () => visualizador.remover(c._id || c.id));
     ul.append(li);
@@ -262,35 +329,68 @@ function listar(campos) {
 
 if (EDITAVEL) {
   listar(visualizador.campos());
-  const selU = document.getElementById('selUsuario');
-  const busca = document.getElementById('buscaUsuario');
+  const busca = document.getElementById('buscaPena');
+  const lista = document.getElementById('resultados');
+  const extra = document.getElementById('penaExtra');
+  const chip = document.getElementById('penaChip');
+  const dica = document.getElementById('penaDica');
+  const PLACEHOLDER = { usuario: 'Buscar usuário…', grupo: 'Buscar grupo…', externo: 'Buscar externo por nome ou CPF…' };
+  const EXTRA = {
+    usuario: '',
+    grupo: 'Qualquer membro do grupo pode assinar o campo.',
+    externo: 'Recebe um link e uma senha. <a href="/assinatura-digital/externos" target="_blank" rel="noopener" class="text-primary-700 underline dark:text-primary-300">Cadastrar externo</a>',
+  };
+  const itens = () => ({
+    usuario: OPCOES.usuarios.map(u => ({ id: u.id, nome: u.nome, sub: u.email || u.cargo || '' })),
+    grupo: OPCOES.grupos.map(g => ({ id: g.id, nome: g.nome, sub: '' })),
+    externo: OPCOES.externos.map(e => ({ id: e.id, nome: e.nome, sub: e.cpf || '' })),
+  }[tipoPena] || []);
+  const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+  const definirPena = (p) => {
+    pena = p;
+    chip.classList.toggle('hidden', !p);
+    chip.classList.toggle('flex', Boolean(p));
+    if (p) document.getElementById('penaNome').textContent = p.rotulo;
+    dica.classList.remove('text-red-700', 'dark:text-red-300');
+    dica.textContent = p ? 'Clique na página onde o campo deve ficar. Arraste para mover; puxe o canto para redimensionar.' : 'Escolha quem assina e clique na página onde o campo deve ficar.';
+    preencher();
+  };
   const preencher = () => {
-    const q = busca.value.trim().toLowerCase();
-    selU.innerHTML = OPCOES.usuarios.filter(u => !q || u.nome.toLowerCase().includes(q)).slice(0, 200)
-      .map(u => `<option value="${u.id}">${esc(u.nome)}${u.cargo ? ' — ' + esc(u.cargo) : ''}</option>`).join('');
+    const q = semAcento(busca.value.trim());
+    const todos = itens().filter(i => !q || semAcento(i.nome + ' ' + i.sub).includes(q)).slice(0, 100);
+    lista.innerHTML = todos.length ? '' : '<li class="py-3 text-center text-xs text-muted">Nada encontrado.</li>';
+    todos.forEach(i => {
+      const ativo = pena && pena.tipo === tipoPena && pena[{ usuario: 'usuarioId', grupo: 'grupoId', externo: 'externoId' }[tipoPena]] === i.id;
+      const li = document.createElement('li');
+      li.innerHTML = `<button type="button" class="block w-full rounded px-2 py-2 text-left hover:bg-raised ${ativo ? 'bg-primary-50 dark:bg-primary-900/30' : ''}">`
+        + `<span class="block truncate text-sm ${ativo ? 'font-semibold text-primary-700 dark:text-primary-200' : 'text-ink'}">${esc(i.nome)}</span>`
+        + (i.sub ? `<span class="block truncate text-xs text-muted">${esc(i.sub)}</span>` : '') + '</button>';
+      li.querySelector('button').addEventListener('click', () => {
+        const p = { tipo: tipoPena, rotulo: tipoPena === 'grupo' ? `Grupo: ${i.nome}` : i.nome };
+        p[{ usuario: 'usuarioId', grupo: 'grupoId', externo: 'externoId' }[tipoPena]] = i.id;
+        definirPena(p);
+      });
+      lista.append(li);
+    });
   };
   busca.addEventListener('input', preencher);
-  preencher();
-
-  const atualizarPena = () => {
-    const sel = { usuario: selU, grupo: document.getElementById('selGrupo'), externo: document.getElementById('selExterno') }[tipoPena];
-    if (tipoPena === 'aberto') pena = { tipo: 'aberto', rotulo: 'Externo (em aberto)' };
-    else if (sel && sel.value) {
-      const nome = sel.options[sel.selectedIndex].text.split(' — ')[0];
-      pena = { tipo: tipoPena, rotulo: tipoPena === 'grupo' ? `Grupo: ${nome}` : nome };
-      pena[{ usuario: 'usuarioId', grupo: 'grupoId', externo: 'externoId' }[tipoPena]] = Number(sel.value);
-    } else pena = null;
-    const p = document.getElementById('penaAtual');
-    p.classList.remove('text-red-700');
-    p.textContent = pena ? `Inserindo: ${pena.rotulo}. Clique na página.` : 'Escolha quem assina.';
-  };
+  document.getElementById('penaLimpar').addEventListener('click', () => definirPena(null));
+  document.getElementById('btnAberto').addEventListener('click', () => definirPena({ tipo: 'aberto', rotulo: 'Externo (em aberto)' }));
+  const marcarAbas = () => document.querySelectorAll('[data-pena]').forEach(x => {
+    const at = x.dataset.pena === tipoPena;
+    x.setAttribute('aria-selected', String(at));
+  });
   document.querySelectorAll('[data-pena]').forEach(b => b.addEventListener('click', () => {
     tipoPena = b.dataset.pena;
-    document.querySelectorAll('[data-pena]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
-    document.querySelectorAll('[data-pena-painel]').forEach(p => p.classList.toggle('hidden', p.dataset.penaPainel !== tipoPena));
-    atualizarPena();
+    marcarAbas();
+    const aberto = tipoPena === 'aberto';
+    document.getElementById('penaBusca').classList.toggle('hidden', aberto);
+    document.getElementById('penaAberto').classList.toggle('hidden', !aberto);
+    if (!aberto) { busca.value = ''; busca.placeholder = PLACEHOLDER[tipoPena]; extra.innerHTML = EXTRA[tipoPena]; preencher(); }
   }));
-  ['selUsuario', 'selGrupo', 'selExterno'].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('change', atualizarPena); });
+  marcarAbas();
+  preencher();
 
   document.getElementById('btnSalvar').addEventListener('click', async () => {
     const msg = document.getElementById('salvarMsg');

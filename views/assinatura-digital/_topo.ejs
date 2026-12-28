@@ -18,6 +18,23 @@
       class="-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 font-medium transition-colors <%= at ? 'border-primary-600 text-primary-700 dark:border-primary-400 dark:text-primary-300' : 'border-transparent text-muted hover:text-ink' %>"><%= s.label %></a>
   <% }); %>
 </nav>
+<% if (_f.assinado && _f.assinado.pdfId) { var _a = _f.assinado; %>
+<div id="avisoAssinado" class="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 dark:border-emerald-800 dark:bg-emerald-950/40" role="status">
+  <svg class="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+  <span class="font-semibold text-emerald-800 dark:text-emerald-200">Campo assinado com sucesso!</span>
+  <% if (_a.codigo) { %><span class="rounded bg-emerald-100 px-2 py-0.5 font-mono text-xs text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200">Código: <%= _a.codigo %></span><% } %>
+  <span class="ml-auto flex items-center gap-2">
+    <a href="/assinatura-digital/pdf/<%= _a.pdfId %>" class="inline-flex items-center gap-1.5 rounded-md border border-emerald-300 bg-white px-3 py-1.5 text-sm font-medium text-emerald-800 hover:bg-emerald-50 dark:border-emerald-700 dark:bg-transparent dark:text-emerald-200">
+      <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>Visualizar</a>
+    <a href="/assinatura-digital/pdf/<%= _a.pdfId %>/arquivo?baixar=1" class="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700">
+      <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>Baixar</a>
+    <button type="button" id="fecharAvisoAssinado" class="rounded p-1 text-emerald-700 hover:bg-emerald-100 dark:text-emerald-300 dark:hover:bg-emerald-900/50" aria-label="Fechar aviso">
+      <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+    </button>
+  </span>
+</div>
+<script>document.getElementById('fecharAvisoAssinado').addEventListener('click', function () { document.getElementById('avisoAssinado').remove(); });</script>
+<% } %>
 <% if (_f.success) { %><div class="alerta alerta-ok mb-4" role="status"><%= _f.success %></div><% } %>
 <% if (_f.warning) { %><div class="alerta alerta-aviso mb-4" role="status"><%= _f.warning %></div><% } %>
 <% if (_f.error) { %><div class="alerta alerta-erro mb-4" role="alert"><%= _f.error %></div><% } %>

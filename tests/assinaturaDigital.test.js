@@ -120,7 +120,7 @@ describe('assinatura: posição dos campos', () => {
     assert.strictEqual(G.normalizarCampo({ pagina: 1, normX: 'a', normY: 0, normW: 0.1, normH: 0.1 }, 3), null);
   });
   test('campo padrão do link em aberto vai na última página', () => {
-    assert.deepStrictEqual(G.campoPadrao(4), { pagina: 4, normX: 0.10, normY: 0.82, normW: 0.36, normH: 0.09 });
+    assert.deepStrictEqual(G.campoPadrao(4), { pagina: 4, normX: 0.10, normY: 0.80, normW: 0.53, normH: 0.13 });
   });
 });
 
@@ -151,9 +151,12 @@ describe('assinatura: carimbo', () => {
   });
   test('fonte autoajustável fica entre 4 e 9 pt', () => {
     const linhas = [{ texto: 'a' }, { texto: 'b' }];
-    assert.strictEqual(K.tamanhoFonte(linhas, 1000, 1000, () => 1), 9);
-    assert.strictEqual(K.tamanhoFonte(linhas, 1, 1, () => 1), 4);
-    assert.ok(Math.abs(K.tamanhoFonte(linhas, 60, 1000, () => 10) - 6) < 1e-9);
+    assert.strictEqual(K.tamanhoFonte(linhas, 1000), 7.5);
+    assert.strictEqual(K.tamanhoFonte(linhas, 1), 4);
+    // linha larga demais diminui sozinha; as outras ficam no tamanho base
+    assert.ok(Math.abs(K.tamanhoLinha(7.5, 60, 10) - 6) < 1e-9);
+    assert.strictEqual(K.tamanhoLinha(7.5, 1000, 10), 7.5);
+    assert.strictEqual(K.tamanhoLinha(7.5, 1, 10), 4);
   });
   test('carimbarPdf desenha os assinados e põe o link de verificação', async () => {
     for (const rot of [0, 90, 180, 270]) {
@@ -321,7 +324,7 @@ describe('assinatura: marcadores do modelo', () => {
     assert.strictEqual(caixas[0].pagina, 2);
     assert.ok(Math.abs(caixas[0].normX - 0.1) < 1e-3);
     assert.ok(Math.abs(caixas[0].normY - 100 / 841.89) < 1e-3);
-    assert.ok(Math.abs(caixas[0].normW - (312 * 0.75) / 595.28) < 1e-6);
+    assert.ok(Math.abs(caixas[0].normW - (M.CAIXA_PX.w * 0.75) / 595.28) < 1e-6);
     assert.strictEqual(caixas[1], null);
   });
 });

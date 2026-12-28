@@ -1,45 +1,49 @@
 <%- include('../partials/header', { title: title, user: user }) %>
-<div class="dash max-w-5xl">
+<%
+  var _campos = [];
+  documentos.forEach(function (d) { d.campos.forEach(function (c) { _campos.push({ d: d, c: c }); }); });
+  var _data = function (dt) { return new Date(dt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+  var _icone = '<svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>';
+%>
+<div class="dash max-w-6xl">
   <%- include('_topo') %>
-  <h1 class="mb-1 text-2xl font-semibold tracking-tight text-ink">Para assinar</h1>
-  <p class="mb-5 text-sm text-muted">Campos atribuídos a você ou a um grupo de que você faz parte. Abra o documento para conferir e assinar.</p>
+  <h1 class="text-xl font-semibold tracking-tight text-ink">Assinaturas pendentes</h1>
+  <p class="mb-5 text-sm text-muted">Documentos com campos atribuídos a você ou aos seus grupos</p>
 
-  <% if (!documentos.length) { %>
-    <div class="panel py-16 text-center text-muted">
-      <p class="font-medium">Nada para assinar</p>
+  <h2 class="mb-3 flex items-center gap-2 font-semibold text-ink">
+    <span class="text-primary-600 dark:text-primary-300"><%- _icone %></span>
+    Meus campos em PDFs
+    <span class="rounded-full bg-primary-100 px-2 py-0.5 text-xs font-semibold text-primary-700 dark:bg-primary-900/60 dark:text-primary-200"><%= _campos.length %></span>
+  </h2>
+
+  <% if (!_campos.length) { %>
+    <div class="panel py-14 text-center text-muted">
+      <p class="font-medium text-ink">Nada para assinar</p>
       <p class="mt-1 text-sm">Quando um documento pedir a sua assinatura, ele aparece aqui e você recebe uma notificação.</p>
     </div>
   <% } else { %>
-  <div class="panel overflow-x-auto">
-    <table class="w-full text-sm">
-      <thead class="border-b border-line bg-raised text-xs font-medium text-muted">
-        <tr>
-          <th class="px-4 py-3 text-left">Documento</th>
-          <th class="px-3 py-3 text-left">Campo</th>
-          <th class="hidden px-3 py-3 text-left md:table-cell">Enviado por</th>
-          <th class="hidden px-3 py-3 text-left sm:table-cell">Desde</th>
-        </tr>
-      </thead>
-      <tbody class="divide-y divide-line">
-        <% documentos.forEach(function (d) { %>
-        <tr data-href="/assinatura-digital/pdf/<%= d.id %>">
-          <td class="px-4 py-3">
-            <a href="/assinatura-digital/pdf/<%= d.id %>" class="font-medium text-ink hover:underline"><%= d.titulo %></a>
-            <% if (d.numero_processo) { %><span class="block text-xs text-muted">Processo <%= d.numero_processo %></span><% } %>
-          </td>
-          <td class="px-3 py-3">
-            <% d.campos.forEach(function (c) { %>
-              <span class="block text-xs"><%= c.tipo === 'grupo' ? c.assinante_nome : 'Você' %> · p. <%= c.pagina %>
-                <% if (c.status === 'discordou') { %><span class="pill pill-bad ml-1">Você não concordou</span><% } %></span>
-            <% }); %>
-          </td>
-          <td class="hidden px-3 py-3 text-muted md:table-cell"><%= d.criado_por_nome || '—' %></td>
-          <td class="hidden whitespace-nowrap px-3 py-3 text-muted sm:table-cell"><%= new Date(d.criado_em).toLocaleDateString('pt-BR') %></td>
-        </tr>
-        <% }); %>
-      </tbody>
-    </table>
-  </div>
+  <ul class="space-y-3">
+    <% _campos.forEach(function (x) { var d = x.d, c = x.c; %>
+    <li class="panel flex flex-wrap items-center gap-4 px-4 py-4 sm:flex-nowrap">
+      <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-600 dark:bg-primary-900/40 dark:text-primary-300"><%- _icone %></span>
+      <div class="min-w-0 flex-1">
+        <a href="/assinatura-digital/pdf/<%= d.id %>?assinar=<%= c.id %>" class="block truncate font-medium text-ink hover:underline"><%= d.titulo %></a>
+        <p class="mt-0.5 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted">
+          <span>Página <%= c.pagina %></span>
+          <% if (c.tipo === 'grupo') { %><span>Para o grupo: <%= c.assinante_nome %></span><% } %>
+          <span>Solicitado por: <%= d.criado_por_nome || '—' %></span>
+          <span><%= _data(d.criado_em) %></span>
+          <% if (d.numero_processo) { %><span>Processo <%= d.numero_processo %></span><% } %>
+          <% if (c.status === 'discordou') { %><span class="font-medium text-red-700 dark:text-red-300">Você registrou que não concorda</span><% } %>
+        </p>
+      </div>
+      <a href="/assinatura-digital/pdf/<%= d.id %>?assinar=<%= c.id %>" class="btn-primary shrink-0 !py-1.5 text-sm">
+        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+        Revisar e assinar
+      </a>
+    </li>
+    <% }); %>
+  </ul>
   <% } %>
 </div>
 <%- include('../partials/footer') %>

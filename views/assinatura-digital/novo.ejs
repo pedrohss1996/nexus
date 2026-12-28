@@ -14,13 +14,31 @@
   <section data-painel="upload" class="card <%= aba === 'upload' ? '' : 'hidden' %>">
     <form method="POST" action="/assinatura-digital/novo/upload?_csrf=<%= csrfToken %>" enctype="multipart/form-data" class="space-y-4">
       <% if (processoId) { %><input type="hidden" name="processo_id" value="<%= processoId %>"><p class="text-sm text-muted">O documento ficará vinculado ao processo.</p><% } %>
-      <label class="block text-sm font-medium text-ink">Arquivo PDF
-        <span id="soltar" class="mt-1 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-line px-4 py-10 text-center text-muted transition-colors hover:border-primary-400">
+      <div>
+        <span class="block text-sm font-medium text-ink">Arquivo PDF</span>
+        <label id="soltar" for="arquivo" class="mt-1 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-line px-4 py-10 text-center text-muted transition-colors hover:border-primary-400">
           <svg class="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
-          <span id="soltarTexto">Arraste o PDF aqui ou clique para escolher (até 25 MB)</span>
-          <input type="file" name="arquivo" accept="application/pdf,.pdf" required class="sr-only" id="arquivo">
-        </span>
-      </label>
+          <span>Arraste o PDF aqui ou <span class="font-medium text-primary-700 underline dark:text-primary-300">clique para escolher</span></span>
+          <span class="text-xs">Até 25 MB</span>
+        </label>
+        <div id="escolhido" class="mt-1 hidden items-center gap-4 rounded-lg border-2 border-emerald-500 bg-emerald-50 px-4 py-4 dark:border-emerald-500 dark:bg-emerald-950/40" role="status" aria-live="polite">
+          <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-red-600 text-xs font-bold text-white" aria-hidden="true">PDF</span>
+          <span class="min-w-0 flex-1">
+            <span class="flex items-center gap-1.5 text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+              PDF anexado
+            </span>
+            <span id="escolhidoNome" class="block truncate font-medium text-ink"></span>
+            <span id="escolhidoTamanho" class="block text-xs text-muted"></span>
+          </span>
+          <label for="arquivo" class="btn-secondary cursor-pointer text-sm">Trocar</label>
+          <button type="button" id="removerArquivo" class="rounded-lg p-2 text-muted hover:bg-black/5 hover:text-red-600 dark:hover:bg-white/10" title="Remover arquivo" aria-label="Remover arquivo">
+            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <p id="arquivoErro" class="mt-1 hidden text-sm text-red-600 dark:text-red-400"></p>
+        <input type="file" name="arquivo" accept="application/pdf,.pdf" required class="sr-only" id="arquivo">
+      </div>
       <label class="block text-sm font-medium text-ink">Título
         <input type="text" name="titulo" maxlength="300" class="input-field mt-1" placeholder="Se ficar em branco, usa o nome do arquivo">
       </label>
@@ -64,7 +82,29 @@
   var input = document.getElementById('arquivo');
   var zona = document.getElementById('soltar');
   if (input && zona) {
-    input.addEventListener('change', function () { document.getElementById('soltarTexto').textContent = input.files[0] ? input.files[0].name : ''; });
+    var escolhido = document.getElementById('escolhido');
+    var erro = document.getElementById('arquivoErro');
+    var titulo = document.querySelector('[data-painel="upload"] input[name="titulo"]');
+    var tamanho = function (b) { return b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' KB' : (b / 1048576).toFixed(1).replace('.', ',') + ' MB'; };
+    var mostrar = function () {
+      var f = input.files[0];
+      var msg = '';
+      if (f && !/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') msg = 'O arquivo precisa ser um PDF.';
+      else if (f && f.size > 25 * 1048576) msg = 'O arquivo passa de 25 MB.';
+      if (msg) { input.value = ''; f = null; }
+      erro.textContent = msg;
+      erro.classList.toggle('hidden', !msg);
+      zona.classList.toggle('hidden', !!f);
+      escolhido.classList.toggle('hidden', !f);
+      escolhido.classList.toggle('flex', !!f);
+      if (f) {
+        document.getElementById('escolhidoNome').textContent = f.name;
+        document.getElementById('escolhidoTamanho').textContent = tamanho(f.size);
+        if (titulo) titulo.placeholder = f.name.replace(/\.pdf$/i, '');
+      } else if (titulo) titulo.placeholder = 'Se ficar em branco, usa o nome do arquivo';
+    };
+    input.addEventListener('change', mostrar);
+    document.getElementById('removerArquivo').addEventListener('click', function () { input.value = ''; mostrar(); });
     ['dragover', 'dragenter'].forEach(function (ev) { zona.addEventListener(ev, function (e) { e.preventDefault(); zona.classList.add('border-primary-500'); }); });
     ['dragleave', 'drop'].forEach(function (ev) { zona.addEventListener(ev, function () { zona.classList.remove('border-primary-500'); }); });
     zona.addEventListener('drop', function (e) { e.preventDefault(); if (e.dataTransfer.files.length) { input.files = e.dataTransfer.files; input.dispatchEvent(new Event('change')); } });

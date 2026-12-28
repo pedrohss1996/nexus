@@ -13,6 +13,7 @@ const E = require('../services/assinatura/externos');
 const V = require('../services/assinatura/verificacao');
 const email = require('../services/assinatura/email');
 const { mascararCpf, formatarCpf } = require('../services/assinatura/cripto');
+const { linhasCarimbo, TEXTO_LEGAL } = require('../services/assinatura/carimbo');
 
 const { ErroAssinatura } = P;
 
@@ -204,15 +205,26 @@ const AssinaturaDigitalController = {
       let opcoes = null;
       if (editavel) {
         opcoes = {
-          usuarios: (await query('SELECT id, nome, cargo FROM usuarios WHERE ativo = true ORDER BY nome')).rows,
+          usuarios: (await query('SELECT id, nome, cargo, email FROM usuarios WHERE ativo = true ORDER BY nome')).rows,
           grupos: (await query('SELECT id, nome FROM grupos ORDER BY nome')).rows,
           externos: (await E.listar()).map(e => ({ id: e.id, nome: e.nome, cpf: mascararCpf(e.cpf) })),
         };
       }
       const versoes = (await query('SELECT versao, sha256, selado, motivo, criado_em FROM assin_hash_pdf WHERE pdf_id = $1 ORDER BY versao DESC', [pdf.id])).rows;
       const meus = pdf.campos.filter(c => pdf.status === 'pendente' && P.podeAssinarCampo(c, req.user.id, grupos));
+      // Prévia do carimbo de quem vai assinar (o código só existe depois de assinar)
+      let previa = null;
+      if (meus.length) {
+        const u = await P.dadosDoUsuario(req.user.id);
+        previa = linhasCarimbo({ assinado_por_nome: u && u.nome, assinado_por_cargo: u && u.cargo, assinado_por_cpf: u && u.cpf, data_hora: new Date() }, null)
+          .filter(l => l.texto !== TEXTO_LEGAL);
+        previa.push({ texto: 'Código de verificação gerado ao assinar', estilo: 'italico' });
+        previa.push({ texto: TEXTO_LEGAL, estilo: 'cinza' });
+        previa.push({ texto: `Verifique em: ${P.baseUrl(req)}/verificar-assinatura/…`, estilo: 'link' });
+      }
+      const abrirCampo = parseInt(req.query.assinar, 10) || null;
       res.render('assinatura-digital/pdf', {
-        title: pdf.titulo, user: req.user, pdf, versoes, meus, gerenciar, editavel, opcoes,
+        title: pdf.titulo, user: req.user, pdf, versoes, meus, gerenciar, editavel, opcoes, previa, abrirCampo,
         STATUS: P.STATUS_DESCRICAO, ehAdmin: ehAdmin(req), emailDisponivel: email.disponivel(),
         temCertificado: Boolean((await query('SELECT 1 FROM assin_certificado WHERE ativo')).rows[0]),
         mascararCpf, secao: 'documentos',
@@ -326,7 +338,8 @@ const AssinaturaDigitalController = {
       const r = await P.assinarCampo(req.params.campoId, req, { concorda, observacao: req.body.observacao });
       auditLog(concorda ? 'ASSINATURA_CAMPO_ASSINADO' : 'ASSINATURA_CAMPO_DISCORDOU', req.user.id, { campoId: req.params.campoId, pdfId: r.pdfId, codigo: r.codigo });
       if (esperaJson(req) || req.is('application/json')) return res.json({ success: true, ...r });
-      req.flash('success', concorda ? `Assinado. Código de verificação: ${r.codigo}` : 'Discordância registrada.');
+      if (concorda) req.flash('assinado', { codigo: r.codigo, pdfId: r.pdfId });
+      else req.flash('success', 'Discordância registrada.');
       res.redirect(voltar);
     } catch (err) { falhar(req, res, err, voltar); }
   },

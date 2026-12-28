@@ -88,7 +88,7 @@ async function converterDocumento(doc) {
     for (const { a, caixa, extra } of todas) {
       const campo = campoDaAssinatura(a);
       if (!campo) continue;
-      const pos = normalizarCampo(caixa || { ...campoPadrao(paginas), normY: Math.max(0.05, 0.82 - (extra || 0) * 0.1) }, paginas);
+      const pos = normalizarCampo(caixa || { ...campoPadrao(paginas), normY: Math.max(0.05, 0.80 - (extra || 0) * 0.14) }, paginas);
       await P.inserirCampo(c, id, { ...pos, ...campo });
     }
     await c.query('UPDATE patrimonio_termos SET assin_pdf_id = $1 WHERE documento_gerado_id = $2 AND assin_pdf_id IS NULL', [id, doc.id]);

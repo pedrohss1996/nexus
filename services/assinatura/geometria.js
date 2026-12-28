@@ -37,7 +37,7 @@ function normalizarCampo(c, paginas) {
 
 // Posição padrão do campo "em aberto" criado sem editor: última página
 function campoPadrao(paginas) {
-  return { pagina: Math.max(1, paginas || 1), normX: 0.10, normY: 0.82, normW: 0.36, normH: 0.09 };
+  return { pagina: Math.max(1, paginas || 1), normX: 0.10, normY: 0.80, normW: 0.53, normH: 0.13 };
 }
 
 module.exports = { rectParaPagina, rotacaoDe, normalizarCampo, campoPadrao, limitar };

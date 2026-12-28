@@ -13,10 +13,12 @@ const TEXTO_LEGAL = 'Assinatura eletrônica simples – Lei 14.063/2020, art. 4�
 // A posição vem do próprio PDF (exata), então a folga é pequena — uma folga
 // grande apagaria o texto vizinho.
 const FOLGA_BRANCO = 2;
-const PAD = 4;
-const ENTRELINHA = 1.2;
+const PAD = 6;
+const ENTRELINHA = 1.25;
 const FONTE_MIN = 4;
-const FONTE_MAX = 9;
+// Tamanho padrão do texto (como nos carimbos de outros sistemas): todas as
+// linhas usam este tamanho; só a que não couber na largura diminui sozinha.
+const FONTE_MAX = 7.5;
 
 // As fontes padrão do PDF (Helvetica) só codificam WinAnsi. Caracteres fora
 // dele (emoji, ideogramas) fariam o pdf-lib lançar erro — viram "?".
@@ -55,15 +57,15 @@ function linhasCarimbo(campo, urlVerificacao) {
     .filter(l => l.texto);
 }
 
-// Tamanho de fonte que faz todas as linhas caberem na caixa (entre 4 e 9 pt)
-function tamanhoFonte(linhas, larguraUtil, alturaUtil, larguraA1pt) {
+// Tamanho base: o padrão, reduzido só se as linhas não couberem na altura
+function tamanhoFonte(linhas, alturaUtil) {
   if (!linhas.length) return FONTE_MAX;
-  const porAltura = alturaUtil / (linhas.length * ENTRELINHA);
-  const porLargura = Math.min(...linhas.map(l => {
-    const w = larguraA1pt(l);
-    return w > 0 ? larguraUtil / w : FONTE_MAX;
-  }));
-  return Math.max(FONTE_MIN, Math.min(FONTE_MAX, porAltura, porLargura));
+  return Math.max(FONTE_MIN, Math.min(FONTE_MAX, alturaUtil / (linhas.length * ENTRELINHA)));
+}
+
+// Tamanho de uma linha: o base, ou menor se ela for mais larga que a caixa
+function tamanhoLinha(base, larguraUtil, larguraA1pt) {
+  return larguraA1pt > 0 ? Math.max(FONTE_MIN, Math.min(base, larguraUtil / larguraA1pt)) : base;
 }
 
 // Corta com "…" o que não couber nem no tamanho mínimo
@@ -114,16 +116,17 @@ function desenharCarimbo(pdfDoc, page, campo, fontes, urlVerificacao) {
   });
 
   if (r.rot === 0) {
-    // 3. Fonte autoajustável, bloco centralizado na vertical
+    // 3. Fonte de tamanho fixo, bloco centralizado na vertical
     const lw = r.w - 2 * PAD;
     const lh = r.h - 2 * PAD;
-    const tam = tamanhoFonte(linhas, lw, lh, l => fonteDe(l).widthOfTextAtSize(l.texto, 1));
+    const tam = tamanhoFonte(linhas, lh);
     const passo = tam * ENTRELINHA;
     const alturaBloco = passo * linhas.length;
     let y = r.y + r.h - PAD - Math.max(0, (lh - alturaBloco) / 2) - tam;
     for (const l of linhas) {
       const f = fonteDe(l);
-      page.drawText(caber(l.texto, f, tam, lw), { x: r.x + PAD, y, size: tam, font: f, color: CORES[l.estilo] });
+      const t = tamanhoLinha(tam, lw, f.widthOfTextAtSize(l.texto, 1));
+      page.drawText(caber(l.texto, f, t, lw), { x: r.x + PAD, y, size: t, font: f, color: CORES[l.estilo] });
       y -= passo;
     }
   } else {
@@ -186,4 +189,4 @@ async function lerPdf(bytes) {
   }
 }
 
-module.exports = { TEXTO_LEGAL, paraWinAnsi, formatarDataHora, linhasCarimbo, tamanhoFonte, carimbarPdf, lerPdf };
+module.exports = { TEXTO_LEGAL, paraWinAnsi, formatarDataHora, linhasCarimbo, tamanhoFonte, tamanhoLinha, carimbarPdf, lerPdf };

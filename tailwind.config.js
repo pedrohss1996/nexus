@@ -11,6 +11,7 @@ module.exports = {
   content: [
     "./views/**/*.ejs",
     "./public/**/*.js",
+    "./public/**/*.mjs",
     "./public/**/*.html"
   ],
   theme: {

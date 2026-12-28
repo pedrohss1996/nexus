@@ -18,7 +18,8 @@
 const { gerarPDF, substituirVariaveis, escaparHtml } = require('../../utils/pdfGeneratorAdvanced');
 
 const RE_MARCADOR = /\{\{\s*ASSINATURA:([^{}]*?)\s*\}\}/g;
-const CAIXA_PX = { w: 312, h: 115 };
+// 416×150 px = 312×112,5 pt: cabe o carimbo inteiro em 7,5 pt, URL incluída
+const CAIXA_PX = { w: 416, h: 150 };
 const PX_PT = 0.75; // 96 dpi → 72 pt/pol
 // Distância do topo da caixa até a linha de base do texto-marca (6px, line-height 6px)
 const MARCA_TOPO_PT = 3.6;

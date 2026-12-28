@@ -105,6 +105,12 @@
   .btn-primary {
     @apply inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-primary-600 px-4 text-sm font-medium text-white transition-colors hover:bg-primary-700;
   }
+  .pena-aba {
+    @apply inline-flex items-center justify-center gap-1 rounded-md px-1.5 py-1.5 text-muted transition-colors hover:text-ink;
+  }
+  .pena-aba[aria-selected="true"] {
+    @apply bg-surface text-primary-700 shadow-sm dark:text-primary-200;
+  }
   .btn-secondary {
     @apply inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-line bg-surface px-4 text-sm font-medium text-ink transition-colors hover:bg-active;
   }

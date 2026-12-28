@@ -8,7 +8,7 @@ import * as pdfjs from '/libs/pdfjs/pdf.min.mjs';
 pdfjs.GlobalWorkerOptions.workerSrc = '/libs/pdfjs/pdf.worker.min.mjs';
 
 const PALETA = ['#2563eb', '#db2777', '#059669', '#d97706', '#7c3aed', '#0891b2', '#dc2626', '#4d7c0f', '#9333ea', '#0f766e'];
-const TAM_PADRAO = { w: 0.36, h: 0.10 };
+const TAM_PADRAO = { w: 0.53, h: 0.13 };
 const limitar = (v, min, max) => Math.min(max, Math.max(min, v));
 
 export function chaveAssinante(c) {
@@ -27,6 +27,8 @@ export function chaveAssinante(c) {
  *   caneta()   devolve o assinante escolhido para inserir ({ tipo, usuarioId|grupoId|externoId, rotulo }) ou null
  *   aoMudar(campos)  chamado a cada alteração
  *   destacar   ids de campo para realçar (ex.: os do usuário)
+ *   paginas    números das páginas a mostrar (padrão: todas)
+ *   campo.previa  linhas [{ texto, estilo }] para mostrar como o carimbo vai ficar
  */
 export async function montarVisualizador(alvo, op) {
   const estado = { campos: (op.campos || []).map((c, i) => ({ ...c, _id: c.id || `n${i}` })), paginas: [], seq: 0 };
@@ -48,7 +50,9 @@ export async function montarVisualizador(alvo, op) {
   }
   alvo.innerHTML = '';
 
-  for (let n = 1; n <= doc.numPages; n++) {
+  const mostrar = (op.paginas && op.paginas.length ? op.paginas : Array.from({ length: doc.numPages }, (_, i) => i + 1))
+    .filter(n => n >= 1 && n <= doc.numPages);
+  for (const n of mostrar) {
     const page = await doc.getPage(n);
     const base = page.getViewport({ scale: 1 });
     const bloco = document.createElement('div');
@@ -69,7 +73,7 @@ export async function montarVisualizador(alvo, op) {
     folha.append(canvas, camada);
     bloco.append(rotulo, folha);
     alvo.append(bloco);
-    estado.paginas.push({ n, page, base, canvas, camada, folha });
+    estado.paginas[n - 1] = { n, page, base, canvas, camada, folha };
 
     if (op.editavel) {
       camada.addEventListener('click', (e) => {
@@ -93,7 +97,7 @@ export async function montarVisualizador(alvo, op) {
 
   // Renderiza cada página na largura exibida (nítido em telas de alta densidade)
   async function renderizar() {
-    for (const p of estado.paginas) {
+    for (const p of estado.paginas.filter(Boolean)) {
       const largura = p.folha.clientWidth || 800;
       const escala = (largura / p.base.width) * Math.min(window.devicePixelRatio || 1, 2);
       const vp = p.page.getViewport({ scale: escala });
@@ -105,7 +109,7 @@ export async function montarVisualizador(alvo, op) {
   }
 
   function desenharCampos() {
-    for (const p of estado.paginas) p.camada.querySelectorAll('[data-campo]').forEach(el => el.remove());
+    for (const p of estado.paginas.filter(Boolean)) p.camada.querySelectorAll('[data-campo]').forEach(el => el.remove());
     const destacar = new Set((op.destacar || []).map(String));
     for (const c of estado.campos) {
       const p = estado.paginas[c.pagina - 1];
@@ -115,18 +119,35 @@ export async function montarVisualizador(alvo, op) {
       el.dataset.campo = c._id;
       const assinado = c.status === 'assinado';
       const realce = destacar.has(String(c.id));
-      el.className = 'absolute flex flex-col overflow-hidden rounded border-2 text-[11px] leading-tight select-none';
+      const previa = Array.isArray(c.previa) && c.previa.length;
+      el.className = 'absolute flex select-none flex-col rounded-sm leading-tight';
       Object.assign(el.style, {
         left: `${c.normX * 100}%`, top: `${c.normY * 100}%`, width: `${c.normW * 100}%`, height: `${c.normH * 100}%`,
-        borderColor: cor, background: assinado ? 'transparent' : `${cor}1f`,
-        borderStyle: assinado ? 'solid' : 'dashed',
-        boxShadow: realce ? `0 0 0 3px ${cor}66` : '',
+        border: assinado ? 'none' : `${previa ? 1 : 2}px solid ${previa ? cor + '99' : cor}`,
+        background: assinado ? 'transparent' : previa ? 'rgba(255,255,255,.96)' : `${cor}1a`,
+        boxShadow: realce ? `0 0 0 3px ${cor}55` : '',
         cursor: op.editavel ? 'move' : 'default',
       });
-      if (!assinado) {
+      if (previa) {
+        // Como o carimbo vai ficar: mesmas linhas, tamanho proporcional à página
+        el.classList.add('justify-center', 'overflow-hidden');
+        el.dataset.previa = '1';
+        const cores = { negrito: '#111', normal: '#333', cinza: '#6b6b6b', link: '#1d4fbf', italico: '#6b6b6b' };
+        for (const l of c.previa) {
+          const d = document.createElement('div');
+          d.className = 'truncate';
+          d.style.padding = '0 0.5em';
+          d.style.color = cores[l.estilo] || '#333';
+          if (l.estilo === 'negrito') d.style.fontWeight = '700';
+          if (l.estilo === 'italico') d.style.fontStyle = 'italic';
+          d.textContent = l.texto;
+          el.append(d);
+        }
+      } else if (!assinado) {
+        el.classList.add('items-center', 'justify-center', 'text-center');
         const t = document.createElement('div');
-        t.className = 'truncate px-1 py-0.5 font-semibold text-white';
-        t.style.background = cor;
+        t.className = 'max-w-full truncate px-1 text-[11px] font-medium';
+        t.style.color = cor;
         t.textContent = c.rotulo || 'Assinatura';
         el.append(t);
         if (c.status === 'discordou') {
@@ -141,7 +162,7 @@ export async function montarVisualizador(alvo, op) {
         x.type = 'button';
         x.title = 'Remover campo';
         x.setAttribute('aria-label', 'Remover campo');
-        x.className = 'absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded bg-white/90 text-sm font-bold text-red-700 shadow';
+        x.className = 'absolute -right-2 -top-2 flex h-4 w-4 items-center justify-center rounded-full border border-gray-300 bg-white text-[11px] leading-none text-gray-600 shadow-sm hover:border-red-400 hover:text-red-600';
         x.textContent = '×';
         x.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -150,7 +171,7 @@ export async function montarVisualizador(alvo, op) {
           avisar();
         });
         const alca = document.createElement('div');
-        alca.className = 'absolute bottom-0 right-0 h-3 w-3';
+        alca.className = 'absolute -bottom-1 -right-1 h-2.5 w-2.5 rounded-sm';
         alca.style.cursor = 'nwse-resize';
         alca.style.background = cor;
         alca.dataset.alca = '1';
@@ -158,6 +179,15 @@ export async function montarVisualizador(alvo, op) {
         arrastavel(el, c, p);
       }
       p.camada.append(el);
+    }
+    ajustarFonte();
+  }
+
+  // Texto da prévia em 7,5 pt da página, na escala em que ela aparece
+  function ajustarFonte() {
+    for (const p of estado.paginas.filter(Boolean)) {
+      const px = (p.folha.clientWidth / p.base.width) * 7.5;
+      p.camada.querySelectorAll('[data-previa]').forEach(el => { el.style.fontSize = `${px}px`; el.style.lineHeight = '1.25'; });
     }
   }
 
@@ -196,9 +226,10 @@ export async function montarVisualizador(alvo, op) {
   await renderizar();
   desenharCampos();
   let espera;
-  window.addEventListener('resize', () => { clearTimeout(espera); espera = setTimeout(renderizar, 200); });
+  window.addEventListener('resize', () => { clearTimeout(espera); espera = setTimeout(() => { renderizar(); ajustarFonte(); }, 200); });
 
   return {
+    ajustar: () => renderizar().then(ajustarFonte),
     campos: () => estado.campos.map(({ _id, ...c }) => c),
     corDe,
     irPara(id) {
