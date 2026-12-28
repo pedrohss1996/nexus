@@ -121,7 +121,7 @@ describe('assinatura: posição dos campos', () => {
     assert.strictEqual(G.normalizarCampo({ pagina: 1, normX: 'a', normY: 0, normW: 0.1, normH: 0.1 }, 3), null);
   });
   test('campo padrão do link em aberto vai na última página', () => {
-    assert.deepStrictEqual(G.campoPadrao(4), { pagina: 4, normX: 0.10, normY: 0.80, normW: 0.548, normH: 0.084 });
+    assert.deepStrictEqual(G.campoPadrao(4), { pagina: 4, normX: 0.10, normY: 0.80, normW: 0.353, normH: 0.073 });
   });
 });
 
@@ -141,11 +141,12 @@ describe('assinatura: carimbo', () => {
       'Data/Hora: 27/12/2026 14:03:11',
       'Código de verificação: 9F3A1C0B7D2E4A51',
       'Assinatura eletrônica simples – Lei 14.063/2020, art. 4º, I',
-      'Verifique em: https://x/verificar-assinatura/9F3A1C0B7D2E4A51',
     ]);
     assert.strictEqual(l[0].estilo, 'negrito');
+    // o código é o link da verificação (não há mais a linha "Verifique em")
+    assert.strictEqual(l[3].estilo, 'codigo');
+    assert.strictEqual(l[3].url, 'https://x/verificar-assinatura/9F3A1C0B7D2E4A51');
     assert.strictEqual(l[4].estilo, 'cinza');
-    assert.strictEqual(l[5].estilo, 'link');
   });
   test('texto fora do WinAnsi vira "?"', () => {
     assert.strictEqual(K.paraWinAnsi('Ação 😀 ✍ – ok'), 'Ação ? ? – ok');

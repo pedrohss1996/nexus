@@ -9,7 +9,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = '/libs/pdfjs/pdf.worker.min.mjs';
 
 const PALETA = ['#2563eb', '#db2777', '#059669', '#d97706', '#7c3aed', '#0891b2', '#dc2626', '#4d7c0f', '#9333ea', '#0f766e'];
 // Tamanho do carimbo em pt (igual a CARIMBO_PT em services/assinatura/carimbo.js)
-const CARIMBO_PT = { w: 326, h: 70 };
+const CARIMBO_PT = { w: 210, h: 61 };
 const LEGAL = 'Assinatura eletrônica simples – Lei 14.063/2020, art. 4º, I';
 // Molde das linhas do carimbo, para ver no editor o espaço que ele ocupa
 const molde = (rotulo) => [
@@ -19,7 +19,6 @@ const molde = (rotulo) => [
   { texto: 'Data/Hora: dd/mm/aaaa hh:mm:ss', estilo: 'molde' },
   { texto: 'Código de verificação: XXXXXXXXXXXXXXXX', estilo: 'molde' },
   { texto: LEGAL, estilo: 'molde' },
-  { texto: `Verifique em: ${location.origin}/verificar-assinatura/XXXXXXXXXXXXXXXX`, estilo: 'molde' },
 ];
 const limitar = (v, min, max) => Math.min(max, Math.max(min, v));
 

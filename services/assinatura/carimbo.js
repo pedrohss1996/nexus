@@ -19,9 +19,10 @@ const FONTE_MIN = 4;
 // Tamanho padrão do texto (como nos carimbos de outros sistemas): todas as
 // linhas usam este tamanho; só a que não couber na largura diminui sozinha.
 const FONTE_MAX = 7.5;
-// Tamanho do carimbo completo (7 linhas em 7,5 pt; a URL de verificação com
-// o domínio de produção é a linha mais larga): é o tamanho padrão do campo.
-const CARIMBO_PT = { w: 326, h: 70 };
+// Tamanho do carimbo completo (6 linhas em 7,5 pt; a linha da lei é a mais
+// larga, ~190 pt, com folga para nome/cargo longos): tamanho padrão do campo.
+const CARIMBO_PT = { w: 210, h: 61 };
+const ROTULO_CODIGO = 'Código de verificação: ';
 
 // As fontes padrão do PDF (Helvetica) só codificam WinAnsi. Caracteres fora
 // dele (emoji, ideogramas) fariam o pdf-lib lançar erro — viram "?".
@@ -44,7 +45,7 @@ function formatarDataHora(dt) {
 }
 
 // Linhas do carimbo, nesta ordem; linhas vazias são omitidas.
-// estilo: 'negrito' | 'normal' | 'cinza' | 'link'
+// estilo: 'negrito' | 'normal' | 'cinza' | 'codigo' (o código é o link da verificação)
 function linhasCarimbo(campo, urlVerificacao) {
   const cpf = mascararCpf(campo.assinado_por_cpf);
   return [
@@ -52,9 +53,8 @@ function linhasCarimbo(campo, urlVerificacao) {
     { texto: campo.assinado_por_cargo, estilo: 'normal' },
     { texto: cpf ? `CPF: ${cpf}` : '', estilo: 'normal' },
     { texto: campo.data_hora ? `Data/Hora: ${formatarDataHora(campo.data_hora)}` : '', estilo: 'normal' },
-    { texto: campo.codigo_verificacao ? `Código de verificação: ${campo.codigo_verificacao}` : '', estilo: 'normal' },
+    { texto: campo.codigo_verificacao ? `${ROTULO_CODIGO}${campo.codigo_verificacao}` : '', estilo: 'codigo', url: urlVerificacao || null },
     { texto: TEXTO_LEGAL, estilo: 'cinza' },
-    { texto: urlVerificacao ? `Verifique em: ${urlVerificacao}` : '', estilo: 'link' },
   ]
     .map(l => ({ ...l, texto: paraWinAnsi(String(l.texto || '').trim()) }))
     .filter(l => l.texto);
@@ -84,6 +84,7 @@ const CORES = {
   normal: rgb(0.15, 0.15, 0.15),
   cinza: rgb(0.42, 0.42, 0.42),
   link: rgb(0.1, 0.3, 0.75),
+  codigo: rgb(0.15, 0.15, 0.15),
 };
 
 function adicionarLink(pdfDoc, page, r, url) {
@@ -124,7 +125,20 @@ function desenharCarimbo(pdfDoc, page, campo, fontes, urlVerificacao) {
     for (const l of linhas) {
       const f = fonteDe(l);
       const t = tamanhoLinha(tam, lw, f.widthOfTextAtSize(l.texto, 1));
-      page.drawText(caber(l.texto, f, t, lw), { x: r.x + PAD, y, size: t, font: f, color: CORES[l.estilo] });
+      const texto = caber(l.texto, f, t, lw);
+      if (l.estilo === 'codigo' && l.url && texto === l.texto && texto.startsWith(paraWinAnsi(ROTULO_CODIGO))) {
+        // "Código de verificação: " normal + código azul sublinhado, clicável
+        const rotulo = paraWinAnsi(ROTULO_CODIGO);
+        const codigo = texto.slice(rotulo.length);
+        const x0 = r.x + PAD + f.widthOfTextAtSize(rotulo, t);
+        const wc = f.widthOfTextAtSize(codigo, t);
+        page.drawText(rotulo, { x: r.x + PAD, y, size: t, font: f, color: CORES.normal });
+        page.drawText(codigo, { x: x0, y, size: t, font: f, color: CORES.link });
+        page.drawLine({ start: { x: x0, y: y - t * 0.15 }, end: { x: x0 + wc, y: y - t * 0.15 }, thickness: 0.4, color: CORES.link });
+        adicionarLink(pdfDoc, page, { x: x0 - 1, y: y - t * 0.3, w: wc + 2, h: t * 1.25 }, l.url);
+      } else {
+        page.drawText(texto, { x: r.x + PAD, y, size: t, font: f, color: CORES[l.estilo] || CORES.normal });
+      }
       y -= passo;
     }
   } else {
@@ -144,8 +158,8 @@ function desenharCarimbo(pdfDoc, page, campo, fontes, urlVerificacao) {
     page.drawText(t, { ...pos, size: tam, font: fontes.normal, color: CORES.normal, rotate: degrees(r.rot) });
   }
 
-  // 5. Link para a verificação sobre a caixa inteira
-  if (urlVerificacao) adicionarLink(pdfDoc, page, r, urlVerificacao);
+  // 5. Página girada: o texto vai numa linha só; o link cobre a caixa
+  if (urlVerificacao && r.rot !== 0) adicionarLink(pdfDoc, page, r, urlVerificacao);
 }
 
 /**

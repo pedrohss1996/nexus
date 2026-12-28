@@ -226,7 +226,6 @@ const AssinaturaDigitalController = {
           .filter(l => l.texto !== TEXTO_LEGAL);
         previa.push({ texto: 'Código de verificação gerado ao assinar', estilo: 'italico' });
         previa.push({ texto: TEXTO_LEGAL, estilo: 'cinza' });
-        previa.push({ texto: `Verifique em: ${P.baseUrl(req)}/verificar-assinatura/…`, estilo: 'link' });
       }
       const abrirCampo = parseInt(req.query.assinar, 10) || null;
       res.render('assinatura-digital/pdf', {
