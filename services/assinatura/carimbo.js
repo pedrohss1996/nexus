@@ -173,20 +173,48 @@ async function carimbarPdf(original, campos, urlDe) {
   return Buffer.from(await pdfDoc.save({ useObjectStreams: false }));
 }
 
-// Valida um PDF enviado e conta as páginas. Lança erro amigável se inválido.
+// PDF com criptografia só de permissões (abre sem senha, mas proíbe editar/
+// copiar — comum em PDFs exportados por sistemas): o pdf-lib recusa. O fork
+// @cantoo/pdf-lib decifra com a senha de abertura vazia e as páginas são
+// copiadas para um PDF novo, sem criptografia. Se o PDF pede senha para
+// abrir, lança erro.
+async function desprotegerPdf(bytes) {
+  const { PDFDocument: PDFDecifravel } = require('@cantoo/pdf-lib');
+  const opcoes = { password: '', updateMetadata: false, throwOnInvalidObject: false, warnOnInvalidObjects: false };
+  const doc = await PDFDecifravel.load(bytes, opcoes);
+  if (doc.isEncrypted) throw new Error('senha de abertura');
+  const novo = await PDFDecifravel.create({ updateMetadata: false });
+  for (const p of await novo.copyPages(doc, doc.getPageIndices())) novo.addPage(p);
+  return Buffer.from(await novo.save({ useObjectStreams: false }));
+}
+
+function erroPdf(msg) {
+  const err = new Error(msg);
+  err.status = 400;
+  return err;
+}
+
+/**
+ * Valida um PDF enviado e conta as páginas. Lança erro amigável se inválido.
+ * @returns {{ paginas: number, bytes: Buffer }} bytes: o PDF a guardar (sem a
+ *   proteção de permissões, se havia)
+ */
 async function lerPdf(bytes) {
+  let doc;
   try {
-    const doc = await PDFDocument.load(bytes, { updateMetadata: false });
-    const paginas = doc.getPageCount();
-    if (!paginas) throw new Error('vazio');
-    return { paginas };
+    doc = await PDFDocument.load(bytes, { updateMetadata: false });
   } catch (e) {
-    const err = new Error(/encrypt/i.test(e.message)
-      ? 'O PDF está protegido por senha. Envie uma versão sem proteção.'
-      : 'O arquivo não é um PDF válido.');
-    err.status = 400;
-    throw err;
+    if (!/encrypt/i.test(e.message)) throw erroPdf('O arquivo não é um PDF válido.');
+    try {
+      bytes = await desprotegerPdf(bytes);
+      doc = await PDFDocument.load(bytes, { updateMetadata: false });
+    } catch (_) {
+      throw erroPdf('O PDF pede senha para abrir. Envie uma versão sem senha.');
+    }
   }
+  const paginas = doc.getPageCount();
+  if (!paginas) throw erroPdf('O arquivo não é um PDF válido.');
+  return { paginas, bytes: Buffer.from(bytes) };
 }
 
 module.exports = { TEXTO_LEGAL, paraWinAnsi, formatarDataHora, linhasCarimbo, tamanhoFonte, tamanhoLinha, carimbarPdf, lerPdf };

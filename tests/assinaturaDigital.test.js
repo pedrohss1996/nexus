@@ -171,8 +171,25 @@ describe('assinatura: carimbo', () => {
     }
   });
   test('lerPdf conta páginas e recusa arquivo inválido', async () => {
-    assert.deepStrictEqual(await K.lerPdf(await pdfVazio(3)), { paginas: 3 });
+    assert.strictEqual((await K.lerPdf(await pdfVazio(3))).paginas, 3);
     await assert.rejects(K.lerPdf(Buffer.from('não é pdf')), /não é um PDF válido/);
+  });
+  test('PDF protegido só por permissões é aceito e guardado sem criptografia', async () => {
+    const { PDFDocument: PD } = require('@cantoo/pdf-lib');
+    const d = await PD.load(await pdfVazio(2));
+    d.encrypt({ ownerPassword: 'dono', userPassword: '', algorithm: 'RC4-128', allowWeakCryptography: true, permissions: { modifying: false } });
+    const protegido = Buffer.from(await d.save());
+    await assert.rejects(PDFDocument.load(protegido), /encrypt/i);
+    const r = await K.lerPdf(protegido);
+    assert.strictEqual(r.paginas, 2);
+    assert.ok(!/\/Encrypt\s/.test(r.bytes.toString('latin1')));
+    assert.strictEqual((await PDFDocument.load(r.bytes)).getPageCount(), 2);
+  });
+  test('PDF com senha de abertura é recusado', async () => {
+    const { PDFDocument: PD } = require('@cantoo/pdf-lib');
+    const d = await PD.load(await pdfVazio(1));
+    d.encrypt({ ownerPassword: 'dono', userPassword: 'abrir' });
+    await assert.rejects(K.lerPdf(Buffer.from(await d.save())), /pede senha para abrir/);
   });
 });
 

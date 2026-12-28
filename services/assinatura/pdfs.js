@@ -152,7 +152,9 @@ async function inserirPdf(c, d) {
 }
 
 async function criarDeUpload({ bytes, titulo, usuario, unidadeId, processoId = null }) {
-  const { paginas } = await lerPdf(bytes);
+  const lido = await lerPdf(bytes);
+  const { paginas } = lido;
+  bytes = lido.bytes;
   const id = await transaction(c => inserirPdf(c, { bytes, titulo, paginas, usuario, unidadeId, processoId }));
   return { id, paginas };
 }

@@ -33,6 +33,7 @@
   "license": "ISC",
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
+    "@cantoo/pdf-lib": "^2.11.1",
     "@google/generative-ai": "^0.24.1",
     "@signpdf/placeholder-pdf-lib": "^4.1.0",
     "@signpdf/signer-p12": "^4.1.0",
