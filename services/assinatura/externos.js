@@ -11,6 +11,7 @@ const { query, transaction } = require('../../config/database');
 const C = require('./cripto');
 const email = require('./email');
 const P = require('./pdfs');
+const { localizarIp } = require('./geo');
 
 const { ErroAssinatura } = P;
 
@@ -127,6 +128,7 @@ async function enviarCodigo(token, dados, req) {
 async function assinarAberto(token, { desafioId, codigo, cargo, concorda = true, observacao = null }, req) {
   const campo = await campoAberto(token);
   if (!campo) throw new ErroAssinatura(404, 'Link de assinatura inválido.');
+  const local = await localizarIp(C.ipDaRequisicao(req));
 
   const r = await transaction(async (c) => {
     const desafio = (await c.query(
@@ -154,7 +156,7 @@ async function assinarAberto(token, { desafioId, codigo, cargo, concorda = true,
     const [g] = await P.registrar(c, [campo.id], {
       pdfId: campo.pdf_id, concorda, observacao, nome: desafio.nome, cpf: desafio.cpf,
       cargo: String(cargo || '').trim().slice(0, 120) || null, email: desafio.email, emailVerificadoEm: new Date(),
-      ip: C.ipDaRequisicao(req), userAgent: C.userAgentDe(req),
+      ip: C.ipDaRequisicao(req), userAgent: C.userAgentDe(req), local,
     });
     return { codigo: g.codigo_verificacao };
   });

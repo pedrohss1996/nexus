@@ -12,7 +12,7 @@ const P = require('../services/assinatura/pdfs');
 const E = require('../services/assinatura/externos');
 const V = require('../services/assinatura/verificacao');
 const email = require('../services/assinatura/email');
-const { mascararCpf, formatarCpf } = require('../services/assinatura/cripto');
+const { mascararCpf, formatarCpf, ipDaRequisicao } = require('../services/assinatura/cripto');
 const { linhasCarimbo, TEXTO_LEGAL } = require('../services/assinatura/carimbo');
 
 const { ErroAssinatura } = P;
@@ -222,7 +222,7 @@ const AssinaturaDigitalController = {
       let previa = null;
       if (meus.length) {
         const u = await P.dadosDoUsuario(req.user.id);
-        previa = linhasCarimbo({ assinado_por_nome: u && u.nome, assinado_por_cargo: u && u.cargo, assinado_por_cpf: u && u.cpf, data_hora: new Date() }, null)
+        previa = linhasCarimbo({ assinado_por_nome: u && u.nome, assinado_por_cargo: u && u.cargo, assinado_por_cpf: u && u.cpf, data_hora: new Date(), ip: ipDaRequisicao(req) }, null)
           .filter(l => l.texto !== TEXTO_LEGAL);
         previa.push({ texto: 'Código de verificação gerado ao assinar', estilo: 'italico' });
         previa.push({ texto: TEXTO_LEGAL, estilo: 'cinza' });

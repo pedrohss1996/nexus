@@ -79,6 +79,8 @@ como assinado quando está `finalizado` ou `pronto_para_selar`.
 | `JWT_PUBLIC_SECRET` | Segredo dos tokens públicos (padrão: derivado de `JWT_SECRET`) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_SECURE` | E-mail do código do link aberto. Sem eles, o link aberto aparece como indisponível |
 | `ASSINATURA_CONVERTER_LEGADO=false` | Desliga a conversão automática do legado |
+| `IPINFO_TOKEN` | Opcional. Token do ipinfo.io para localizar cidade/UF pelo IP de quem assina com limite maior (sem ele, usa o acesso sem cadastro, com limite de consultas) |
+| `GEOIP_DESLIGADO=true` | Não consulta a localização (o carimbo mostra só o IP) |
 
 Raízes ICP-Brasil opcionais em `assets/icp-brasil/*.pem` para validar a cadeia
 do e-CNPJ.

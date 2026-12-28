@@ -19,6 +19,7 @@ const { query, transaction } = require('../../config/database');
 const C = require('./cripto');
 const { normalizarCampo, campoPadrao } = require('./geometria');
 const { carimbarPdf, lerPdf } = require('./carimbo');
+const { localizarIp } = require('./geo');
 const { selarPdf } = require('./selo');
 
 const RAIZ = path.join(__dirname, '..', '..');
@@ -391,13 +392,14 @@ async function registrar(c, campoIds, ev) {
       `UPDATE assin_campo SET
          status = $2, observacao = $3, assinado_por_id = $4, assinado_por_nome = $5, assinado_por_cargo = $6,
          assinado_por_cpf = $7, ip = $8, user_agent = $9, assinado_por_email = $10, email_verificado_em = $11,
-         data_hora = NOW(), codigo_verificacao = $12
+         data_hora = NOW(), codigo_verificacao = $12, cidade = $13, uf = $14, pais = $15
        WHERE id = $1 AND status IN ('pendente', 'discordou')
        RETURNING id, codigo_verificacao`,
       [campoId, concorda ? 'assinado' : 'discordou', ev.observacao ? String(ev.observacao).slice(0, 2000) : null,
         ev.usuarioId || null, String(ev.nome || '').slice(0, 200), ev.cargo ? String(ev.cargo).slice(0, 200) : null,
         C.soDigitos(ev.cpf).slice(0, 11) || null, ev.ip || null, ev.userAgent || null, ev.email || null,
-        ev.emailVerificadoEm || null, codigo]
+        ev.emailVerificadoEm || null, codigo,
+        (ev.local && ev.local.cidade) || null, (ev.local && ev.local.uf) || null, (ev.local && ev.local.pais) || null]
     );
     if (!r.rowCount) throw new ErroAssinatura(409, 'Este campo acabou de ser assinado por outra pessoa.');
     resultado.push(r.rows[0]);
@@ -413,6 +415,8 @@ async function dadosDoUsuario(usuarioId, db = { query }) {
 
 async function assinarCampo(campoId, req, { concorda = true, observacao = null } = {}) {
   const id = parseInt(campoId, 10);
+  // Fora da transação: a consulta externa não segura o bloqueio do campo
+  const local = await localizarIp(C.ipDaRequisicao(req));
   const r = await transaction(async (c) => {
     const campo = (await c.query(
       `SELECT c.*, p.status AS pdf_status FROM assin_campo c JOIN assin_pdf p ON p.id = c.pdf_id
@@ -426,7 +430,7 @@ async function assinarCampo(campoId, req, { concorda = true, observacao = null }
     const u = await dadosDoUsuario(req.user.id, c);
     const [gravado] = await registrar(c, [id], {
       pdfId: campo.pdf_id, concorda, observacao, usuarioId: u.id, nome: u.nome, cargo: u.cargo, cpf: u.cpf,
-      ip: C.ipDaRequisicao(req), userAgent: C.userAgentDe(req),
+      ip: C.ipDaRequisicao(req), userAgent: C.userAgentDe(req), local,
     });
     return { pdfId: campo.pdf_id, codigo: gravado.codigo_verificacao };
   });
@@ -436,6 +440,7 @@ async function assinarCampo(campoId, req, { concorda = true, observacao = null }
 
 // Externo cadastrado: assina todos os campos pendentes dele no documento
 async function assinarComoExterno(acesso, req, { concorda = true, observacao = null } = {}) {
+  const local = await localizarIp(C.ipDaRequisicao(req));
   const r = await transaction(async (c) => {
     const pdf = (await c.query('SELECT status FROM assin_pdf WHERE id = $1', [acesso.pdf_id])).rows[0];
     if (!pdf || pdf.status !== 'pendente') throw new ErroAssinatura(409, 'O documento não está aguardando assinaturas.');
@@ -447,7 +452,7 @@ async function assinarComoExterno(acesso, req, { concorda = true, observacao = n
     const e = (await c.query('SELECT nome, cpf, cargo, email FROM assin_externo WHERE id = $1', [acesso.externo_id])).rows[0];
     const gravados = await registrar(c, campos.map(x => x.id), {
       pdfId: acesso.pdf_id, concorda, observacao, nome: e.nome, cargo: e.cargo, cpf: e.cpf,
-      ip: C.ipDaRequisicao(req), userAgent: C.userAgentDe(req),
+      ip: C.ipDaRequisicao(req), userAgent: C.userAgentDe(req), local,
     });
     return { codigos: gravados.map(g => g.codigo_verificacao).filter(Boolean) };
   });

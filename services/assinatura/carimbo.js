@@ -7,6 +7,7 @@
 const { PDFDocument, StandardFonts, rgb, degrees, PDFName, PDFString } = require('pdf-lib');
 const { rectParaPagina } = require('./geometria');
 const { mascararCpf } = require('./cripto');
+const { textoLocal } = require('./geo');
 
 const TEXTO_LEGAL = 'Assinatura eletrônica simples – Lei 14.063/2020, art. 4º, I';
 // pt de branco em volta da caixa: cobre a borda tracejada da caixa do modelo.
@@ -19,9 +20,9 @@ const FONTE_MIN = 4;
 // Tamanho padrão do texto (como nos carimbos de outros sistemas): todas as
 // linhas usam este tamanho; só a que não couber na largura diminui sozinha.
 const FONTE_MAX = 7.5;
-// Tamanho do carimbo completo (6 linhas em 7,5 pt; a linha da lei é a mais
+// Tamanho do carimbo completo (7 linhas em 7,5 pt; a linha da lei é a mais
 // larga, ~190 pt, com folga para nome/cargo longos): tamanho padrão do campo.
-const CARIMBO_PT = { w: 210, h: 61 };
+const CARIMBO_PT = { w: 210, h: 70 };
 const ROTULO_CODIGO = 'Código de verificação: ';
 
 // As fontes padrão do PDF (Helvetica) só codificam WinAnsi. Caracteres fora
@@ -46,6 +47,14 @@ function formatarDataHora(dt) {
 
 // Linhas do carimbo, nesta ordem; linhas vazias são omitidas.
 // estilo: 'negrito' | 'normal' | 'cinza' | 'codigo' (o código é o link da verificação)
+// "IP: 200.1.2.3 · Goiânia/GO" (sem localização: só o IP)
+function linhaIp(campo) {
+  const ip = String(campo.ip || '').replace(/^::ffff:/i, '');
+  if (!ip) return '';
+  const local = textoLocal(campo);
+  return local ? `IP: ${ip} · ${local}` : `IP: ${ip}`;
+}
+
 function linhasCarimbo(campo, urlVerificacao) {
   const cpf = mascararCpf(campo.assinado_por_cpf);
   return [
@@ -53,6 +62,7 @@ function linhasCarimbo(campo, urlVerificacao) {
     { texto: campo.assinado_por_cargo, estilo: 'normal' },
     { texto: cpf ? `CPF: ${cpf}` : '', estilo: 'normal' },
     { texto: campo.data_hora ? `Data/Hora: ${formatarDataHora(campo.data_hora)}` : '', estilo: 'normal' },
+    { texto: linhaIp(campo), estilo: 'normal' },
     { texto: campo.codigo_verificacao ? `${ROTULO_CODIGO}${campo.codigo_verificacao}` : '', estilo: 'codigo', url: urlVerificacao || null },
     { texto: TEXTO_LEGAL, estilo: 'cinza' },
   ]

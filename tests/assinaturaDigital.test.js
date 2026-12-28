@@ -121,7 +121,7 @@ describe('assinatura: posição dos campos', () => {
     assert.strictEqual(G.normalizarCampo({ pagina: 1, normX: 'a', normY: 0, normW: 0.1, normH: 0.1 }, 3), null);
   });
   test('campo padrão do link em aberto vai na última página', () => {
-    assert.deepStrictEqual(G.campoPadrao(4), { pagina: 4, normX: 0.10, normY: 0.80, normW: 0.353, normH: 0.073 });
+    assert.deepStrictEqual(G.campoPadrao(4), { pagina: 4, normX: 0.10, normY: 0.80, normW: 0.353, normH: 0.084 });
   });
 });
 
@@ -130,7 +130,7 @@ describe('assinatura: carimbo', () => {
     status: 'assinado', pagina: 1, norm_x: 0.1, norm_y: 0.7, norm_w: 0.4, norm_h: 0.12,
     assinado_por_nome: 'Maria José da Silva', assinado_por_cargo: 'Diretora Técnica',
     assinado_por_cpf: '52998224725', data_hora: new Date('2026-12-27T17:03:11Z'),
-    codigo_verificacao: '9F3A1C0B7D2E4A51',
+    codigo_verificacao: '9F3A1C0B7D2E4A51', ip: '::ffff:200.1.2.3', cidade: 'Goiânia', uf: 'GO', pais: 'BR',
   };
 
   test('linhas na ordem, CPF mascarado, hora de Brasília, sem linhas vazias', () => {
@@ -139,14 +139,15 @@ describe('assinatura: carimbo', () => {
       'Maria José da Silva',
       'CPF: ***.982.247-**',
       'Data/Hora: 27/12/2026 14:03:11',
+      'IP: 200.1.2.3 · Goiânia/GO',
       'Código de verificação: 9F3A1C0B7D2E4A51',
       'Assinatura eletrônica simples – Lei 14.063/2020, art. 4º, I',
     ]);
     assert.strictEqual(l[0].estilo, 'negrito');
     // o código é o link da verificação (não há mais a linha "Verifique em")
-    assert.strictEqual(l[3].estilo, 'codigo');
-    assert.strictEqual(l[3].url, 'https://x/verificar-assinatura/9F3A1C0B7D2E4A51');
-    assert.strictEqual(l[4].estilo, 'cinza');
+    assert.strictEqual(l[4].estilo, 'codigo');
+    assert.strictEqual(l[4].url, 'https://x/verificar-assinatura/9F3A1C0B7D2E4A51');
+    assert.strictEqual(l[5].estilo, 'cinza');
   });
   test('texto fora do WinAnsi vira "?"', () => {
     assert.strictEqual(K.paraWinAnsi('Ação 😀 ✍ – ok'), 'Ação ? ? – ok');
@@ -380,5 +381,31 @@ describe('assinatura: conversão do módulo anterior', () => {
     const c = L.campoDaAssinatura({ id: 11, status: 'pendente', usuario_designado_id: 8, designado_nome: 'Beto', grupo_id: null });
     assert.deepStrictEqual([c.tipo, c.usuarioId, c.status, c.rotulo], ['usuario', 8, 'pendente', 'Beto']);
     assert.strictEqual(L.campoDaAssinatura({ id: 12, status: 'pendente' }), null);
+  });
+});
+
+describe('assinatura: localização do IP', () => {
+  const Geo = require('../services/assinatura/geo');
+  test('só IP público é consultado', () => {
+    for (const ip of ['10.0.0.1', '192.168.1.5', '172.16.0.1', '127.0.0.1', '100.64.0.1', '::1', 'fd00::1', 'fe80::1', 'x', '']) {
+      assert.strictEqual(Geo.ipPublico(ip), false, ip);
+    }
+    for (const ip of ['200.1.2.3', '::ffff:177.73.0.1', '2804:14c::1']) assert.strictEqual(Geo.ipPublico(ip), true, ip);
+  });
+  test('interpreta ipapi.co e ipinfo.io (estado vira sigla)', () => {
+    assert.deepStrictEqual(Geo.interpretar('ipapi', { city: 'Goiânia', region: 'Goiás', region_code: 'GO', country_code: 'BR' }), { cidade: 'Goiânia', uf: 'GO', pais: 'BR' });
+    assert.deepStrictEqual(Geo.interpretar('ipinfo', { city: 'São Paulo', region: 'São Paulo', country: 'BR' }), { cidade: 'São Paulo', uf: 'SP', pais: 'BR' });
+    assert.strictEqual(Geo.interpretar('ipapi', { error: true, reason: 'RateLimited' }), null);
+    assert.strictEqual(Geo.interpretar('ipinfo', { bogon: true }), null);
+  });
+  test('texto do local no carimbo', () => {
+    assert.strictEqual(Geo.textoLocal({ cidade: 'Goiânia', uf: 'GO', pais: 'BR' }), 'Goiânia/GO');
+    assert.strictEqual(Geo.textoLocal({ cidade: null, uf: 'GO', pais: 'BR' }), 'GO');
+    assert.strictEqual(Geo.textoLocal({ cidade: 'Lisboa', uf: '11', pais: 'PT' }), 'Lisboa, PT');
+    assert.strictEqual(Geo.textoLocal({}), '');
+    assert.strictEqual(K.linhasCarimbo({ assinado_por_nome: 'A', ip: '200.1.2.3' }, null)[1].texto, 'IP: 200.1.2.3');
+  });
+  test('em teste não consulta a rede', async () => {
+    assert.strictEqual(await Geo.localizarIp('200.1.2.3'), null);
   });
 });
