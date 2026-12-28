@@ -346,25 +346,36 @@
           <% }) %>
         </div>
 
-        <!-- Assinatura vinculada a grupo -->
-        <% if (typeof grupos !== 'undefined' && grupos.length > 0) { %>
+        <!-- Marcadores de assinatura (Assinatura digital) -->
         <div style="border-top:1px solid #e5e7eb;margin-top:10px;padding-top:10px;">
           <p class="vd-title" style="color:#7c3aed;">🔐 Assinatura eletrônica</p>
-          <p style="font-size:11px;color:#6b7280;margin-bottom:7px;">Insere um campo de assinatura vinculado ao grupo selecionado.</p>
-          <div style="display:flex;gap:6px;align-items:center;">
-            <select id="select-grupo-assin" style="flex:1;font-size:12px;border:1px solid #c4b5fd;border-radius:6px;padding:5px 8px;background:#faf5ff;color:#5b21b6;outline:none;cursor:pointer;">
-              <option value="">Selecione o grupo...</option>
-              <% grupos.forEach(function(g) { %>
-                <option value="<%= g.id %>"><%= g.nome %></option>
-              <% }); %>
-            </select>
-            <button type="button" id="btn-inserir-assin"
-              style="padding:5px 12px;font-size:12px;font-weight:600;color:#fff;background:#7c3aed;border:none;border-radius:6px;cursor:pointer;white-space:nowrap;transition:background .15s;">
-              ✍ Inserir
-            </button>
-          </div>
+          <p style="font-size:11px;color:#6b7280;margin-bottom:7px;">Insere o local de uma assinatura. Ao gerar o documento, o campo é criado ali.</p>
+          <select id="assin-tipo" style="width:100%;font-size:12px;border:1px solid #c4b5fd;border-radius:6px;padding:5px 8px;background:#faf5ff;color:#5b21b6;outline:none;margin-bottom:6px;">
+            <option value="grupo">Grupo (qualquer membro assina)</option>
+            <option value="usuario">Usuário</option>
+            <option value="externo">Externo cadastrado</option>
+            <option value="externo_var">Externo informado ao gerar (variável)</option>
+            <option value="aberto">Externo em aberto (link + e-mail)</option>
+          </select>
+          <select id="assin-grupo" data-assin-alvo="grupo" style="width:100%;font-size:12px;border:1px solid #c4b5fd;border-radius:6px;padding:5px 8px;background:#faf5ff;color:#5b21b6;outline:none;margin-bottom:6px;">
+            <option value="">Selecione o grupo...</option>
+            <% (typeof grupos !== 'undefined' ? grupos : []).forEach(function(g) { %><option value="<%= g.id %>"><%= g.nome %></option><% }); %>
+          </select>
+          <select id="assin-usuario" data-assin-alvo="usuario" hidden style="width:100%;font-size:12px;border:1px solid #c4b5fd;border-radius:6px;padding:5px 8px;background:#faf5ff;color:#5b21b6;outline:none;margin-bottom:6px;">
+            <option value="">Selecione o usuário...</option>
+            <% (typeof usuariosAssin !== 'undefined' ? usuariosAssin : []).forEach(function(u) { %><option value="<%= u.id %>"><%= u.nome %></option><% }); %>
+          </select>
+          <select id="assin-externo" data-assin-alvo="externo" hidden style="width:100%;font-size:12px;border:1px solid #c4b5fd;border-radius:6px;padding:5px 8px;background:#faf5ff;color:#5b21b6;outline:none;margin-bottom:6px;">
+            <option value="">Selecione o externo...</option>
+            <% (typeof externosAssin !== 'undefined' ? externosAssin : []).forEach(function(e) { %><option value="<%= e.nome %>"><%= e.nome %></option><% }); %>
+          </select>
+          <input id="assin-var" data-assin-alvo="externo_var" hidden placeholder="NOME_DO_EXTERNO" maxlength="40" style="width:100%;font-size:12px;border:1px solid #c4b5fd;border-radius:6px;padding:5px 8px;background:#faf5ff;color:#5b21b6;outline:none;margin-bottom:6px;">
+          <p data-assin-alvo="externo_var" hidden style="font-size:11px;color:#6b7280;margin-bottom:6px;">Ao gerar, essa variável recebe o nome de um externo cadastrado.</p>
+          <button type="button" id="btn-inserir-assin"
+            style="width:100%;padding:6px 12px;font-size:12px;font-weight:600;color:#fff;background:#7c3aed;border:none;border-radius:6px;cursor:pointer;">
+            ✍ Inserir local de assinatura
+          </button>
         </div>
-        <% } %>
 
         <div class="vd-custom-row">
           <input type="text" id="input-custom-var" placeholder="MINHA_VARIAVEL" maxlength="40">
@@ -624,32 +635,44 @@
     }
   });
 
-  // Inserir variável de assinatura vinculada a grupo
+  // Inserir marcador de assinatura
+  var tipoAssin = document.getElementById('assin-tipo');
+  function mostrarAlvoAssin() {
+    document.querySelectorAll('[data-assin-alvo]').forEach(function (el) { el.hidden = el.dataset.assinAlvo !== tipoAssin.value; });
+  }
+  if (tipoAssin) { tipoAssin.addEventListener('change', mostrarAlvoAssin); mostrarAlvoAssin(); }
   var btnAssin = document.getElementById('btn-inserir-assin');
   if (btnAssin) {
     btnAssin.addEventListener('click', function() {
-      var sel = document.getElementById('select-grupo-assin');
-      var grupoId   = sel ? sel.value : '';
-      var grupoNome = sel ? sel.options[sel.selectedIndex].text : '';
-      if (!grupoId) {
-        if (window.showToast) showToast('Selecione um grupo para a assinatura.', 'error');
+      var tipo = tipoAssin.value;
+      var chave = '', rotulo = '';
+      var pegar = function (id) { var s = document.getElementById(id); return s && s.value ? { v: s.value, t: s.options ? s.options[s.selectedIndex].text : s.value } : null; };
+      if (tipo === 'grupo') { var g = pegar('assin-grupo'); if (g) { chave = 'ASSINATURA:' + g.v; rotulo = 'Grupo ' + g.t; } }
+      else if (tipo === 'usuario') { var u = pegar('assin-usuario'); if (u) { chave = 'ASSINATURA:U' + u.v; rotulo = u.t; } }
+      else if (tipo === 'externo') { var e = pegar('assin-externo'); if (e) { chave = 'ASSINATURA:EXTERNO:' + e.v; rotulo = 'Externo ' + e.t; } }
+      else if (tipo === 'externo_var') {
+        var v = (document.getElementById('assin-var').value || '').trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+        if (v) { chave = 'ASSINATURA:EXTERNO_VAR:' + v; rotulo = 'Externo informado em ' + v; }
+      }
+      else if (tipo === 'aberto') { chave = 'ASSINATURA:EXTERNO_ABERTO'; rotulo = 'Externo em aberto'; }
+      if (!chave) {
+        if (window.showToast) showToast('Escolha quem deve assinar.', 'error');
         return;
       }
-      // Inserir no editor como marcador simples — sem wrapper colorido
-      var varKey = 'ASSINATURA:' + grupoId;
+      var esc = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
       var blocoHtml =
         '<p style="margin:10px 0;padding:7px 12px;border-left:3px solid #94a3b8;background:#f8fafc;' +
         'font-family:Arial,Helvetica,sans-serif;font-size:8pt;color:#64748b;line-height:1.5;">' +
         '<strong style="display:block;font-size:7pt;text-transform:uppercase;letter-spacing:.07em;color:#475569;">' +
-        'Local de Assinatura — ' + grupoNome + '</strong>' +
-        '<span style="font-family:\'Courier New\',monospace;font-size:7pt;color:#94a3b8;">{{' + varKey + '}}</span>' +
+        'Local de Assinatura — ' + esc(rotulo) + '</strong>' +
+        '<span style="font-family:\'Courier New\',monospace;font-size:7pt;color:#94a3b8;">{{' + esc(chave) + '}}</span>' +
         '</p>';
       if (jodit) {
         jodit.selection.insertHTML(blocoHtml);
         jodit.focus();
       }
       document.getElementById('vars-dropdown').classList.remove('open');
-      if (window.showToast) showToast('Campo de assinatura do grupo "' + grupoNome + '" inserido.', 'success');
+      if (window.showToast) showToast('Local de assinatura inserido: ' + rotulo + '.', 'success');
     });
   }
 

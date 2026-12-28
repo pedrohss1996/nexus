@@ -1,0 +1,90 @@
+<%- include('../partials/header', { title: title, user: user }) %>
+<div class="dash">
+  <%- include('_topo') %>
+
+  <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-semibold tracking-tight text-ink">Documentos para assinatura</h1>
+      <p class="mt-0.5 text-sm text-muted">PDFs com campos de assinatura posicionados. Cada assinatura gera uma nova versão verificável.</p>
+    </div>
+    <div class="flex gap-2">
+      <% if (pendentes) { %><a href="/assinatura-digital/pendentes" class="btn-secondary">Para assinar <span class="aba-contagem"><%= pendentes %></span></a><% } %>
+      <a href="/assinatura-digital/novo" class="btn-primary">
+        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+        Novo documento
+      </a>
+    </div>
+  </div>
+
+  <form method="GET" action="/assinatura-digital" class="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-line bg-surface p-4">
+    <label class="flex min-w-[14rem] flex-1 flex-col gap-1 text-xs font-medium text-muted">Buscar
+      <input type="search" name="q" value="<%= filtros.q %>" placeholder="Título ou modelo" class="input-field">
+    </label>
+    <label class="flex flex-col gap-1 text-xs font-medium text-muted">Situação
+      <select name="status" class="input-field">
+        <option value="">Todas</option>
+        <% Object.keys(STATUS).filter(function (k) { return k !== 'cancelado'; }).forEach(function (k) { %>
+          <option value="<%= k %>" <%= filtros.status === k ? 'selected' : '' %>><%= STATUS[k] %></option>
+        <% }); %>
+      </select>
+    </label>
+    <% if (ehAdmin) { %>
+    <label class="flex flex-col gap-1 text-xs font-medium text-muted">Unidades
+      <select name="escopo" class="input-field">
+        <option value="">As minhas</option>
+        <option value="todas" <%= filtros.escopo === 'todas' ? 'selected' : '' %>>Todas</option>
+      </select>
+    </label>
+    <% } %>
+    <button type="submit" class="btn-secondary">Filtrar</button>
+  </form>
+
+  <div class="panel overflow-x-auto">
+    <% if (!documentos.length) { %>
+      <div class="py-16 text-center text-muted">
+        <p class="font-medium">Nenhum documento</p>
+        <p class="mt-1 text-sm">Envie um PDF ou gere um documento a partir de um modelo.</p>
+      </div>
+    <% } else { %>
+    <table class="w-full text-sm">
+      <thead class="border-b border-line bg-raised text-xs font-medium text-muted">
+        <tr>
+          <th class="px-4 py-3 text-left">Documento</th>
+          <th class="px-3 py-3 text-left">Situação</th>
+          <th class="px-3 py-3 text-left">Assinaturas</th>
+          <th class="hidden px-3 py-3 text-left md:table-cell">Criado por</th>
+          <th class="hidden px-3 py-3 text-left sm:table-cell">Criado em</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-line">
+        <% documentos.forEach(function (d) { var pct = d.total_campos ? Math.round(100 * d.assinados / d.total_campos) : 0; %>
+        <tr data-href="/assinatura-digital/pdf/<%= d.id %>">
+          <td class="px-4 py-3">
+            <a href="/assinatura-digital/pdf/<%= d.id %>" class="font-medium text-ink hover:underline"><%= d.titulo %></a>
+            <div class="mt-0.5 flex flex-wrap gap-x-3 text-xs text-muted">
+              <% if (d.template_nome) { %><span>Modelo: <%= d.template_nome %></span><% } %>
+              <% if (d.numero_processo) { %><span>Processo <%= d.numero_processo %></span><% } %>
+              <% if (d.tem_externos) { %><span title="Tem signatário externo">Externo</span><% } %>
+              <% if (d.tem_abertos) { %><span title="Tem link em aberto">Link em aberto</span><% } %>
+            </div>
+          </td>
+          <td class="px-3 py-3"><%- include('_status', { st: d.status }) %></td>
+          <td class="px-3 py-3">
+            <% if (d.total_campos) { %>
+              <div class="flex items-center gap-2">
+                <div class="h-1.5 w-20 overflow-hidden rounded-full bg-active"><div class="h-full rounded-full <%= pct === 100 ? 'bg-green-600' : 'bg-primary-600' %>" style="width: <%= pct %>%"></div></div>
+                <span class="tabular-nums text-xs text-muted"><%= d.assinados %>/<%= d.total_campos %></span>
+              </div>
+              <% if (d.discordancias) { %><span class="mt-1 block text-xs font-medium text-red-700 dark:text-red-300"><%= d.discordancias %> discordância(s)</span><% } %>
+            <% } else { %><span class="text-xs text-muted">Sem campos</span><% } %>
+          </td>
+          <td class="hidden px-3 py-3 text-muted md:table-cell"><%= d.criado_por_nome || '—' %></td>
+          <td class="hidden whitespace-nowrap px-3 py-3 text-muted sm:table-cell"><%= new Date(d.criado_em).toLocaleDateString('pt-BR') %></td>
+        </tr>
+        <% }); %>
+      </tbody>
+    </table>
+    <% } %>
+  </div>
+</div>
+<%- include('../partials/footer') %>

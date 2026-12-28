@@ -1,0 +1,79 @@
+<%- include('../partials/header', { title: title, user: user }) %>
+<div class="dash max-w-5xl">
+  <%- include('_topo') %>
+  <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-semibold tracking-tight text-ink">Externos</h1>
+      <p class="mt-0.5 text-sm text-muted">Pessoas de fora da instituição que assinam documentos. Cada documento gera para elas um link e uma senha próprios.</p>
+    </div>
+    <% if (podeCadastrar) { %><button type="button" class="btn-primary" data-editar="">Cadastrar externo</button><% } %>
+  </div>
+
+  <div class="panel overflow-x-auto">
+    <% if (!externos.length) { %>
+      <p class="py-16 text-center text-muted">Nenhum externo cadastrado.</p>
+    <% } else { %>
+    <table class="w-full text-sm">
+      <thead class="border-b border-line bg-raised text-xs font-medium text-muted">
+        <tr><th class="px-4 py-3 text-left">Nome</th><th class="px-3 py-3 text-left">CPF</th><th class="hidden px-3 py-3 text-left md:table-cell">E-mail</th><th class="hidden px-3 py-3 text-left md:table-cell">Cargo</th><th class="px-3 py-3"></th></tr>
+      </thead>
+      <tbody class="divide-y divide-line">
+        <% externos.forEach(function (e) { %>
+        <tr class="<%= e.ativo ? '' : 'opacity-60' %>">
+          <td class="px-4 py-3 font-medium text-ink"><%= e.nome %> <% if (!e.ativo) { %><span class="pill pill-neutral ml-1">Inativo</span><% } %></td>
+          <td class="whitespace-nowrap px-3 py-3 font-mono text-xs"><%= formatarCpf(e.cpf) %></td>
+          <td class="hidden px-3 py-3 text-muted md:table-cell"><%= e.email || '—' %></td>
+          <td class="hidden px-3 py-3 text-muted md:table-cell"><%= e.cargo || '—' %></td>
+          <td class="px-3 py-3 text-right"><% if (podeCadastrar) { %><button type="button" class="text-sm text-primary-700 hover:underline dark:text-primary-300" data-editar="<%= e.id %>">Editar</button><% } %></td>
+        </tr>
+        <% }); %>
+      </tbody>
+    </table>
+    <% } %>
+  </div>
+</div>
+
+<% if (podeCadastrar) { %>
+<dialog id="dlgExterno" class="w-full max-w-lg rounded-lg border border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/40">
+  <form method="POST" id="formExterno" action="/assinatura-digital/externos">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="border-b border-line px-5 py-3 font-semibold" id="dlgTitulo">Cadastrar externo</div>
+    <div class="grid gap-3 px-5 py-4 sm:grid-cols-2">
+      <label class="block text-sm font-medium sm:col-span-2">Nome completo<input name="nome" required maxlength="200" class="input-field mt-1"></label>
+      <label class="block text-sm font-medium">CPF<input name="cpf" required inputmode="numeric" maxlength="14" class="input-field mt-1"></label>
+      <label class="block text-sm font-medium">Telefone<input name="telefone" maxlength="30" class="input-field mt-1"></label>
+      <label class="block text-sm font-medium sm:col-span-2">E-mail<input name="email" type="email" maxlength="200" class="input-field mt-1"></label>
+      <label class="block text-sm font-medium sm:col-span-2">Cargo / qualificação<input name="cargo" maxlength="120" class="input-field mt-1" placeholder="Ex.: Representante legal da empresa X"></label>
+      <label class="flex items-center gap-2 text-sm sm:col-span-2" id="campoAtivo"><input type="checkbox" name="ativo" value="true" checked> Ativo</label>
+    </div>
+    <div class="flex justify-end gap-2 border-t border-line px-5 py-3">
+      <button type="button" class="btn-secondary" data-fechar>Cancelar</button>
+      <button type="submit" class="btn-primary">Salvar</button>
+    </div>
+  </form>
+</dialog>
+<script>
+(function () {
+  var lista = <%- jsonSeguro(externos.map(function (e) { return { id: e.id, nome: e.nome, cpf: formatarCpf(e.cpf), email: e.email, telefone: e.telefone, cargo: e.cargo, ativo: e.ativo }; })) %>;
+  var dlg = document.getElementById('dlgExterno');
+  var f = document.getElementById('formExterno');
+  dlg.querySelector('[data-fechar]').addEventListener('click', function () { dlg.close(); });
+  document.querySelectorAll('[data-editar]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var e = lista.find(function (x) { return String(x.id) === b.dataset.editar; }) || {};
+      f.action = e.id ? '/assinatura-digital/externos/' + e.id : '/assinatura-digital/externos';
+      document.getElementById('dlgTitulo').textContent = e.id ? 'Editar externo' : 'Cadastrar externo';
+      ['nome', 'cpf', 'email', 'telefone', 'cargo'].forEach(function (k) { f.elements[k].value = e[k] || ''; });
+      f.elements.ativo.checked = e.id ? e.ativo : true;
+      document.getElementById('campoAtivo').classList.toggle('hidden', !e.id);
+      dlg.showModal();
+    });
+  });
+  // Desmarcado não vai no POST: manda "false" explicitamente
+  f.addEventListener('submit', function () {
+    if (!f.elements.ativo.checked) { var h = document.createElement('input'); h.type = 'hidden'; h.name = 'ativo'; h.value = 'false'; f.appendChild(h); }
+  });
+})();
+</script>
+<% } %>
+<%- include('../partials/footer') %>

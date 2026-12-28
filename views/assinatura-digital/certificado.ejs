@@ -1,0 +1,58 @@
+<%- include('../partials/header', { title: title, user: user }) %>
+<div class="dash max-w-4xl">
+  <%- include('_topo') %>
+  <h1 class="mb-1 text-2xl font-semibold tracking-tight text-ink">Certificado da instituição</h1>
+  <p class="mb-5 text-sm text-muted">O e-CNPJ A1 (.pfx) sela cada versão dos documentos (PAdES invisível): garante que o arquivo saiu do Nexus e não foi alterado. Não muda o nível das assinaturas das pessoas, que continuam "eletrônicas simples".</p>
+
+  <% if (prontos) { %>
+    <div class="alerta alerta-info mb-4 flex-wrap justify-between">
+      <span><%= prontos %> documento(s) já assinado(s) aguardam o selo.</span>
+      <% if (certificados.some(function (c) { return c.ativo; })) { %>
+        <form method="POST" action="/assinatura-digital/certificado/selar-prontos"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn-primary !h-8">Selar agora</button></form>
+      <% } %>
+    </div>
+  <% } %>
+
+  <section class="card mb-5">
+    <h2 class="mb-3 font-semibold text-ink">Enviar certificado</h2>
+    <form method="POST" action="/assinatura-digital/certificado?_csrf=<%= csrfToken %>" enctype="multipart/form-data" class="grid gap-4 sm:grid-cols-2">
+      <label class="block text-sm font-medium sm:col-span-2">Arquivo .pfx / .p12<input type="file" name="certificado" accept=".pfx,.p12" required class="input-field mt-1"></label>
+      <label class="block text-sm font-medium">Senha do certificado<input type="password" name="senha" required autocomplete="new-password" class="input-field mt-1"></label>
+      <label class="block text-sm font-medium">Nome (opcional)<input name="nome" maxlength="200" class="input-field mt-1" placeholder="Ex.: e-CNPJ 2027"></label>
+      <p class="text-xs text-muted sm:col-span-2">O certificado é conferido (e-CNPJ ICP-Brasil, validade e cadeia) antes de ser aceito. O arquivo fica fora das pastas públicas e a senha é guardada cifrada. Ao ativar um novo, o anterior é desativado.</p>
+      <div class="sm:col-span-2"><button type="submit" class="btn-primary">Validar e ativar</button></div>
+    </form>
+  </section>
+
+  <section class="panel mb-5">
+    <div class="panel-head"><h2 class="panel-title">Certificados</h2></div>
+    <% if (!certificados.length) { %>
+      <p class="panel-empty">Nenhum certificado. Sem ele, os documentos ficam assinados pelas pessoas, mas sem o selo institucional (situação "aguardando selo").</p>
+    <% } else { %>
+    <ul class="divide-y divide-line">
+      <% certificados.forEach(function (c) { var vence = c.expira_em ? new Date(c.expira_em) : null; %>
+      <li class="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
+        <div>
+          <p class="font-medium text-ink"><%= c.nome %> <% if (c.ativo) { %><span class="pill pill-ok ml-1">Ativo</span><% } %></p>
+          <p class="text-xs text-muted"><%= c.sujeito %> · emitido por <%= c.emissor %><%= vence ? ' · vence em ' + vence.toLocaleDateString('pt-BR') : '' %></p>
+          <p class="text-xs text-muted">Enviado por <%= c.enviado_por_nome || '—' %> em <%= new Date(c.criado_em).toLocaleDateString('pt-BR') %></p>
+        </div>
+        <% if (c.ativo) { %>
+          <form method="POST" action="/assinatura-digital/certificado/<%= c.id %>/desativar" data-confirmar="Desativar o certificado? Os próximos documentos não serão selados."><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn-secondary">Desativar</button></form>
+        <% } %>
+      </li>
+      <% }); %>
+    </ul>
+    <% } %>
+  </section>
+
+  <section class="card">
+    <h2 class="mb-2 font-semibold text-ink">E-mail (links em aberto)</h2>
+    <% if (emailDisponivel) { %>
+      <p class="text-sm text-green-800 dark:text-green-200">Envio de e-mail configurado: os links em aberto estão disponíveis.</p>
+    <% } else { %>
+      <p class="text-sm text-muted">Ainda não configurado. Enquanto isso, links em aberto não podem ser assinados (sem e-mail verificado não há como identificar quem assina). Para ligar, defina no servidor as variáveis <code>SMTP_HOST</code>, <code>SMTP_PORT</code>, <code>SMTP_USER</code>, <code>SMTP_PASS</code> e <code>SMTP_FROM</code>.</p>
+    <% } %>
+  </section>
+</div>
+<%- include('../partials/footer') %>

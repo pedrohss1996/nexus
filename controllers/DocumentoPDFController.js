@@ -1,37 +1,13 @@
-const crypto = require('crypto');
-const { query, transaction } = require('../config/database');
+const { query } = require('../config/database');
 const { auditLog } = require('../utils/logger');
 const { unidadeDaRequisicao, semUnidade } = require('../utils/unidadeScope');
 const { sanitizarDocumento } = require('../utils/sanitizarHtml');
 const { lerPaginacao, montarMeta, limitOffset } = require('../utils/paginacao');
-const { gerarPDF, extrairVariaveis, extrairVariaveisAssinatura, substituirVariaveis } = require('../utils/pdfGeneratorAdvanced');
+const { gerarPDF, extrairVariaveis, substituirVariaveis } = require('../utils/pdfGeneratorAdvanced');
+const AssinaturaPdfs = require('../services/assinatura/pdfs');
+const { lerMarcadores } = require('../services/assinatura/modelo');
 const path = require('path');
 const fs = require('fs');
-// Import lazy para evitar dependência circular
-function getNotifController() {
-  try { return require('./NotificacaoController'); } catch(_) { return null; }
-}
-
-// Remove wrapper visual do editor (tabela ou parágrafo) ao redor de {{ASSINATURA:X}},
-// garantindo que o placeholder fique solto no HTML para substituição posterior.
-function unwrapAssinaturaVars(html) {
-  // 1. Remover <p> wrapper (novo estilo do editor)
-  html = html.replace(
-    /<p\b[^>]*>(?:<[^>]+>)*\s*(\{\{ASSINATURA:\d+\}\})\s*(?:<\/[^>]+>)*<\/p>/gi,
-    '\n$1\n'
-  );
-  // 2. Remover <table> wrapper (estilos anteriores — lilás, cinza etc.)
-  let prev;
-  do {
-    prev = html;
-    html = html.replace(
-      /<table\b[^>]*>(?:(?!<table\b)[\s\S])*?(\{\{ASSINATURA:\d+\}\})(?:(?!<table\b)[\s\S])*?<\/table>/gi,
-      '\n$1\n'
-    );
-  } while (html !== prev);
-  return html;
-}
-
 class DocumentoPDFController {
   // Listar todos os templates
   static async index(req, res) {
@@ -55,11 +31,22 @@ class DocumentoPDFController {
     }
   }
 
+  // Usuários e externos para os marcadores de assinatura do editor
+  static async _assinantes() {
+    const [usuarios, externos] = await Promise.all([
+      query('SELECT id, nome FROM usuarios WHERE ativo = true ORDER BY nome'),
+      query('SELECT id, nome FROM assin_externo WHERE ativo ORDER BY nome').catch(() => ({ rows: [] })),
+    ]);
+    return { usuariosAssin: usuarios.rows, externosAssin: externos.rows };
+  }
+
   // Mostrar formulário de novo template
   static async novo(req, res) {
     try {
       const grupos = await query('SELECT id, nome FROM grupos WHERE ativo = true ORDER BY nome');
+      const assinantes = await DocumentoPDFController._assinantes();
       res.render('documentos-pdf/form-ckeditor', {
+        ...assinantes,
         title: 'Novo Template - DataFlow',
         user: req.user,
         template: null,
@@ -117,9 +104,10 @@ class DocumentoPDFController {
     try {
       const { id } = req.params;
 
-      const [resultado, grupos] = await Promise.all([
+      const [resultado, grupos, assinantes] = await Promise.all([
         query('SELECT * FROM templates_pdf WHERE id = $1 AND ativo = true', [id]),
-        query('SELECT id, nome FROM grupos WHERE ativo = true ORDER BY nome')
+        query('SELECT id, nome FROM grupos WHERE ativo = true ORDER BY nome'),
+        DocumentoPDFController._assinantes()
       ]);
 
       if (resultado.rows.length === 0) {
@@ -135,7 +123,8 @@ class DocumentoPDFController {
         user: req.user,
         template: resultado.rows[0],
         action: `/documentos-pdf/${id}/atualizar`,
-        grupos: grupos.rows
+        grupos: grupos.rows,
+        ...assinantes
       });
     } catch (error) {
       console.error('Erro ao buscar template:', error);
@@ -244,6 +233,9 @@ class DocumentoPDFController {
         }
       }
 
+      // Variáveis lidas do conteúdo atual (inclui o nome de externo pedido por
+      // {{ASSINATURA:EXTERNO_VAR:...}}, que modelos antigos não gravaram)
+      template.variaveis = extrairVariaveis(template.conteudo_html || '');
       res.render('documentos-pdf/gerar', {
         title: `Gerar ${template.nome} - DataFlow`,
         user: req.user,
@@ -273,7 +265,10 @@ class DocumentoPDFController {
     return r.rows[0] || null;
   }
 
-  // Gerar PDF e enviar diretamente para download
+  // Gerar documento a partir do modelo.
+  // Com marcador de assinatura, o documento vai para a Assinatura digital (PDF
+  // com campos posicionados) e a resposta é JSON com o endereço dele. Sem
+  // marcador, o PDF é gerado e baixado na hora, como antes.
   static async gerar(req, res) {
     try {
       if (semUnidade(req, res, { json: true })) return;
@@ -281,16 +276,10 @@ class DocumentoPDFController {
       // _csrf e processo_id são controle do formulário, não variáveis do modelo
       const { _csrf, processo_id: processoIdBruto, ...variaveis } = req.body || {};
 
-      // Buscar template
-      const templateResult = await query(
-        'SELECT * FROM templates_pdf WHERE id = $1 AND ativo = true',
-        [id]
-      );
-
+      const templateResult = await query('SELECT * FROM templates_pdf WHERE id = $1 AND ativo = true', [id]);
       if (templateResult.rows.length === 0) {
         return res.status(404).json({ success: false, message: 'Template não encontrado' });
       }
-
       const template = templateResult.rows[0];
 
       // Vínculo com processo: só processo ativo da unidade do usuário
@@ -302,134 +291,51 @@ class DocumentoPDFController {
         }
       }
 
-      // Detectar variáveis de assinatura no template
-      const varAssinaturas = extrairVariaveisAssinatura(template.conteudo_html || '');
-      const requerAssinatura = varAssinaturas.length > 0;
-
-      // HTML com variáveis comuns substituídas — {{ASSINATURA:X}} PERMANECEM intactos
-      // unwrapAssinaturaVars remove o wrapper visual (tabela do editor) ao redor dos placeholders
-      const htmlParaSalvar = unwrapAssinaturaVars(substituirVariaveis(template.conteudo_html, variaveis));
-
-      // Para o PDF de prévia, substituir {{ASSINATURA:X}} pelo bloco "Aguardando"
-      let htmlPreview = htmlParaSalvar;
-      if (requerAssinatura) {
-        for (const va of varAssinaturas) {
-          const blocoAguardando = `<table cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;border-top:2px solid #aaa;border-bottom:1px solid #aaa;margin:10px 0;font-family:Arial,Helvetica,sans-serif;font-size:8pt;color:#555;page-break-inside:avoid;"><tr><td style="padding:6px 0;"><p style="margin:0 0 2px;font-size:7pt;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#888;">Assinatura Eletrônica Pendente</p><p style="margin:0;color:#666;">Esta área será preenchida após a assinatura eletrônica.</p></td></tr></table>`;
-          htmlPreview = htmlPreview.replace(
-            new RegExp(`\\{\\{ASSINATURA:${va.grupo_id}\\}\\}`, 'g'),
-            blocoAguardando
-          );
-        }
+      if (lerMarcadores(template.conteudo_html || '').length > 0) {
+        const r = await AssinaturaPdfs.criarDeModelo({
+          template, variaveis, titulo: variaveis.titulo || template.nome, usuario: req.user,
+          unidadeId: unidadeDaRequisicao(req), processoId: processo ? processo.id : null, base: AssinaturaPdfs.baseUrl(req),
+        });
+        auditLog('DOCUMENTO_GERADO', req.user.id, { assinPdfId: r.id, template_id: template.id, processo_id: processo ? processo.id : null, ip: req.ip });
+        return res.json({
+          success: true,
+          assinatura: true,
+          id: r.id,
+          status: r.status,
+          redirect: `/assinatura-digital/pdf/${r.id}`,
+          message: r.status === 'pendente' ? 'Documento enviado para assinatura.' : 'Documento gerado: confira os campos e salve.',
+        });
       }
 
-      // Gerar nome para o arquivo de download
-      const timestamp = Date.now();
-      const nomeArquivo = `${(template.nome || 'documento').replace(/[^a-z0-9]/gi, '_')}_${timestamp}.pdf`;
-
-      // Gerar token único de assinatura
-      const tokenAssinatura = requerAssinatura
-        ? crypto.randomBytes(24).toString('hex')
-        : null;
-
-      // O PDF é gerado antes de gravar: se a geração falhar, nada fica
-      // registrado como "documento gerado" sem arquivo correspondente
+      const nomeArquivo = `${(template.nome || 'documento').replace(/[^a-z0-9]/gi, '_')}_${Date.now()}.pdf`;
+      // O PDF é gerado antes de gravar: se a geração falhar, nada fica registrado
       const resultado = await gerarPDF({
-        templateHTML: htmlPreview,
+        templateHTML: substituirVariaveis(template.conteudo_html, variaveis),
         variaveis: {},
         retornarBuffer: true
       });
-
-      // Documento + assinaturas pendentes numa transação só. Antes, um erro de
-      // banco era engolido e o PDF saía mesmo assim — com links de assinatura
-      // que não existiam no banco.
-      const assinaturasLinks = [];
-      const docId = await transaction(async (c) => {
-        const ins = await c.query(
-          `INSERT INTO documentos_gerados
-           (template_id, nome_arquivo, titulo, dados_variaveis, caminho_arquivo, tamanho_bytes,
-            gerado_por, unidade_id, conteudo_html, token_assinatura, status_assinatura, processo_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-           RETURNING id`,
-          [
-            template.id,
-            nomeArquivo,
-            variaveis.titulo || template.nome,
-            JSON.stringify(variaveis),
-            nomeArquivo,
-            resultado.tamanho || (resultado.buffer ? resultado.buffer.length : 0),
-            req.user.id,
-            // req.user.unidade_id nunca é carregado pelo authMiddleware — usar a
-            // unidade ativa da sessão, já validada em loadUnidades.
-            unidadeDaRequisicao(req),
-            htmlParaSalvar,     // variáveis preenchidas, {{ASSINATURA:X}} intactos para assinar depois
-            tokenAssinatura,
-            requerAssinatura ? 'pendente' : 'nao_requer',
-            processo ? processo.id : null
-          ]
-        );
-        const novoId = ins.rows[0].id;
-
-        // Registros de assinatura pendentes com token individual por grupo
-        if (requerAssinatura) {
-          const grupoIds = varAssinaturas.map(va => va.grupo_id);
-          const grupos = await c.query('SELECT id, nome FROM grupos WHERE id = ANY($1::int[])', [grupoIds]);
-          const nomes = new Map(grupos.rows.map(g => [Number(g.id), g.nome]));
-          for (const va of varAssinaturas) {
-            const tokenIndividual = crypto.randomBytes(24).toString('hex');
-            await c.query(
-              `INSERT INTO assinaturas_documentos
-               (documento_gerado_id, template_id, grupo_id, placeholder_key, status, token_individual)
-               VALUES ($1, $2, $3, $4, 'pendente', $5)`,
-              [novoId, template.id, va.grupo_id, `ASSINATURA:${va.grupo_id}`, tokenIndividual]
-            );
-            assinaturasLinks.push({
-              grupo_id: va.grupo_id,
-              grupo_nome: nomes.get(Number(va.grupo_id)) || `Grupo ${va.grupo_id}`,
-              token_individual: tokenIndividual,
-              link: `/assinaturas-doc/i/${tokenIndividual}`,
-            });
-          }
-        }
-        return novoId;
-      });
-
+      const ins = await query(
+        `INSERT INTO documentos_gerados
+         (template_id, nome_arquivo, titulo, dados_variaveis, caminho_arquivo, tamanho_bytes,
+          gerado_por, unidade_id, status_assinatura, processo_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'nao_requer', $9)
+         RETURNING id`,
+        [template.id, nomeArquivo, variaveis.titulo || template.nome, JSON.stringify(variaveis), nomeArquivo,
+          resultado.buffer.length, req.user.id, unidadeDaRequisicao(req), processo ? processo.id : null]
+      );
       auditLog('DOCUMENTO_GERADO', req.user.id, {
-        documentoId: docId, template_id: template.id, processo_id: processo ? processo.id : null, ip: req.ip
+        documentoId: ins.rows[0].id, template_id: template.id, processo_id: processo ? processo.id : null, ip: req.ip
       });
 
-      // Notificações automáticas para os grupos que precisam assinar (depois
-      // do COMMIT: só avisa de assinatura que de fato existe)
-      if (requerAssinatura && varAssinaturas.length > 0) {
-        const baseUrl = `${req.protocol}://${req.get('host')}`;
-        const NC = getNotifController();
-        if (NC) {
-          const grupoIds = varAssinaturas.map(va => va.grupo_id);
-          NC.criarNotificacaoDocPendente(
-            variaveis.titulo || template.nome,
-            grupoIds,
-            tokenAssinatura,
-            baseUrl
-          ).catch(() => {});
-        }
-      }
-
-      // Enviar PDF com metadados de assinatura nos headers
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="${nomeArquivo}"`);
       res.setHeader('Content-Length', resultado.buffer.length);
-      res.setHeader('X-Documento-Id', String(docId));
-      if (requerAssinatura && tokenAssinatura) {
-        res.setHeader('X-Assinatura-Token', tokenAssinatura);
-        res.setHeader('X-Assinatura-Link', `/assinaturas-doc/assinar/${tokenAssinatura}`);
-        if (assinaturasLinks.length > 0) {
-          // Header HTTP só aceita latin1: nomes de grupo com acento vão escapados
-          res.setHeader('X-Assinaturas-JSON', JSON.stringify(assinaturasLinks).replace(/[\u0080-￿]/g,
-            ch => '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0')));
-        }
-      }
+      res.setHeader('X-Documento-Id', String(ins.rows[0].id));
       res.send(resultado.buffer);
-
     } catch (error) {
+      if (error instanceof AssinaturaPdfs.ErroAssinatura) {
+        return res.status(error.status).json({ success: false, message: error.message });
+      }
       console.error('Erro ao gerar PDF:', error);
       res.status(500).json({
         success: false,

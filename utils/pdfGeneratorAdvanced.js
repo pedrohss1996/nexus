@@ -237,6 +237,10 @@ function extrairVariaveis(templateHTML) {
   while ((match = regex.exec(templateHTML)) !== null) {
     variaveis.add(match[1]);
   }
+  // {{ASSINATURA:EXTERNO_VAR:nome}}: o nome do externo é pedido no formulário
+  for (const m of String(templateHTML || '').matchAll(/\{\{\s*ASSINATURA:EXTERNO_VAR:(\w+)\s*\}\}/gi)) {
+    variaveis.add(m[1]);
+  }
   return Array.from(variaveis);
 }
 

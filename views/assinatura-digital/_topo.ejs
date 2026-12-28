@@ -1,0 +1,23 @@
+<%
+  // Navegação do módulo + mensagens. Espera: secao, user, flash
+  var _secoes = [
+    { id: 'documentos', href: '/assinatura-digital', label: 'Documentos' },
+    { id: 'pendentes', href: '/assinatura-digital/pendentes', label: 'Para assinar' },
+    { id: 'externos', href: '/assinatura-digital/externos', label: 'Externos' }
+  ];
+  if (user && user.perfil === 'admin') _secoes.push({ id: 'certificado', href: '/assinatura-digital/certificado', label: 'Certificado' });
+  var _f = typeof flash !== 'undefined' ? flash : {};
+%>
+<nav aria-label="Seções da Assinatura digital" class="-mx-1 mb-5 flex items-center gap-1 overflow-x-auto border-b border-line pb-px text-sm">
+  <span class="mr-2 hidden shrink-0 items-center gap-1.5 px-1 font-semibold text-ink sm:inline-flex">
+    <svg class="h-4 w-4 text-primary-600 dark:text-primary-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+    Assinatura digital
+  </span>
+  <% _secoes.forEach(function (s) { var at = s.id === secao; %>
+    <a href="<%= s.href %>" <%- at ? 'aria-current="page"' : '' %>
+      class="-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 font-medium transition-colors <%= at ? 'border-primary-600 text-primary-700 dark:border-primary-400 dark:text-primary-300' : 'border-transparent text-muted hover:text-ink' %>"><%= s.label %></a>
+  <% }); %>
+</nav>
+<% if (_f.success) { %><div class="alerta alerta-ok mb-4" role="status"><%= _f.success %></div><% } %>
+<% if (_f.warning) { %><div class="alerta alerta-aviso mb-4" role="status"><%= _f.warning %></div><% } %>
+<% if (_f.error) { %><div class="alerta alerta-erro mb-4" role="alert"><%= _f.error %></div><% } %>

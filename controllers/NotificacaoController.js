@@ -284,7 +284,7 @@ class NotificacaoController {
   // Cria notificação automática de documento pendente de assinatura
   static async criarNotificacaoDocPendente(docTitulo, grupoIds, docToken, baseUrl) {
     try {
-      const link = baseUrl ? `${baseUrl}/assinaturas-doc/pendentes` : '/assinaturas-doc/pendentes';
+      const link = baseUrl ? `${baseUrl}/assinatura-digital/pendentes` : '/assinatura-digital/pendentes';
       const ins = await query(
         `INSERT INTO notificacoes (titulo, mensagem, tipo, criado_por)
          VALUES ($1, $2, 'doc_pendente', NULL) RETURNING id`,

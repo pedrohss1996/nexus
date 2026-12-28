@@ -1,0 +1,3 @@
+<%
+  var _cls = { rascunho: 'pill-neutral', pendente: 'pill-warn', finalizado: 'pill-ok', pronto_para_selar: 'pill-info', inativado: 'pill-neutral', cancelado: 'pill-bad' };
+%><span class="pill <%= _cls[st] || 'pill-neutral' %>"><%= STATUS[st] || st %></span>

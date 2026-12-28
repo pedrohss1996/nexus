@@ -1,0 +1,89 @@
+<%- include('../partials/header', { title: title, user: user }) %>
+<div class="dash max-w-4xl">
+  <a href="/assinatura-digital" class="btn-voltar"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>Documentos</a>
+  <%- include('_topo') %>
+
+  <h1 class="mb-1 text-2xl font-semibold tracking-tight text-ink">Novo documento para assinatura</h1>
+  <p class="mb-5 text-sm text-muted">Envie um PDF pronto e posicione os campos, ou gere o documento a partir de um modelo — os campos são criados onde estão os marcadores de assinatura.</p>
+
+  <div class="abas" role="tablist">
+    <button type="button" role="tab" class="aba" data-aba="upload" aria-selected="<%= aba === 'upload' %>">Enviar PDF</button>
+    <button type="button" role="tab" class="aba" data-aba="modelo" aria-selected="<%= aba === 'modelo' %>">A partir de modelo</button>
+  </div>
+
+  <section data-painel="upload" class="card <%= aba === 'upload' ? '' : 'hidden' %>">
+    <form method="POST" action="/assinatura-digital/novo/upload?_csrf=<%= csrfToken %>" enctype="multipart/form-data" class="space-y-4">
+      <% if (processoId) { %><input type="hidden" name="processo_id" value="<%= processoId %>"><p class="text-sm text-muted">O documento ficará vinculado ao processo.</p><% } %>
+      <label class="block text-sm font-medium text-ink">Arquivo PDF
+        <span id="soltar" class="mt-1 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-line px-4 py-10 text-center text-muted transition-colors hover:border-primary-400">
+          <svg class="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+          <span id="soltarTexto">Arraste o PDF aqui ou clique para escolher (até 25 MB)</span>
+          <input type="file" name="arquivo" accept="application/pdf,.pdf" required class="sr-only" id="arquivo">
+        </span>
+      </label>
+      <label class="block text-sm font-medium text-ink">Título
+        <input type="text" name="titulo" maxlength="300" class="input-field mt-1" placeholder="Se ficar em branco, usa o nome do arquivo">
+      </label>
+      <button type="submit" class="btn-primary">Enviar e posicionar campos</button>
+    </form>
+  </section>
+
+  <section data-painel="modelo" class="card <%= aba === 'modelo' ? '' : 'hidden' %>">
+    <% if (!templates.length) { %>
+      <p class="text-sm text-muted">Nenhum modelo cadastrado. Crie em <a class="text-primary-700 underline dark:text-primary-300" href="/documentos-pdf">Modelos de documento</a>.</p>
+    <% } else { %>
+    <form method="POST" action="/assinatura-digital/novo/modelo" class="space-y-4">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <% if (processoId) { %><input type="hidden" name="processo_id" value="<%= processoId %>"><% } %>
+      <label class="block text-sm font-medium text-ink">Modelo
+        <select name="template_id" id="modelo" class="input-field mt-1" required>
+          <option value="">Escolha…</option>
+          <% templates.forEach(function (t) { %><option value="<%= t.id %>"><%= t.nome %></option><% }); %>
+        </select>
+      </label>
+      <p id="modeloDescricao" class="text-sm text-muted"></p>
+      <label class="block text-sm font-medium text-ink">Título
+        <input type="text" name="titulo" maxlength="300" class="input-field mt-1" placeholder="Se ficar em branco, usa o nome do modelo">
+      </label>
+      <div id="variaveis" class="grid gap-4 sm:grid-cols-2"></div>
+      <div class="alerta alerta-info text-xs">Marcadores aceitos no modelo: <code>{{ASSINATURA:GRUPO:Nome}}</code>, <code>{{ASSINATURA:USUARIO:Nome}}</code>, <code>{{ASSINATURA:EXTERNO:Nome}}</code>, <code>{{ASSINATURA:EXTERNO_VAR:variavel}}</code> e <code>{{ASSINATURA:EXTERNO_ABERTO}}</code>.</div>
+      <button type="submit" class="btn-primary">Gerar documento</button>
+    </form>
+    <% } %>
+  </section>
+</div>
+<script>
+(function () {
+  var modelos = <%- jsonSeguro(templates.map(function (t) { return { id: t.id, descricao: t.descricao, variaveis: t.variaveis }; })) %>;
+  document.querySelectorAll('[data-aba]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('[data-aba]').forEach(function (x) { x.setAttribute('aria-selected', String(x === b)); });
+      document.querySelectorAll('[data-painel]').forEach(function (p) { p.classList.toggle('hidden', p.dataset.painel !== b.dataset.aba); });
+    });
+  });
+  var input = document.getElementById('arquivo');
+  var zona = document.getElementById('soltar');
+  if (input && zona) {
+    input.addEventListener('change', function () { document.getElementById('soltarTexto').textContent = input.files[0] ? input.files[0].name : ''; });
+    ['dragover', 'dragenter'].forEach(function (ev) { zona.addEventListener(ev, function (e) { e.preventDefault(); zona.classList.add('border-primary-500'); }); });
+    ['dragleave', 'drop'].forEach(function (ev) { zona.addEventListener(ev, function () { zona.classList.remove('border-primary-500'); }); });
+    zona.addEventListener('drop', function (e) { e.preventDefault(); if (e.dataTransfer.files.length) { input.files = e.dataTransfer.files; input.dispatchEvent(new Event('change')); } });
+  }
+  var sel = document.getElementById('modelo');
+  if (sel) sel.addEventListener('change', function () {
+    var m = modelos.find(function (x) { return String(x.id) === sel.value; });
+    document.getElementById('modeloDescricao').textContent = m && m.descricao ? m.descricao : '';
+    var box = document.getElementById('variaveis');
+    box.innerHTML = '';
+    (m ? m.variaveis : []).forEach(function (v) {
+      var l = document.createElement('label');
+      l.className = 'block text-sm font-medium text-ink';
+      l.textContent = v.replace(/_/g, ' ');
+      var i = document.createElement(/obs|texto|descri|observa/i.test(v) ? 'textarea' : 'input');
+      i.name = v; i.className = 'input-field mt-1'; if (i.tagName === 'TEXTAREA') i.rows = 3;
+      l.appendChild(i); box.appendChild(l);
+    });
+  });
+})();
+</script>
+<%- include('../partials/footer') %>

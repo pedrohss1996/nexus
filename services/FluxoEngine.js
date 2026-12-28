@@ -343,28 +343,41 @@ async function tarefasDoUsuario(usuario, unidadeId, { pagina = 1, porPagina = 25
   return r.rows;
 }
 
-// Documentos gerados vinculados ao processo, com a situação das assinaturas.
-// Fonte da verdade: assinaturas_documentos (uma linha por grupo signatário).
+// Documentos vinculados ao processo, com a situação das assinaturas.
+// Fonte da verdade: Assinatura digital (assin_pdf + assin_campo). Entram também
+// os PDFs gerados de modelo sem assinatura (documentos_gerados, "não requer").
+// Documentos inativados ou excluídos não contam.
 async function documentosDoProcesso(processoId, cliente = null) {
   const exec = cliente ? cliente.query.bind(cliente) : query;
-  const r = await exec(
-    `SELECT d.id, d.titulo, d.nome_arquivo, d.gerado_em, d.status_assinatura,
-            d.token_assinatura, u.nome AS gerado_por_nome,
-            COUNT(a.id)::int                                        AS total_assinaturas,
-            COUNT(a.id) FILTER (WHERE a.status = 'assinado')::int   AS assinadas,
-            COUNT(a.id) FILTER (WHERE a.status <> 'assinado')::int  AS faltantes
-     FROM documentos_gerados d
-     LEFT JOIN assinaturas_documentos a ON a.documento_gerado_id = d.id
-     LEFT JOIN usuarios u ON u.id = d.gerado_por
-     WHERE d.processo_id = $1
-     GROUP BY d.id, u.nome
-     ORDER BY d.gerado_em DESC, d.id DESC`,
+  const assinados = await exec(
+    `SELECT p.id, p.titulo, p.criado_em AS gerado_em, p.status, p.criado_por_nome AS gerado_por_nome,
+            COUNT(c.id)::int                                        AS total_assinaturas,
+            COUNT(c.id) FILTER (WHERE c.status = 'assinado')::int   AS assinadas,
+            COUNT(c.id) FILTER (WHERE c.status <> 'assinado')::int  AS faltantes,
+            COUNT(c.id) FILTER (WHERE c.status = 'discordou')::int  AS discordancias
+     FROM assin_pdf p
+     LEFT JOIN assin_campo c ON c.pdf_id = p.id
+     WHERE p.processo_id = $1 AND p.status NOT IN ('inativado', 'cancelado')
+     GROUP BY p.id`,
     [processoId]
   );
-  return r.rows.map(d => ({
-    ...d,
-    totalmenteAssinado: d.total_assinaturas > 0 && d.faltantes === 0
-  }));
+  const simples = await exec(
+    `SELECT d.id, d.titulo, d.gerado_em, u.nome AS gerado_por_nome
+     FROM documentos_gerados d
+     LEFT JOIN usuarios u ON u.id = d.gerado_por
+     WHERE d.processo_id = $1 AND d.token_assinatura IS NULL`,
+    [processoId]
+  );
+  const docs = [
+    ...assinados.rows.map(d => ({
+      ...d,
+      assinaturaPdfId: d.id,
+      link: `/assinatura-digital/pdf/${d.id}`,
+      totalmenteAssinado: d.total_assinaturas > 0 && ['finalizado', 'pronto_para_selar'].includes(d.status),
+    })),
+    ...simples.rows.map(d => ({ ...d, total_assinaturas: 0, assinadas: 0, faltantes: 0, discordancias: 0, totalmenteAssinado: false })),
+  ];
+  return docs.sort((a, b) => new Date(b.gerado_em) - new Date(a.gerado_em));
 }
 
 // ── Autorização ─────────────────────────────────────────────────────────────

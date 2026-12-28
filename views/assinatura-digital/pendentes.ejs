@@ -1,0 +1,45 @@
+<%- include('../partials/header', { title: title, user: user }) %>
+<div class="dash max-w-5xl">
+  <%- include('_topo') %>
+  <h1 class="mb-1 text-2xl font-semibold tracking-tight text-ink">Para assinar</h1>
+  <p class="mb-5 text-sm text-muted">Campos atribuídos a você ou a um grupo de que você faz parte. Abra o documento para conferir e assinar.</p>
+
+  <% if (!documentos.length) { %>
+    <div class="panel py-16 text-center text-muted">
+      <p class="font-medium">Nada para assinar</p>
+      <p class="mt-1 text-sm">Quando um documento pedir a sua assinatura, ele aparece aqui e você recebe uma notificação.</p>
+    </div>
+  <% } else { %>
+  <div class="panel overflow-x-auto">
+    <table class="w-full text-sm">
+      <thead class="border-b border-line bg-raised text-xs font-medium text-muted">
+        <tr>
+          <th class="px-4 py-3 text-left">Documento</th>
+          <th class="px-3 py-3 text-left">Campo</th>
+          <th class="hidden px-3 py-3 text-left md:table-cell">Enviado por</th>
+          <th class="hidden px-3 py-3 text-left sm:table-cell">Desde</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-line">
+        <% documentos.forEach(function (d) { %>
+        <tr data-href="/assinatura-digital/pdf/<%= d.id %>">
+          <td class="px-4 py-3">
+            <a href="/assinatura-digital/pdf/<%= d.id %>" class="font-medium text-ink hover:underline"><%= d.titulo %></a>
+            <% if (d.numero_processo) { %><span class="block text-xs text-muted">Processo <%= d.numero_processo %></span><% } %>
+          </td>
+          <td class="px-3 py-3">
+            <% d.campos.forEach(function (c) { %>
+              <span class="block text-xs"><%= c.tipo === 'grupo' ? c.assinante_nome : 'Você' %> · p. <%= c.pagina %>
+                <% if (c.status === 'discordou') { %><span class="pill pill-bad ml-1">Você não concordou</span><% } %></span>
+            <% }); %>
+          </td>
+          <td class="hidden px-3 py-3 text-muted md:table-cell"><%= d.criado_por_nome || '—' %></td>
+          <td class="hidden whitespace-nowrap px-3 py-3 text-muted sm:table-cell"><%= new Date(d.criado_em).toLocaleDateString('pt-BR') %></td>
+        </tr>
+        <% }); %>
+      </tbody>
+    </table>
+  </div>
+  <% } %>
+</div>
+<%- include('../partials/footer') %>

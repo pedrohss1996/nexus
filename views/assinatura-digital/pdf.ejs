@@ -1,0 +1,360 @@
+<%- include('../partials/header', { title: title, user: user }) %>
+<%
+  var camposJs = pdf.campos.map(function (c) {
+    return { id: c.id, pagina: c.pagina, normX: c.norm_x, normY: c.norm_y, normW: c.norm_w, normH: c.norm_h, tipo: c.tipo,
+      usuarioId: c.usuario_id, grupoId: c.grupo_id, externoId: c.externo_id, rotulo: c.assinante_nome, status: c.status };
+  });
+  var assinados = pdf.campos.filter(function (c) { return c.status === 'assinado'; }).length;
+  var fmtData = function (d) { return d ? new Date(d).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : ''; };
+  var tipoNome = { usuario: 'Usuário', grupo: 'Grupo', externo: 'Externo', aberto: 'Em aberto' };
+%>
+<div class="dash">
+  <a href="/assinatura-digital" class="btn-voltar"><svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>Documentos</a>
+  <%- include('_topo') %>
+
+  <div class="mb-5 flex flex-wrap items-start justify-between gap-3">
+    <div class="min-w-0">
+      <div class="flex flex-wrap items-center gap-2">
+        <h1 class="text-2xl font-semibold tracking-tight text-ink"><%= pdf.titulo %></h1>
+        <%- include('_status', { st: pdf.status }) %>
+      </div>
+      <p class="mt-1 flex flex-wrap gap-x-4 text-sm text-muted">
+        <span>Criado por <%= pdf.criado_por_nome || '—' %> em <%= fmtData(pdf.criado_em) %></span>
+        <% if (pdf.template_nome) { %><span>Modelo: <%= pdf.template_nome %></span><% } %>
+        <% if (pdf.processo_id) { %><a class="text-primary-700 hover:underline dark:text-primary-300" href="/processos/<%= pdf.processo_id %>">Processo <%= pdf.numero_processo %></a><% } %>
+        <% if (pdf.campos.length) { %><span><%= assinados %> de <%= pdf.campos.length %> assinatura(s)</span><% } %>
+      </p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <a href="/assinatura-digital/pdf/<%= pdf.id %>/arquivo?baixar=1" class="btn-secondary">
+        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+        Baixar PDF
+      </a>
+      <% if (gerenciar && pdf.campos.some(function (c) { return c.tipo === 'externo' || c.tipo === 'aberto'; })) { %>
+        <button type="button" class="btn-secondary" id="btnLinks">Links dos externos</button>
+      <% } %>
+      <% if (gerenciar && pdf.status === 'pronto_para_selar' && temCertificado) { %>
+        <form method="POST" action="/assinatura-digital/pdf/<%= pdf.id %>/finalizar"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn-primary">Selar com o e-CNPJ</button></form>
+      <% } %>
+      <% if (gerenciar && pdf.status === 'rascunho' && !pdf.campos.length && temCertificado) { %>
+        <form method="POST" action="/assinatura-digital/pdf/<%= pdf.id %>/assinar-direto" data-confirmar="Selar este documento só com o certificado da instituição, sem assinaturas de pessoas?"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn-secondary">Selar sem campos</button></form>
+      <% } %>
+      <% if (gerenciar && !['inativado', 'cancelado'].includes(pdf.status)) { %>
+        <button type="button" class="btn-secondary" id="btnInativar">Inativar</button>
+      <% } %>
+      <% if (ehAdmin && pdf.status !== 'cancelado') { %>
+        <form method="POST" action="/assinatura-digital/pdf/<%= pdf.id %>/excluir" data-confirmar="Excluir este documento? Ele deixa de aparecer nas listas (a verificação pública continua funcionando)."><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn-secondary text-red-700 dark:text-red-300">Excluir</button></form>
+      <% } %>
+    </div>
+  </div>
+
+  <% if (pdf.status === 'inativado') { %>
+    <div class="alerta alerta-aviso mb-4">Inativado em <%= fmtData(pdf.inativado_em) %>: <%= pdf.observacao_inativacao %></div>
+  <% } %>
+  <% if (pdf.status === 'pronto_para_selar') { %>
+    <div class="alerta alerta-info mb-4">Todas as assinaturas foram coletadas. O selo institucional (e-CNPJ) será aplicado quando o certificado for cadastrado<%= temCertificado ? '' : ' em Assinatura digital › Certificado' %>.</div>
+  <% } %>
+
+  <div class="dash-grid">
+    <div class="lg:col-span-8">
+      <% if (editavel) { %>
+        <div class="alerta alerta-info mb-3 text-sm" id="dicaEditor">Escolha quem assina no painel ao lado e clique na página onde o campo deve ficar. Arraste para mover; puxe o canto para redimensionar.</div>
+      <% } %>
+      <div id="visualizador" class="rounded-lg bg-active p-3 sm:p-5"></div>
+    </div>
+
+    <aside class="space-y-4 lg:col-span-4 lg:sticky lg:top-4">
+      <% if (meus.length) { %>
+      <section class="panel ring-2 ring-primary-200 dark:ring-primary-800">
+        <div class="panel-head"><h2 class="panel-title">Sua assinatura</h2></div>
+        <div class="space-y-4 px-5 pb-5">
+          <p class="text-sm text-muted">Confira o documento. Ao assinar, ficam registrados seu nome, CPF e cargo do cadastro, data/hora, IP e navegador.</p>
+          <% meus.forEach(function (c) { %>
+          <form method="POST" action="/assinatura-digital/campos/<%= c.id %>/assinar" class="space-y-2 rounded-md border border-line p-3" data-form-assinar>
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input type="hidden" name="voltar" value="/assinatura-digital/pdf/<%= pdf.id %>">
+            <input type="hidden" name="concorda" value="true">
+            <p class="text-sm font-medium text-ink"><%= tipoNome[c.tipo] %>: <%= c.assinante_nome %> <span class="text-xs font-normal text-muted">(página <%= c.pagina %>)</span></p>
+            <% if (c.status === 'discordou') { %><p class="text-xs text-red-700 dark:text-red-300">Você registrou discordância: <%= c.observacao %></p><% } %>
+            <textarea name="observacao" rows="2" maxlength="2000" class="input-field text-sm" placeholder="Observação ou ressalva (opcional para assinar; obrigatória para não concordar)"></textarea>
+            <div class="flex flex-wrap gap-2">
+              <button type="submit" class="btn-primary" data-concorda="true">Assinar</button>
+              <button type="submit" class="btn-secondary" data-concorda="false">Não concordo</button>
+              <button type="button" class="ml-auto text-xs text-primary-700 underline dark:text-primary-300" data-ir-campo="<%= c.id %>">ver no documento</button>
+            </div>
+          </form>
+          <% }); %>
+          <p class="text-xs text-muted">Assinatura eletrônica simples – Lei 14.063/2020, art. 4º, I.</p>
+        </div>
+      </section>
+      <% } %>
+
+      <% if (editavel) { %>
+      <section class="panel">
+        <div class="panel-head"><h2 class="panel-title">Quem assina</h2></div>
+        <div class="space-y-3 px-5 pb-5">
+          <div class="abas !mb-0" role="tablist">
+            <button type="button" class="aba !px-3" data-pena="usuario" aria-selected="true">Usuário</button>
+            <button type="button" class="aba !px-3" data-pena="grupo" aria-selected="false">Grupo</button>
+            <button type="button" class="aba !px-3" data-pena="externo" aria-selected="false">Externo</button>
+            <button type="button" class="aba !px-3" data-pena="aberto" aria-selected="false">Em aberto</button>
+          </div>
+          <div data-pena-painel="usuario">
+            <input type="search" id="buscaUsuario" class="input-field mb-2" placeholder="Buscar usuário…" autocomplete="off">
+            <select id="selUsuario" class="input-field" size="6"></select>
+          </div>
+          <div data-pena-painel="grupo" class="hidden">
+            <select id="selGrupo" class="input-field" size="6">
+              <% opcoes.grupos.forEach(function (g) { %><option value="<%= g.id %>"><%= g.nome %></option><% }); %>
+            </select>
+            <p class="mt-1 text-xs text-muted">Qualquer membro do grupo pode assinar o campo.</p>
+          </div>
+          <div data-pena-painel="externo" class="hidden">
+            <select id="selExterno" class="input-field" size="6">
+              <% opcoes.externos.forEach(function (e) { %><option value="<%= e.id %>"><%= e.nome %> — <%= e.cpf %></option><% }); %>
+            </select>
+            <p class="mt-1 text-xs text-muted">Recebe um link e uma senha. <a href="/assinatura-digital/externos" target="_blank" rel="noopener" class="text-primary-700 underline dark:text-primary-300">Cadastrar externo</a></p>
+          </div>
+          <div data-pena-painel="aberto" class="hidden">
+            <p class="text-sm text-muted">Quem abrir o link informa nome, CPF e e-mail e confirma com um código enviado por e-mail.</p>
+            <% if (!emailDisponivel) { %><p class="mt-2 text-xs font-medium text-amber-800 dark:text-amber-200">O envio de e-mail ainda não está configurado: o link em aberto só poderá ser assinado depois disso.</p><% } %>
+          </div>
+          <p class="text-xs text-muted" id="penaAtual">Clique na página para inserir.</p>
+          <ul id="listaCampos" class="max-h-64 space-y-1 overflow-y-auto text-sm"></ul>
+          <button type="button" id="btnSalvar" class="btn-primary w-full">Salvar campos e enviar para assinatura</button>
+          <p id="salvarMsg" class="text-xs text-muted"></p>
+        </div>
+      </section>
+      <% } else if (gerenciar && pdf.campos.some(function (c) { return c.status === 'assinado'; }) && ['pendente'].includes(pdf.status)) { %>
+        <div class="alerta alerta-info text-xs">Já há assinatura: os campos não podem mais ser alterados.</div>
+      <% } %>
+
+      <section class="panel">
+        <div class="panel-head"><h2 class="panel-title">Assinaturas</h2></div>
+        <% if (!pdf.campos.length) { %>
+          <p class="panel-empty">Nenhum campo de assinatura.</p>
+        <% } else { %>
+        <ul class="divide-y divide-line">
+          <% pdf.campos.forEach(function (c) { %>
+          <li class="px-5 py-3 text-sm">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="font-medium text-ink"><%= c.status === 'assinado' ? c.assinado_por_nome : c.assinante_nome %></p>
+                <p class="text-xs text-muted"><%= tipoNome[c.tipo] %><%= c.status === 'assinado' && c.tipo !== 'usuario' && c.tipo !== 'externo' ? ' · ' + c.assinante_nome : '' %> · página <%= c.pagina %></p>
+              </div>
+              <span class="pill <%= c.status === 'assinado' ? 'pill-ok' : c.status === 'discordou' ? 'pill-bad' : 'pill-warn' %>"><%= c.status === 'assinado' ? 'Assinado' : c.status === 'discordou' ? 'Não concordou' : 'Pendente' %></span>
+            </div>
+            <% if (c.status !== 'pendente') { %>
+              <p class="mt-1 text-xs text-muted"><%= fmtData(c.data_hora) %><% if (c.assinado_por_cpf) { %> · CPF <%= mascararCpf(c.assinado_por_cpf) %><% } %><% if (c.email_verificado_em) { %> · e-mail verificado<% } %></p>
+              <% if (c.codigo_verificacao) { %><p class="text-xs"><a class="font-mono text-primary-700 hover:underline dark:text-primary-300" href="/verificar-assinatura/<%= c.codigo_verificacao %>" target="_blank" rel="noopener"><%= c.codigo_verificacao %></a></p><% } %>
+              <% if (c.observacao) { %><p class="mt-1 rounded bg-raised px-2 py-1 text-xs text-ink"><%= c.observacao %></p><% } %>
+            <% } %>
+          </li>
+          <% }); %>
+        </ul>
+        <% } %>
+      </section>
+
+      <% if (versoes.length) { %>
+      <section class="panel">
+        <div class="panel-head"><h2 class="panel-title">Versões</h2></div>
+        <ul class="divide-y divide-line">
+          <% versoes.forEach(function (v) { %>
+          <li class="px-5 py-2.5 text-xs">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-medium text-ink">Versão <%= v.versao %><%= v.motivo ? ' · ' + v.motivo : '' %></span>
+              <span class="pill <%= v.selado ? 'pill-ok' : 'pill-neutral' %>"><%= v.selado ? 'Selada' : 'Sem selo' %></span>
+            </div>
+            <p class="mt-0.5 break-all font-mono text-[11px] text-muted" title="SHA-256"><%= v.sha256 %></p>
+            <p class="text-muted"><%= fmtData(v.criado_em) %></p>
+          </li>
+          <% }); %>
+        </ul>
+      </section>
+      <% } %>
+    </aside>
+  </div>
+</div>
+
+<dialog id="dlgLinks" class="w-full max-w-2xl rounded-lg border border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/40">
+  <div class="flex items-center justify-between border-b border-line px-5 py-3">
+    <h2 class="font-semibold">Links para os externos</h2>
+    <button type="button" class="text-2xl leading-none text-muted hover:text-ink" data-fechar aria-label="Fechar">×</button>
+  </div>
+  <div class="max-h-[70vh] space-y-3 overflow-y-auto px-5 py-4 text-sm" id="dlgLinksCorpo"></div>
+  <div class="flex justify-end border-t border-line px-5 py-3"><button type="button" class="btn-secondary" data-fechar>Fechar</button></div>
+</dialog>
+
+<dialog id="dlgInativar" class="w-full max-w-md rounded-lg border border-line bg-surface p-0 text-ink shadow-xl backdrop:bg-black/40">
+  <form method="POST" action="/assinatura-digital/pdf/<%= pdf.id %>/inativar">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="border-b border-line px-5 py-3 font-semibold">Inativar documento</div>
+    <div class="px-5 py-4">
+      <label class="block text-sm font-medium">Motivo
+        <textarea name="observacao" rows="3" required maxlength="2000" class="input-field mt-1"></textarea>
+      </label>
+      <p class="mt-2 text-xs text-muted">O documento para de receber assinaturas. As já feitas continuam verificáveis.</p>
+    </div>
+    <div class="flex justify-end gap-2 border-t border-line px-5 py-3">
+      <button type="button" class="btn-secondary" data-fechar>Cancelar</button>
+      <button type="submit" class="btn-primary">Inativar</button>
+    </div>
+  </form>
+</dialog>
+
+<script type="module">
+import { montarVisualizador, chaveAssinante } from '/js/assinatura-pdf.mjs';
+
+const PDF_ID = <%- jsonSeguro(pdf.id) %>;
+const EDITAVEL = <%- jsonSeguro(editavel) %>;
+const CAMPOS = <%- jsonSeguro(camposJs) %>;
+const MEUS = <%- jsonSeguro(meus.map(function (c) { return c.id; })) %>;
+const OPCOES = <%- jsonSeguro(opcoes ? { usuarios: opcoes.usuarios } : null) %>;
+const CSRF = <%- jsonSeguro(csrfToken) %>;
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+// Fechar diálogos só pelos botões (clique fora não fecha)
+document.querySelectorAll('dialog [data-fechar]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
+const btnInativar = document.getElementById('btnInativar');
+if (btnInativar) btnInativar.addEventListener('click', () => document.getElementById('dlgInativar').showModal());
+
+// Assinar / não concordar
+document.querySelectorAll('[data-form-assinar]').forEach(f => {
+  f.querySelectorAll('button[data-concorda]').forEach(b => b.addEventListener('click', (e) => {
+    const concorda = b.dataset.concorda === 'true';
+    f.querySelector('input[name=concorda]').value = String(concorda);
+    const obs = f.querySelector('textarea[name=observacao]');
+    if (!concorda && !obs.value.trim()) { e.preventDefault(); obs.focus(); obs.setCustomValidity('Informe o motivo'); obs.reportValidity(); return; }
+    obs.setCustomValidity('');
+    if (concorda && !confirm('Confirmar a assinatura deste documento?')) e.preventDefault();
+  }));
+});
+
+let pena = null;
+let tipoPena = 'usuario';
+const visualizador = await montarVisualizador(document.getElementById('visualizador'), {
+  url: `/assinatura-digital/pdf/${PDF_ID}/arquivo`,
+  campos: CAMPOS,
+  editavel: EDITAVEL,
+  destacar: MEUS,
+  caneta: () => pena,
+  semCaneta: () => { const p = document.getElementById('penaAtual'); if (p) { p.textContent = 'Escolha primeiro quem assina.'; p.classList.add('text-red-700'); } },
+  aoMudar: (campos) => listar(campos),
+});
+document.querySelectorAll('[data-ir-campo]').forEach(b => b.addEventListener('click', () => visualizador.irPara(b.dataset.irCampo)));
+
+function listar(campos) {
+  const ul = document.getElementById('listaCampos');
+  if (!ul) return;
+  ul.innerHTML = '';
+  if (!campos.length) { ul.innerHTML = '<li class="text-xs text-muted">Nenhum campo ainda.</li>'; return; }
+  campos.slice().sort((a, b) => a.pagina - b.pagina || a.normY - b.normY).forEach(c => {
+    const li = document.createElement('li');
+    li.className = 'flex items-center gap-2 rounded px-1 py-0.5 hover:bg-raised';
+    li.innerHTML = `<span class="h-2.5 w-2.5 flex-none rounded-full" style="background:${visualizador ? visualizador.corDe(c) : '#999'}"></span>`
+      + `<button type="button" class="min-w-0 flex-1 truncate text-left" data-ir>${esc(c.rotulo)} <span class="text-xs text-muted">· p. ${c.pagina}</span></button>`
+      + `<button type="button" class="text-xs text-red-700" data-remover aria-label="Remover">remover</button>`;
+    li.querySelector('[data-ir]').addEventListener('click', () => visualizador.irPara(c._id || c.id));
+    li.querySelector('[data-remover]').addEventListener('click', () => visualizador.remover(c._id || c.id));
+    ul.append(li);
+  });
+}
+
+if (EDITAVEL) {
+  listar(visualizador.campos());
+  const selU = document.getElementById('selUsuario');
+  const busca = document.getElementById('buscaUsuario');
+  const preencher = () => {
+    const q = busca.value.trim().toLowerCase();
+    selU.innerHTML = OPCOES.usuarios.filter(u => !q || u.nome.toLowerCase().includes(q)).slice(0, 200)
+      .map(u => `<option value="${u.id}">${esc(u.nome)}${u.cargo ? ' — ' + esc(u.cargo) : ''}</option>`).join('');
+  };
+  busca.addEventListener('input', preencher);
+  preencher();
+
+  const atualizarPena = () => {
+    const sel = { usuario: selU, grupo: document.getElementById('selGrupo'), externo: document.getElementById('selExterno') }[tipoPena];
+    if (tipoPena === 'aberto') pena = { tipo: 'aberto', rotulo: 'Externo (em aberto)' };
+    else if (sel && sel.value) {
+      const nome = sel.options[sel.selectedIndex].text.split(' — ')[0];
+      pena = { tipo: tipoPena, rotulo: tipoPena === 'grupo' ? `Grupo: ${nome}` : nome };
+      pena[{ usuario: 'usuarioId', grupo: 'grupoId', externo: 'externoId' }[tipoPena]] = Number(sel.value);
+    } else pena = null;
+    const p = document.getElementById('penaAtual');
+    p.classList.remove('text-red-700');
+    p.textContent = pena ? `Inserindo: ${pena.rotulo}. Clique na página.` : 'Escolha quem assina.';
+  };
+  document.querySelectorAll('[data-pena]').forEach(b => b.addEventListener('click', () => {
+    tipoPena = b.dataset.pena;
+    document.querySelectorAll('[data-pena]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+    document.querySelectorAll('[data-pena-painel]').forEach(p => p.classList.toggle('hidden', p.dataset.penaPainel !== tipoPena));
+    atualizarPena();
+  }));
+  ['selUsuario', 'selGrupo', 'selExterno'].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('change', atualizarPena); });
+
+  document.getElementById('btnSalvar').addEventListener('click', async () => {
+    const msg = document.getElementById('salvarMsg');
+    const campos = visualizador.campos();
+    if (!campos.length && !confirm('Salvar sem nenhum campo? O documento volta para rascunho.')) return;
+    msg.textContent = 'Salvando…';
+    try {
+      const r = await fetch(`/assinatura-digital/pdf/${PDF_ID}/campos`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'x-csrf-token': CSRF },
+        body: JSON.stringify({ campos: campos.map(c => ({ id: c.id, pagina: c.pagina, normX: c.normX, normY: c.normY, normW: c.normW, normH: c.normH, tipo: c.tipo, usuarioId: c.usuarioId, grupoId: c.grupoId, externoId: c.externoId })) }),
+      });
+      const j = await r.json();
+      if (!r.ok || !j.success) throw new Error(j.message || 'Falha ao salvar.');
+      msg.textContent = '';
+      if ((j.externos && j.externos.length) || (j.abertos && j.abertos.length)) {
+        mostrarLinks(j, true);
+        document.getElementById('dlgLinks').addEventListener('close', () => location.reload(), { once: true });
+      } else location.reload();
+    } catch (e) { msg.textContent = e.message; msg.classList.add('text-red-700'); }
+  });
+}
+
+function linhaCopiar(rotulo, valor) {
+  return `<div class="flex items-center gap-2"><span class="w-14 flex-none text-xs text-muted">${rotulo}</span>`
+    + `<input readonly class="input-field font-mono text-xs" value="${esc(valor)}">`
+    + `<button type="button" class="btn-secondary !h-8 !px-2 text-xs" data-copiar="${esc(valor)}">Copiar</button></div>`;
+}
+
+function mostrarLinks(dados, recemSalvo) {
+  const corpo = document.getElementById('dlgLinksCorpo');
+  let html = '';
+  if (recemSalvo && dados.externos.some(e => e.senha)) {
+    html += '<div class="alerta alerta-aviso text-xs">Anote ou envie as senhas agora: elas não serão mostradas de novo. Se alguém perder, use "Gerar nova senha".</div>';
+  }
+  (dados.externos || []).forEach(e => {
+    html += `<div class="space-y-1.5 rounded-md border border-line p-3"><p class="font-medium">${esc(e.nome)} ${e.status ? `<span class="pill ${e.status === 'assinado' ? 'pill-ok' : 'pill-warn'}">${e.status === 'assinado' ? 'Assinou' : 'Pendente'}</span>` : ''}</p>`
+      + linhaCopiar('Link', e.link)
+      + (e.senha ? linhaCopiar('Senha', e.senha) : `<button type="button" class="text-xs text-primary-700 underline dark:text-primary-300" data-nova-senha="${e.externoId}">Gerar nova senha</button><span class="ml-2 text-xs" data-senha-de="${e.externoId}"></span>`)
+      + '</div>';
+  });
+  (dados.abertos || []).forEach((a, i) => {
+    html += `<div class="space-y-1.5 rounded-md border border-line p-3"><p class="font-medium">Link em aberto ${i + 1} ${a.status ? `<span class="pill ${a.status === 'assinado' ? 'pill-ok' : 'pill-warn'}">${a.status === 'assinado' ? 'Assinado por ' + esc(a.nome || '') : 'Pendente'}</span>` : ''}</p>${linhaCopiar('Link', a.link)}</div>`;
+  });
+  if (!html) html = '<p class="text-muted">Nenhum externo neste documento.</p>';
+  corpo.innerHTML = html;
+  corpo.querySelectorAll('[data-copiar]').forEach(b => b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copiar); b.textContent = 'Copiado'; } catch (_) { b.previousElementSibling.select(); }
+  }));
+  corpo.querySelectorAll('[data-nova-senha]').forEach(b => b.addEventListener('click', async () => {
+    if (!confirm('Gerar uma nova senha? A anterior deixa de funcionar.')) return;
+    const r = await fetch(`/assinatura-digital/pdf/${PDF_ID}/externos/${b.dataset.novaSenha}/nova-senha`, { method: 'POST', headers: { Accept: 'application/json', 'x-csrf-token': CSRF } });
+    const j = await r.json();
+    const alvo = corpo.querySelector(`[data-senha-de="${b.dataset.novaSenha}"]`);
+    if (j.success) { b.remove(); alvo.outerHTML = linhaCopiar('Senha', j.senha); corpo.querySelectorAll('[data-copiar]').forEach(x => x.onclick = async () => { try { await navigator.clipboard.writeText(x.dataset.copiar); x.textContent = 'Copiado'; } catch (_) {} }); }
+    else alvo.textContent = j.message || 'Falha.';
+  }));
+  document.getElementById('dlgLinks').showModal();
+}
+
+const btnLinks = document.getElementById('btnLinks');
+if (btnLinks) btnLinks.addEventListener('click', async () => {
+  const r = await fetch(`/assinatura-digital/pdf/${PDF_ID}/externos`, { headers: { Accept: 'application/json' } });
+  const j = await r.json();
+  if (j.success) mostrarLinks(j, false); else alert(j.message || 'Falha ao carregar os links.');
+});
+</script>
+<%- include('../partials/footer') %>

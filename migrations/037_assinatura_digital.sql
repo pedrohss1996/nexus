@@ -156,3 +156,5 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_assin_certificado_ativo ON assin_certifica
 -- ── Integrações ────────────────────────────────────────────────────────────
 ALTER TABLE patrimonio_termos ADD COLUMN IF NOT EXISTS assin_pdf_id INTEGER REFERENCES assin_pdf(id);
 CREATE INDEX IF NOT EXISTS idx_patrimonio_termos_assin ON patrimonio_termos (assin_pdf_id) WHERE assin_pdf_id IS NOT NULL;
+-- HTML do termo até o documento ser gerado (a geração roda depois do COMMIT)
+ALTER TABLE patrimonio_termos ADD COLUMN IF NOT EXISTS documento_html TEXT;

@@ -79,8 +79,8 @@ async function guardarAnexos(db, movId, anexos, usuarioId) {
   return lista;
 }
 
-const LINK_ASSINAR = (t) => (t.assinatura && t.assinatura.token ? `/assinaturas-doc/assinar/${t.assinatura.token}` : null);
-const LINK_PDF = (t) => (t.assinatura && t.assinatura.token && t.assinatura.status === 'assinado' ? `/assinaturas-doc/pdf-assinado/${t.assinatura.token}` : null);
+const LINK_ASSINAR = (t) => (t.assin_pdf_id ? `/assinatura-digital/pdf/${t.assin_pdf_id}` : null);
+const LINK_PDF = (t) => (t.assin_pdf_id && t.assinatura && t.assinatura.status === 'assinado' ? `/assinatura-digital/pdf/${t.assin_pdf_id}/arquivo?baixar=1` : null);
 
 class PatrimonioMovController {
   // ── Lista ────────────────────────────────────────────────────────────────

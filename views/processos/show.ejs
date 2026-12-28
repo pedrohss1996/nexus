@@ -222,23 +222,22 @@
                 <tbody class="divide-y divide-gray-100 dark:divide-slate-700">
                   <% docsGerados.forEach(function(d) { %>
                     <tr>
-                      <td class="py-2 pr-3 text-ink"><%= d.titulo %></td>
+                      <td class="py-2 pr-3 text-ink"><% if (d.link) { %><a href="<%= d.link %>" class="hover:underline"><%= d.titulo %></a><% } else { %><%= d.titulo %><% } %></td>
                       <td class="py-2 pr-3 text-muted whitespace-nowrap"><%= dataBR(d.gerado_em) %><% if (d.gerado_por_nome) { %> · <%= d.gerado_por_nome %><% } %></td>
                       <td class="py-2 pr-3 whitespace-nowrap">
                         <% if (d.total_assinaturas === 0) { %>
-                          <span class="text-xs text-muted">não requer</span>
+                          <span class="text-xs text-muted"><%= d.link ? 'sem campos de assinatura' : 'não requer' %></span>
                         <% } else if (d.totalmenteAssinado) { %>
                           <span class="text-xs px-1.5 py-0.5 rounded bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-200">assinado (<%= d.assinadas %>/<%= d.total_assinaturas %>)</span>
                         <% } else { %>
                           <span class="text-xs px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200"><%= d.assinadas %>/<%= d.total_assinaturas %> assinadas</span>
+                          <% if (d.discordancias) { %><span class="ml-1 text-xs text-red-700 dark:text-red-300"><%= d.discordancias %> discordância(s)</span><% } %>
                         <% } %>
                       </td>
                       <td class="py-2 text-right whitespace-nowrap">
-                        <% if (d.token_assinatura) { %>
-                          <% if (!d.totalmenteAssinado) { %>
-                            <a href="/assinaturas-doc/assinar/<%= d.token_assinatura %>" class="panel-link">Assinar</a>
-                          <% } %>
-                          <a href="/assinaturas-doc/pdf-assinado/<%= d.token_assinatura %>" class="panel-link ml-3">PDF</a>
+                        <% if (d.link) { %>
+                          <a href="<%= d.link %>" class="panel-link"><%= d.totalmenteAssinado ? 'Abrir' : 'Abrir / assinar' %></a>
+                          <a href="<%= d.link %>/arquivo?baixar=1" class="panel-link ml-3">PDF</a>
                         <% } %>
                       </td>
                     </tr>
@@ -258,6 +257,7 @@
                 <% }); %>
               </select>
               <button type="submit" class="btn-primary whitespace-nowrap">Gerar documento</button>
+              <a href="/assinatura-digital/novo?processo_id=<%= processo.id %>" class="btn-secondary whitespace-nowrap">Enviar PDF para assinatura</a>
             </form>
             <p class="text-xs text-muted mt-2">O documento gerado fica vinculado a este processo; etapas que exigem assinatura só avançam com ele totalmente assinado.</p>
           <% } %>

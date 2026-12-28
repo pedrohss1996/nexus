@@ -1,19 +1,25 @@
+// Endereços do módulo de assinaturas anterior (/assinaturas-doc/...).
+// Os documentos foram convertidos para a Assinatura digital; links antigos
+// (notificações, e-mails, favoritos) levam ao documento novo correspondente.
 const express = require('express');
 const router = express.Router();
-const AssinaturaDocController = require('../controllers/AssinaturaDocController');
+const { pdfDoLegado } = require('../services/assinatura/legado');
 
-// Documentos pendentes para o usuário logado
-router.get('/pendentes', AssinaturaDocController.pendentes);
+const irPara = (busca) => async (req, res, next) => {
+  try {
+    const id = await pdfDoLegado(busca(req));
+    res.redirect(id ? `/assinatura-digital/pdf/${id}` : '/assinatura-digital/pendentes');
+  } catch (err) { next(err); }
+};
 
-// Página para assinar (acesso via token único do documento)
-router.get('/assinar/:token', AssinaturaDocController.paginaAssinar);
-router.post('/assinar/:token', AssinaturaDocController.assinar);
-
-// Página de assinatura por link individual (um link por variável/grupo)
-router.get('/i/:tokenIndividual', AssinaturaDocController.paginaAssinarIndividual);
-router.post('/i/:tokenIndividual', AssinaturaDocController.assinarIndividual);
-
-// Baixar PDF com todas as assinaturas preenchidas
-router.get('/pdf-assinado/:token', AssinaturaDocController.gerarPDFAssinado);
+router.get('/pendentes', (req, res) => res.redirect('/assinatura-digital/pendentes'));
+router.get('/assinar/:token', irPara(req => ({ token: req.params.token })));
+router.get('/i/:tokenIndividual', irPara(req => ({ tokenIndividual: req.params.tokenIndividual })));
+router.get('/pdf-assinado/:token', async (req, res, next) => {
+  try {
+    const id = await pdfDoLegado({ token: req.params.token });
+    res.redirect(id ? `/assinatura-digital/pdf/${id}/arquivo?baixar=1` : '/assinatura-digital');
+  } catch (err) { next(err); }
+});
 
 module.exports = router;

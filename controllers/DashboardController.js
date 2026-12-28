@@ -69,26 +69,21 @@ class DashboardController {
            WHERE t.status = 'pendente' AND t.unidade_destino_id = $1`,
           [unidadeId]
         ).catch(() => ({ rows: [{ total: 0 }] })),
+        // Documentos do mês: PDFs de modelo sem assinatura + documentos da Assinatura digital
         query(
-          `SELECT COUNT(*) AS total FROM documentos_gerados
-           WHERE DATE_TRUNC('month', gerado_em) = DATE_TRUNC('month', NOW())
-             AND unidade_id = $1`,
+          `SELECT (SELECT COUNT(*) FROM documentos_gerados
+                    WHERE DATE_TRUNC('month', gerado_em) = DATE_TRUNC('month', NOW())
+                      AND unidade_id = $1 AND token_assinatura IS NULL)
+                + (SELECT COUNT(*) FROM assin_pdf
+                    WHERE DATE_TRUNC('month', criado_em) = DATE_TRUNC('month', NOW())
+                      AND unidade_id = $1 AND status <> 'cancelado') AS total`,
           [unidadeId]
         ).catch(() => ({ rows: [{ total: 0 }] })),
-        // Assinaturas que o usuário (pelos grupos dele) precisa fazer em
-        // documentos da unidade ativa. A versão antiga contava
-        // assinaturas_digitais.validado = false (módulo gov.br), que não é o
-        // fluxo de assinatura usado pelos documentos gerados.
-        query(
-          `SELECT COUNT(*) AS total
-           FROM assinaturas_documentos a
-           JOIN documentos_gerados dg ON dg.id = a.documento_gerado_id
-           WHERE a.status = 'pendente'
-             AND dg.unidade_id = $1
-             AND ((a.usuario_designado_id IS NULL AND a.grupo_id IN (SELECT grupo_id FROM usuarios_grupos WHERE usuario_id = $2))
-                  OR a.usuario_designado_id = $2)`,
-          [unidadeId, req.user.id]
-        ).catch(() => ({ rows: [{ total: 0 }] })),
+        // Documentos que esperam a assinatura do usuário (campos dele ou dos
+        // grupos dele), em qualquer unidade: a assinatura é pessoal.
+        require('../services/assinatura/pdfs').contarPendentes(req.user.id)
+          .then(n => ({ rows: [{ total: n }] }))
+          .catch(() => ({ rows: [{ total: 0 }] })),
         query(`
           SELECT p.id, p.numero_protocolo, p.tipo_documento, p.assunto,
                  p.status, TO_CHAR(p.criado_em, 'DD/MM/YYYY') AS data

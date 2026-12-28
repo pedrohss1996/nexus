@@ -1,0 +1,95 @@
+<%- include('_cabecalho', { title: title }) %>
+<%
+  var fmt = function (d) { return d ? new Date(d).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : ''; };
+%>
+<div class="mx-auto max-w-3xl">
+  <h1 class="text-2xl font-semibold">Verificar assinatura</h1>
+  <p class="mt-1 text-sm text-muted">Confira um documento assinado no Nexus pelo código impresso no carimbo ou enviando o próprio PDF.</p>
+
+  <div class="mt-5 grid gap-4 sm:grid-cols-2">
+    <form id="formCodigo" class="rounded-lg border border-line bg-surface p-5">
+      <label class="block text-sm font-medium">Código de verificação
+        <input name="codigo" value="<%= codigo %>" required maxlength="64" class="input-field mt-1 font-mono uppercase" placeholder="Ex.: 9F3A1C0B7D2E4A51">
+      </label>
+      <button class="btn-primary mt-3 w-full">Verificar código</button>
+    </form>
+    <form id="formArquivo" class="rounded-lg border border-line bg-surface p-5" method="POST" enctype="multipart/form-data" action="/verificar-assinatura?_csrf=<%= csrfToken %>">
+      <label class="block text-sm font-medium">Arquivo PDF
+        <input type="file" name="arquivo" accept="application/pdf,.pdf" required class="input-field mt-1">
+      </label>
+      <button class="btn-secondary mt-3 w-full">Verificar arquivo</button>
+      <p class="mt-2 text-xs text-muted">O arquivo não sai do seu computador: só a "impressão digital" (SHA-256) é enviada.</p>
+    </form>
+  </div>
+
+  <div id="resultado" class="mt-6">
+    <% if (resultado) { %>
+      <% if (!resultado.found) { %>
+        <div class="alerta alerta-erro"><%= resultado.invalido ? 'Código em formato inválido.' : 'Nenhuma assinatura encontrada com este código. Confira se digitou corretamente.' %></div>
+      <% } else { %>
+        <div class="rounded-lg border border-green-200 bg-surface p-5 dark:border-green-800">
+          <p class="text-sm font-semibold text-green-800 dark:text-green-200">Assinatura encontrada</p>
+          <h2 class="mt-1 text-lg font-semibold"><%= resultado.documento.titulo %></h2>
+          <p class="text-sm text-muted">Criado por <%= resultado.documento.criadoPorNome || '—' %> em <%= fmt(resultado.documento.criadoEm) %> · <%= resultado.documento.statusDescricao %><%= resultado.seladoInstitucional ? ' · selado com o certificado da instituição' : '' %></p>
+          <ul class="mt-4 divide-y divide-line rounded-md border border-line">
+            <% resultado.signatarios.forEach(function (s) { %>
+            <li class="px-4 py-3 text-sm <%= s.consultado ? 'bg-primary-50 dark:bg-primary-950/50' : '' %>">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-medium"><%= s.nome %><%= s.cargo ? ' — ' + s.cargo : '' %></span>
+                <span class="pill <%= s.status === 'assinado' ? 'pill-ok' : 'pill-bad' %>"><%= s.status === 'assinado' ? 'Assinou' : 'Não concordou' %></span>
+              </div>
+              <p class="text-xs text-muted"><%= s.cpf ? 'CPF ' + s.cpf + ' · ' : '' %><%= fmt(s.dataHora) %><%= s.tipo !== 'interno' ? ' · externo' : '' %><%= s.emailVerificado ? ' · e-mail verificado' : '' %><%= s.consultado ? ' · código consultado' : '' %></p>
+              <% if (s.observacao) { %><p class="mt-1 text-xs">Observação: <%= s.observacao %></p><% } %>
+            </li>
+            <% }); %>
+          </ul>
+          <p class="mt-3 text-xs text-muted"><%= resultado.signatarios[0] ? resultado.signatarios[0].nivelDescricao : '' %>.</p>
+          <% if (resultado.hashPdf) { %><p class="mt-2 break-all text-xs text-muted">SHA-256 da versão atual: <span class="font-mono"><%= resultado.hashPdf %></span></p><% } %>
+        </div>
+      <% } %>
+    <% } %>
+  </div>
+</div>
+<script>
+(function () {
+  var CSRF = <%- jsonSeguro(csrfToken) %>;
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var fmt = function (d) { return d ? new Date(d).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : ''; };
+  document.getElementById('formCodigo').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var c = this.elements.codigo.value.trim().toUpperCase();
+    if (c) location.href = '/verificar-assinatura/' + encodeURIComponent(c);
+  });
+  var fa = document.getElementById('formArquivo');
+  fa.addEventListener('submit', async function (e) {
+    if (!(window.crypto && crypto.subtle)) return; // sem WebCrypto: envia o arquivo
+    e.preventDefault();
+    var arq = fa.elements.arquivo.files[0];
+    if (!arq) return;
+    var out = document.getElementById('resultado');
+    out.innerHTML = '<p class="text-sm text-muted">Calculando…</p>';
+    var hash = await crypto.subtle.digest('SHA-256', await arq.arrayBuffer());
+    var hex = Array.from(new Uint8Array(hash)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    var r = await fetch('/verificar-assinatura', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'x-csrf-token': CSRF }, body: JSON.stringify({ sha256: hex }) });
+    var j = await r.json().catch(function () { return {}; });
+    if (!r.ok) { out.innerHTML = '<div class="alerta alerta-erro">' + esc(j.message || 'Não foi possível verificar.') + '</div>'; return; }
+    if (!j.found) {
+      out.innerHTML = '<div class="alerta alerta-erro">Arquivo não reconhecido: ele não saiu do Nexus ou foi alterado depois de assinado.<br><span class="font-mono text-xs break-all">SHA-256: ' + esc(hex) + '</span></div>';
+      return;
+    }
+    var atual = j.arquivo.versao === j.arquivo.versaoAtual;
+    var html = '<div class="rounded-lg border ' + (atual ? 'border-green-200 dark:border-green-800' : 'border-amber-200 dark:border-amber-700') + ' bg-surface p-5">'
+      + '<p class="text-sm font-semibold ' + (atual ? 'text-green-800 dark:text-green-200' : 'text-amber-800 dark:text-amber-200') + '">'
+      + (atual ? 'Arquivo autêntico — é a versão atual do documento.' : 'Arquivo autêntico, mas é uma versão anterior (versão ' + j.arquivo.versao + ' de ' + j.arquivo.versaoAtual + '): houve assinaturas depois.') + '</p>'
+      + '<h2 class="mt-1 text-lg font-semibold">' + esc(j.documento.titulo) + '</h2>'
+      + '<p class="text-sm text-muted">' + esc(j.documento.statusDescricao) + (j.seladoInstitucional ? ' · selado com o certificado da instituição' : '') + '</p><ul class="mt-4 divide-y divide-line rounded-md border border-line">';
+    j.signatarios.forEach(function (s) {
+      html += '<li class="px-4 py-3 text-sm"><div class="flex flex-wrap items-center justify-between gap-2"><span class="font-medium">' + esc(s.nome) + (s.cargo ? ' — ' + esc(s.cargo) : '') + '</span>'
+        + '<span class="pill ' + (s.status === 'assinado' ? 'pill-ok' : 'pill-bad') + '">' + (s.status === 'assinado' ? 'Assinou' : 'Não concordou') + '</span></div>'
+        + '<p class="text-xs text-muted">' + (s.cpf ? 'CPF ' + esc(s.cpf) + ' · ' : '') + esc(fmt(s.dataHora)) + '</p></li>';
+    });
+    out.innerHTML = html + '</ul></div>';
+  });
+})();
+</script>
+<%- include('_rodape') %>

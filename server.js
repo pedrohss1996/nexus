@@ -69,12 +69,12 @@ const grupoRoutes = require('./routes/grupoRoutes');
 const unidadeRoutes = require('./routes/unidadeRoutes');
 const usuarioRoutes = require('./routes/usuarioRoutes');
 const contratoRoutes = require('./routes/contratoRoutes');
-const assinaturaRoutes = require('./routes/assinaturaRoutes');
 const assinaturaDocRoutes = require('./routes/assinaturaDocRoutes');
+const assinaturaDigitalRoutes = require('./routes/assinaturaDigitalRoutes');
+const assinaturaPublicaRoutes = require('./routes/assinaturaPublicaRoutes');
 const centroCustoRoutes = require('./routes/centroCustoRoutes');
 const notificacaoRoutes = require('./routes/notificacaoRoutes');
 const patrimonioRoutes = require('./routes/patrimonioRoutes');
-const AssinaturaDocController = require('./controllers/AssinaturaDocController');
 const NotificacaoController = require('./controllers/NotificacaoController');
 
 // Importar middlewares
@@ -111,8 +111,9 @@ app.use(helmet({
       scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", "https://cdn.ckeditor.com", "https://ckeditor.com", "https://cdn.jsdelivr.net"],
       imgSrc: ["'self'", "data:", "https:", "blob:", "http:"],
       fontSrc: ["'self'", "data:", "https://cdn.ckeditor.com", "https://ckeditor.com"],
-      connectSrc: ["'self'", "https://cdn.ckeditor.com", "https://ckeditor.com", "https://assinatura-api.staging.iti.br", "https://assinatura-api.iti.br"],
-      formAction: ["'self'", "https://cas.staging.iti.br", "https://cas.iti.br"],
+      connectSrc: ["'self'", "https://cdn.ckeditor.com", "https://ckeditor.com"],
+      formAction: ["'self'"],
+      workerSrc: ["'self'", "blob:"],
     },
   },
 }));
@@ -250,6 +251,8 @@ const servirPublic = express.static(path.join(__dirname, 'public'), {
     }
     if (filePath.endsWith('.css')) {
       res.setHeader('Content-Type', 'text/css');
+    } else if (filePath.endsWith('.mjs')) {
+      res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
     } else if (filePath.endsWith('.js')) {
       res.setHeader('Content-Type', 'application/javascript');
     } else if (filePath.endsWith('.png')) {
@@ -261,6 +264,15 @@ const servirPublic = express.static(path.join(__dirname, 'public'), {
     }
   }
 });
+// pdf.js (visualizador dos PDFs na assinatura digital), direto do pacote
+app.use('/libs/pdfjs', express.static(path.join(__dirname, 'node_modules', 'pdfjs-dist', 'build'), {
+  maxAge: CACHE_LONGO,
+  index: false,
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith('.mjs')) res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+  },
+}));
+
 app.use((req, res, next) => {
   // Caminho privado pula o estático e segue para as rotas (que exigem login);
   // sem rota correspondente, termina em 404.
@@ -270,11 +282,8 @@ app.use((req, res, next) => {
 
 // Rotas públicas
 app.use('/auth', authRoutes);
-// Verificação de assinatura (pública — sem autenticação)
-app.get('/verificar', (req, res) => res.render('assinatura/verificar', {
-  hash: '', valido: false, assinatura: null, baseUrl: `${req.protocol}://${req.get('host')}`
-}));
-app.get('/verificar/:hash', AssinaturaDocController.verificar);
+// Assinatura digital: portal do externo, link em aberto e verificação (públicos)
+app.use(assinaturaPublicaRoutes);
 
 // Rotas protegidas (com autenticação e carregamento de unidades)
 app.use('/api', authenticateToken, loadUnidades, apiRoutes);
@@ -291,8 +300,8 @@ app.use('/grupos', authenticateToken, loadUnidades, grupoRoutes);
 app.use('/unidades', authenticateToken, loadUnidades, unidadeRoutes);
 app.use('/cadastros/usuarios', authenticateToken, loadUnidades, usuarioRoutes);
 app.use('/contratos', authenticateToken, loadUnidades, contratoRoutes);
-app.use('/assinaturas', authenticateToken, loadUnidades, assinaturaRoutes);
 app.use('/assinaturas-doc', authenticateToken, loadUnidades, assinaturaDocRoutes);
+app.use('/assinatura-digital', authenticateToken, loadUnidades, assinaturaDigitalRoutes);
 app.use('/centros-custo',  authenticateToken, loadUnidades, centroCustoRoutes);
 app.use('/notificacoes', authenticateToken, loadUnidades, notificacaoRoutes);
 app.use('/patrimonio', authenticateToken, loadUnidades, patrimonioRoutes);
@@ -366,6 +375,19 @@ if (process.env.ENABLE_SCHEDULER !== 'false') {
   };
   setTimeout(avisarGarantias, 90 * 1000).unref();
   setInterval(avisarGarantias, UM_DIA).unref();
+}
+
+// Assinatura digital: converte, em segundo plano, os documentos do módulo
+// anterior que ainda não foram convertidos (idempotente; roda a cada início).
+if (process.env.ASSINATURA_CONVERTER_LEGADO !== 'false' && process.env.NODE_ENV !== 'test') {
+  setTimeout(() => {
+    require('./services/assinatura/legado').converterTudo()
+      .catch(err => console.error('❌ Assinatura digital: conversão dos documentos antigos falhou:', err.message))
+      // Termos do patrimônio gravados cujo documento não chegou a ser gerado
+      .then(() => require('./services/patrimonio/termos').gerarPendentes())
+      .then(n => { if (n) console.log(`✍️  Patrimônio: ${n} termo(s) enviado(s) para assinatura`); })
+      .catch(err => console.error('❌ Patrimônio: geração dos termos pendentes falhou:', err.message));
+  }, 20 * 1000).unref();
 }
 
 // 404: nenhuma rota atendeu. Pedidos de API/JSON recebem JSON; o resto, a

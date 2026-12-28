@@ -264,6 +264,12 @@
 
       // Verificar se a resposta é PDF (download direto) ou JSON (erro)
       var contentType = r.headers.get('content-type') || '';
+      // Modelo com marcador de assinatura: o documento foi para a Assinatura digital
+      if (contentType.includes('application/json')) {
+        var j = await r.json();
+        if (j.redirect) { window.location.href = j.redirect; return; }
+        throw new Error(j.message || 'Resposta inesperada');
+      }
       if (contentType.includes('application/pdf')) {
         // Obter nome do arquivo do header
         var disposition = r.headers.get('content-disposition') || '';

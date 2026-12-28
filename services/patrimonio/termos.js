@@ -1,17 +1,25 @@
-// Patrimônio: termos assinados pelo módulo Assinaturas
+// Patrimônio: termos assinados na Assinatura digital
 //
 // Termo de transferência, de responsabilidade, de baixa e o relatório do
-// inventário. Cada termo vira um documento do módulo Assinaturas com um
-// assinante designado por pessoa; o PDF assinado é montado por lá
-// (/assinaturas-doc/pdf-assinado/:token). Aqui fica o registro do termo
-// (número, bens, movimentação/inventário de origem) e o texto do documento.
+// inventário. Cada termo vira um documento da Assinatura digital (PDF com um
+// campo por pessoa que assina). Aqui fica o registro do termo (número, bens,
+// movimentação/inventário de origem) e o texto do documento.
+//
+// O termo é gravado na transação da operação; o PDF é gerado depois do COMMIT
+// (avisar), porque a geração abre um navegador e leva alguns segundos. O HTML
+// fica em patrimonio_termos.documento_html: se a geração falhar, ela é refeita
+// no próximo início do servidor (gerarPendentes).
 
 const regras = require('./regras');
 const Bens = require('./bens');
-const Assin = require('../assinaturasDocumentos');
+const { query } = require('../../config/database');
+const AssinPdfs = require('../assinatura/pdfs');
 
+// Chaves viram entidade: um texto digitado (descrição do bem, motivo) com
+// "{{ASSINATURA:...}}" não pode virar campo de assinatura no documento.
 const esc = (v) => String(v == null ? '' : v)
-  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  .replace(/\{/g, '&#123;').replace(/\}/g, '&#125;');
 
 const moeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -77,12 +85,12 @@ function quadro(pares) {
     <tr><td style="padding:3px 8px 3px 0;color:#555;width:28%;vertical-align:top;">${esc(k)}</td><td style="padding:3px 0;vertical-align:top;">${v}</td></tr>`).join('')}</table>`;
 }
 
-// Bloco de assinatura: rótulo + marcador que o módulo Assinaturas substitui
+// Bloco de assinatura: rótulo + marcador onde a Assinatura digital cria o campo
 function assinaturas(lista) {
   return `<div style="margin-top:22px;">${lista.map(a => `
     <div style="margin-top:14px;page-break-inside:avoid;">
       <div style="font-size:8.5pt;color:#555;">${esc(a.papel)}: <strong style="color:#111;">${esc(a.nome)}</strong></div>
-      {{${Assin.marcador({ usuarioId: a.usuarioId })}}}
+      {{ASSINATURA:U${Number(a.usuarioId)}}}
     </div>`).join('')}</div>`;
 }
 
@@ -98,7 +106,7 @@ async function nomesUsuarios(db, ids) {
 }
 
 // Registra o termo, monta o documento e pede as assinaturas (na transação db).
-// Devolve { termo, pedido, titulo } — depois do COMMIT chame avisar(res).
+// Devolve { termo, titulo } — depois do COMMIT chame avisar(res), que gera o documento.
 async function criar(db, { tipo, unidadeId, unidadeNome, responsavelId = null, movimentacaoId = null, inventarioId = null,
   bemIds = [], assinantes, criadoPor, ip = null, corpo }) {
   const seq = (await db.query("SELECT nextval('patrimonio_termo_seq') AS n")).rows[0].n;
@@ -118,26 +126,49 @@ async function criar(db, { tipo, unidadeId, unidadeNome, responsavelId = null, m
   const titulo = `${regras.TIPOS_TERMO[tipo]} ${numero}`;
   const html = cabecalho(instituicao, regras.TIPOS_TERMO[tipo], numero, unidadeNome) + corpo + assinaturas(lista) + rodape;
 
-  const pedido = await Assin.pedirAssinaturas(db, {
-    titulo: `${titulo} — ${unidadeNome}`,
-    html,
-    unidadeId,
-    geradoPor: criadoPor,
-    assinantes: lista.map(a => ({ usuarioId: a.usuarioId })),
-    origem: 'patrimonio_termo',
-    origemId: termo.id,
-    nomeArquivo: `${numero}.pdf`,
-  });
-  await db.query('UPDATE patrimonio_termos SET documento_gerado_id = $2 WHERE id = $1', [termo.id, pedido.documentoId]);
+  await db.query('UPDATE patrimonio_termos SET documento_html = $2 WHERE id = $1', [termo.id, html]);
   for (const id of bemIds) {
     await Bens.registrar(db, { bemId: id, evento: 'termo', descricao: `${titulo} enviado para assinatura`, usuarioId: criadoPor, ip });
   }
-  return { termo: { ...termo, documento_gerado_id: pedido.documentoId }, pedido, titulo };
+  return { termo, titulo: `${titulo} — ${unidadeNome}` };
 }
 
-// Depois do COMMIT: avisa os assinantes
+// Gera o documento da Assinatura digital de um termo e vincula (avisa os assinantes)
+async function gerarDocumento(termoId) {
+  const t = (await query(
+    `SELECT t.*, u.nome AS criado_por_nome, un.nome AS unidade_nome
+       FROM patrimonio_termos t
+       LEFT JOIN usuarios u ON u.id = t.criado_por
+       LEFT JOIN unidades un ON un.id = t.unidade_id
+      WHERE t.id = $1`, [termoId])).rows[0];
+  if (!t || t.assin_pdf_id || !t.documento_html) return null;
+  const titulo = `${regras.TIPOS_TERMO[t.tipo]} ${t.numero} — ${t.unidade_nome || ''}`.trim();
+  const r = await AssinPdfs.criarDeModelo({
+    template: { id: null, nome: titulo, conteudo_html: t.documento_html },
+    variaveis: {},
+    titulo,
+    usuario: t.criado_por ? { id: t.criado_por, nome: t.criado_por_nome } : null,
+    unidadeId: t.unidade_id,
+    origem: 'patrimonio_termo',
+    origemId: t.id,
+  });
+  await query('UPDATE patrimonio_termos SET assin_pdf_id = $2, documento_html = NULL WHERE id = $1 AND assin_pdf_id IS NULL', [t.id, r.id]);
+  return r.id;
+}
+
+// Depois do COMMIT: gera o documento (que avisa os assinantes)
 async function avisar(resultado) {
-  if (resultado && resultado.pedido) await Assin.avisarAssinantes(resultado.pedido, resultado.titulo);
+  if (resultado && resultado.termo) await gerarDocumento(resultado.termo.id);
+}
+
+// Termos gravados cujo documento não chegou a ser gerado (refeito ao iniciar)
+async function gerarPendentes() {
+  const r = await query('SELECT id FROM patrimonio_termos WHERE assin_pdf_id IS NULL AND documento_html IS NOT NULL ORDER BY id');
+  let n = 0;
+  for (const { id } of r.rows) {
+    try { if (await gerarDocumento(id)) n++; } catch (e) { console.error(`Patrimônio: documento do termo ${id} não gerado:`, e.message); }
+  }
+  return n;
 }
 
 // ── Termos de cada tipo ────────────────────────────────────────────────────
@@ -286,8 +317,17 @@ async function listar(db, { bemId = null, movimentacaoId = null, inventarioId = 
       LIMIT ${parseInt(limite, 10) || 100}`,
     valores
   );
-  const sit = await Assin.situacao(db, r.rows.map(t => t.documento_gerado_id));
-  return r.rows.map(t => ({ ...t, assinatura: sit.get(t.documento_gerado_id) || null }));
+  const sit = await AssinPdfs.situacao(r.rows.map(t => t.assin_pdf_id), db);
+  return r.rows.map(t => {
+    const s = sit.get(t.assin_pdf_id);
+    return {
+      ...t,
+      assinatura: s ? {
+        pdfId: t.assin_pdf_id, total: s.total, assinadas: s.assinados, assinantes: s.assinantes,
+        status: AssinPdfs.CONCLUIDOS.includes(s.status) ? 'assinado' : 'pendente', situacaoDocumento: s.status,
+      } : null,
+    };
+  });
 }
 
-module.exports = { responsabilidade, transferencia, baixa, inventario, avisar, listar, esc, dataBR };
+module.exports = { responsabilidade, transferencia, baixa, inventario, avisar, gerarDocumento, gerarPendentes, listar, esc, dataBR };

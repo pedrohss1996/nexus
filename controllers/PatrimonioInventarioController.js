@@ -144,7 +144,7 @@ class PatrimonioInventarioController {
       itens,
       achados,
       comissao,
-      termos: termos.map(t => ({ ...t, linkAssinar: t.assinatura && t.assinatura.token ? `/assinaturas-doc/assinar/${t.assinatura.token}` : null })),
+      termos: termos.map(t => ({ ...t, linkAssinar: t.assin_pdf_id ? `/assinatura-digital/pdf/${t.assin_pdf_id}` : null })),
       filtro,
       busca,
       pode: {
