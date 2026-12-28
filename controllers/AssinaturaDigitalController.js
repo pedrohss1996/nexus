@@ -42,11 +42,17 @@ const comUpload = (mw, voltar) => (req, res, next) => mw(req, res, (err) => {
 });
 
 function falhar(req, res, err, voltar) {
-  const conhecido = err instanceof ErroAssinatura;
+  // Erros 4xx dos serviços (ex.: lerPdf: "protegido por senha") têm mensagem para o usuário
+  const status = err instanceof ErroAssinatura ? err.status : Number(err.status || err.statusCode) || 500;
+  const conhecido = err instanceof ErroAssinatura || (status >= 400 && status < 500);
   if (!conhecido) console.error('Assinatura digital:', err);
-  const msg = conhecido ? err.message : 'Não foi possível concluir a operação.';
+  let msg = conhecido ? err.message : 'Não foi possível concluir a operação.';
+  // Administrador vê o motivo técnico, para não depender dos logs do servidor
+  if (!conhecido && req.user && req.user.perfil === 'admin') {
+    msg += ` Detalhe técnico: ${err.code ? err.code + ' — ' : ''}${String(err.message || err).slice(0, 300)}`;
+  }
   if (esperaJson(req) || req.is('application/json')) {
-    return res.status(conhecido ? err.status : 500).json({ success: false, message: msg, motivos: err.motivos, avisos: err.avisos });
+    return res.status(conhecido ? status : 500).json({ success: false, message: msg, motivos: err.motivos, avisos: err.avisos });
   }
   req.flash('error', msg + (err.motivos ? ` ${err.motivos.join(' ')}` : ''));
   return res.redirect(voltar || '/assinatura-digital');
