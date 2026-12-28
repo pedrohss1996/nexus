@@ -187,7 +187,8 @@ export async function montarVisualizador(alvo, op) {
       });
       if (previa) {
         // Como o carimbo vai ficar: mesmas linhas, tamanho proporcional à página
-        el.classList.add('justify-center', 'overflow-hidden');
+        el.classList.add('justify-start', 'overflow-hidden');
+        el.style.paddingTop = '0.27em'; // 2 pt, como no carimbo
         el.dataset.previa = '1';
         const cores = { negrito: c.previa ? '#111' : cor, normal: '#333', cinza: '#6b6b6b', link: '#1d4fbf', italico: '#6b6b6b', molde: '#9aa3af' };
         for (const l of linhas) {
@@ -276,6 +277,15 @@ export async function montarVisualizador(alvo, op) {
     });
   }
 
+  // Campo maior que o carimbo (criado antes do tamanho fixo): fica do tamanho
+  // do carimbo, no mesmo canto superior esquerdo — o carimbo sai lá, alinhado
+  // ao topo. No editor, o tamanho novo é gravado ao salvar.
+  for (const c of estado.campos) {
+    const p = estado.paginas[c.pagina - 1];
+    if (!p || c.status === 'assinado') continue;
+    c.normW = Math.min(Number(c.normW), CARIMBO_PT.w / p.base.width);
+    c.normH = Math.min(Number(c.normH), CARIMBO_PT.h / p.base.height);
+  }
   mostrarPagina();
   await renderizar();
   desenharCampos();

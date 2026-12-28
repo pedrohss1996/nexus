@@ -115,13 +115,12 @@ function desenharCarimbo(pdfDoc, page, campo, fontes, urlVerificacao) {
   });
 
   if (r.rot === 0) {
-    // 3. Fonte de tamanho fixo, bloco centralizado na vertical
+    // 3. Fonte de tamanho fixo, bloco a partir do topo da caixa
     const lw = r.w - 2 * PAD;
     const lh = r.h - 2 * PAD;
     const tam = tamanhoFonte(linhas, lh);
     const passo = tam * ENTRELINHA;
-    const alturaBloco = passo * linhas.length;
-    let y = r.y + r.h - PAD - Math.max(0, (lh - alturaBloco) / 2) - tam;
+    let y = r.y + r.h - PAD - tam;
     for (const l of linhas) {
       const f = fonteDe(l);
       const t = tamanhoLinha(tam, lw, f.widthOfTextAtSize(l.texto, 1));

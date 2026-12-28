@@ -239,7 +239,7 @@
 </dialog>
 
 <script type="module">
-import { montarVisualizador, chaveAssinante } from '/js/assinatura-pdf.mjs';
+import { montarVisualizador, chaveAssinante } from '/js/assinatura-pdf.mjs?v=<%= assetVersion %>';
 
 const PDF_ID = <%- jsonSeguro(pdf.id) %>;
 const EDITAVEL = <%- jsonSeguro(editavel) %>;

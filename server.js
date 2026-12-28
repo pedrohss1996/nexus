@@ -216,8 +216,10 @@ const CACHE_CURTO = 60 * 60 * 1000;           // 1 hora
 // navegador não reaproveita o arquivo antigo do cache (antes, por até 1 hora,
 // a página nova aparecia com o CSS da versão anterior).
 try {
-  const cssGerado = require('fs').readFileSync(path.join(__dirname, 'public', 'css', 'output.css'));
-  app.locals.assetVersion = require('crypto').createHash('sha1').update(cssGerado).digest('hex').slice(0, 10);
+  // CSS e o módulo do visualizador de PDF (importado com ?v= nas views)
+  const hash = require('crypto').createHash('sha1');
+  for (const arq of ['css/output.css', 'js/assinatura-pdf.mjs']) hash.update(require('fs').readFileSync(path.join(__dirname, 'public', arq)));
+  app.locals.assetVersion = hash.digest('hex').slice(0, 10);
 } catch (_) {
   app.locals.assetVersion = String(Date.now());
 }

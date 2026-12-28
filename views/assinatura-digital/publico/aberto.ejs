@@ -49,7 +49,7 @@
   </aside>
 </div>
 <script type="module">
-  import { montarVisualizador } from '/js/assinatura-pdf.mjs';
+  import { montarVisualizador } from '/js/assinatura-pdf.mjs?v=<%= assetVersion %>';
   const TOKEN = <%- jsonSeguro(token) %>;
   const CSRF = <%- jsonSeguro(csrfToken) %>;
   const campos = <%- jsonSeguro(campos.map(function (c) { return Object.assign({}, c, { rotulo: 'Sua assinatura' }); })) %>;
