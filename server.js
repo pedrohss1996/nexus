@@ -97,7 +97,9 @@ app.set('trust proxy', Number(process.env.TRUST_PROXY ?? 1));
 // X-Forwarded-For é um servidor da borda, não o cliente (a assinatura gravava
 // o IP da borda). O Railway informa o IP do cliente em X-Real-IP
 // (docs.railway.com/networking/public-networking/specs-and-limits). Fora do
-// Railway, ou com USAR_X_REAL_IP=false, vale o trust proxy acima.
+// Railway, ou com USAR_X_REAL_IP=false, vale o trust proxy acima. Conferido em
+// produção (27/12/2026): X-Forwarded-For = "cliente, borda"; a borda descarta
+// X-Real-IP e X-Forwarded-For enviados pelo cliente, então não é falsificável.
 const net = require('net');
 if (process.env.RAILWAY_ENVIRONMENT_NAME || process.env.RAILWAY_PROJECT_ID) {
   if (process.env.USAR_X_REAL_IP !== 'false') {
@@ -107,13 +109,6 @@ if (process.env.RAILWAY_ENVIRONMENT_NAME || process.env.RAILWAY_PROJECT_ID) {
       next();
     });
   }
-  // TEMPORÁRIO: confere se o X-Real-IP vem da borda (não do cliente). Remover.
-  app.get('/_diag/ip', (req, res) => {
-    res.set('Cache-Control', 'no-store').json({
-      ip: req.ip, xRealIp: req.headers['x-real-ip'] || null, xff: req.headers['x-forwarded-for'] || null,
-      remoto: req.socket && req.socket.remoteAddress,
-    });
-  });
 }
 
 const server = http.createServer(app);
